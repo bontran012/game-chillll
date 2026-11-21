@@ -1,0 +1,18 @@
+{
+  "name": "cozy-island-3d",
+  "version": "1.0.0",
+  "description": "Cozy 3D multiplayer chill game for friends",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "three": "^0.180.0",
+    "ws": "^8.23.0"
+  }
+}

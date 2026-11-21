@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Đảo Bình Yên 3D (Cozy Island) - Cùng Bạn Bè Thư Giãn</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
+  <link rel="stylesheet" href="css/style.css?v=2.3">
+  
+  <!-- Socket.io Client -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- Import Maps for Three.js ES Modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/three/build/three.module.js",
+        "three/addons/": "/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Canvas Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Notification Toast -->
+  <div id="toast"></div>
+
+  <!-- ==============================================
+       AUTHENTICATION & AVATAR MODAL
+  ============================================== -->
+  <div id="auth-modal">
+    <div class="modal-box glass-panel">
+      <div class="modal-header">
+        <h1 class="modal-title">🌱 Đảo Bình Yên 3D</h1>
+        <p class="modal-desc">Không gian thư giãn kết nối cùng bạn bè</p>
+      </div>
+
+      <!-- Auth Tabs -->
+      <div class="auth-tabs">
+        <button id="tab-login-btn" class="auth-tab-btn active" type="button">🔑 Đăng nhập</button>
+        <button id="tab-register-btn" class="auth-tab-btn" type="button">✨ Đăng ký mới</button>
+      </div>
+
+      <!-- Alert Box -->
+      <div id="auth-alert" class="auth-alert" style="display: none;"></div>
+
+      <!-- ================= 1. FORM ĐĂNG NHẬP ================= -->
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label" for="login-username">Tên tài khoản</label>
+          <input type="text" id="login-username" class="text-input" placeholder="Nhập tên tài khoản..." required autocomplete="username">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="login-password">Mật khẩu</label>
+          <input type="password" id="login-password" class="text-input" placeholder="Nhập mật khẩu..." required autocomplete="current-password">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="login-room">Mã phòng muốn vào</label>
+          <input type="text" id="login-room" class="text-input" placeholder="chill-hub" value="chill-hub" maxlength="20">
+        </div>
+
+        <button type="submit" class="submit-btn">Đăng nhập & Vào đảo 🏝️</button>
+      </form>
+
+      <!-- ================= 2. FORM ĐĂNG KÝ ================= -->
+      <form id="register-form" style="display: none;">
+        <!-- Live Avatar Preview in Modal -->
+        <div class="avatar-preview-box">
+          <div id="reg-avatar-circle" class="avatar-circle-preview" style="background-color: #ffaaa5;">
+            <span id="reg-avatar-acc-emoji">🌿</span>
+          </div>
+          <div class="avatar-preview-text">
+            <span style="font-size: 11px; color: #888; font-weight: 600;">Xem trước nhân vật</span>
+            <strong id="reg-preview-name" style="font-size: 14px; color: #2b7a78;">Bạn nhỏ</strong>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-username">Tên tài khoản (để đăng nhập)</label>
+          <input type="text" id="reg-username" class="text-input" placeholder="Chữ thường, ít nhất 3 ký tự..." minlength="3" maxlength="20" required autocomplete="username">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-password">Mật khẩu</label>
+          <input type="password" id="reg-password" class="text-input" placeholder="Ít nhất 4 ký tự..." minlength="4" required autocomplete="new-password">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-display-name">Tên hiển thị trong game</label>
+          <input type="text" id="reg-display-name" class="text-input" placeholder="Ví dụ: Bé Mèo, Gấu Nâu..." maxlength="14" required>
+        </div>
+
+        <!-- Color Swatches -->
+        <div class="form-group">
+          <label class="form-label">Chọn màu sắc hạt đậu</label>
+          <div class="color-picker-grid">
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#ffaaa5" checked>
+              <span class="color-swatch" style="background: #ffaaa5;" title="Hồng đào"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#a8e6cf">
+              <span class="color-swatch" style="background: #a8e6cf;" title="Bạc hà"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#ffd3b6">
+              <span class="color-swatch" style="background: #ffd3b6;" title="Vàng bơ"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#c5a3ff">
+              <span class="color-swatch" style="background: #c5a3ff;" title="Tím mộng"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#a0c4ff">
+              <span class="color-swatch" style="background: #a0c4ff;" title="Xanh mây"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#d4a373">
+              <span class="color-swatch" style="background: #d4a373;" title="Nâu hạt dẻ"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Accessories -->
+        <div class="form-group">
+          <label class="form-label">Phụ kiện trên đầu</label>
+          <div class="accessory-grid">
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="sprout" checked>
+              <div class="acc-card">
+                <span class="emoji">🌿</span>
+                <span class="label">Mầm non</span>
+              </div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="cat">
+              <div class="acc-card">
+                <span class="emoji">🐱</span>
+                <span class="label">Tai mèo</span>
+              </div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="mushroom">
+              <div class="acc-card">
+                <span class="emoji">🍄</span>
+                <span class="label">Mũ nấm</span>
+              </div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="flower">
+              <div class="acc-card">
+                <span class="emoji">🌼</span>
+                <span class="label">Hoa cúc</span>
+              </div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="frog">
+              <div class="acc-card">
+                <span class="emoji">🐸</span>
+                <span class="label">Mắt ếch</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="reg-room">Mã phòng muốn vào</label>
+          <input type="text" id="reg-room" class="text-input" placeholder="chill-hub" value="chill-hub" maxlength="20">
+        </div>
+
+        <button type="submit" class="submit-btn">Đăng ký & Tham gia ✨</button>
+      </form>
+
+      <!-- Guest Option -->
+      <div class="guest-divider">
+        <span>hoặc</span>
+      </div>
+      <button id="guest-play-btn" type="button" class="guest-btn">
+        Chơi nhanh chế độ Khách (Guest) 🐾
+      </button>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       EDIT PROFILE / APPEARANCE MODAL (IN-GAME)
+  ============================================== -->
+  <div id="profile-modal" style="display: none;">
+    <div class="modal-box glass-panel">
+      <h2 class="modal-title" style="font-size: 22px;">🎨 Đổi Diện Mạo Nhân Vật</h2>
+      <p class="modal-desc">Thay đổi màu sắc và phụ kiện đã lưu trong Database</p>
+
+      <form id="profile-form">
+        <!-- Live Avatar Preview in Modal -->
+        <div class="avatar-preview-box">
+          <div id="profile-avatar-circle" class="avatar-circle-preview" style="background-color: #ffaaa5;">
+            <span id="profile-avatar-acc-emoji">🌿</span>
+          </div>
+          <div class="avatar-preview-text">
+            <span style="font-size: 11px; color: #888; font-weight: 600;">Xem trước nhân vật</span>
+            <strong id="profile-preview-name" style="font-size: 14px; color: #2b7a78;">Bạn nhỏ</strong>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="profile-name-input">Tên hiển thị</label>
+          <input type="text" id="profile-name-input" class="text-input" maxlength="14" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Màu sắc</label>
+          <div class="color-picker-grid">
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#ffaaa5">
+              <span class="color-swatch" style="background: #ffaaa5;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#a8e6cf">
+              <span class="color-swatch" style="background: #a8e6cf;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#ffd3b6">
+              <span class="color-swatch" style="background: #ffd3b6;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#c5a3ff">
+              <span class="color-swatch" style="background: #c5a3ff;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#a0c4ff">
+              <span class="color-swatch" style="background: #a0c4ff;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#d4a373">
+              <span class="color-swatch" style="background: #d4a373;"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Phụ kiện trên đầu</label>
+          <div class="accessory-grid">
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="sprout">
+              <div class="acc-card"><span class="emoji">🌿</span><span class="label">Mầm non</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="cat">
+              <div class="acc-card"><span class="emoji">🐱</span><span class="label">Tai mèo</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="mushroom">
+              <div class="acc-card"><span class="emoji">🍄</span><span class="label">Mũ nấm</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="flower">
+              <div class="acc-card"><span class="emoji">🌼</span><span class="label">Hoa cúc</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="frog">
+              <div class="acc-card"><span class="emoji">🐸</span><span class="label">Mắt ếch</span></div>
+            </label>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 15px;">
+          <button type="button" id="close-profile-btn" class="guest-btn" style="flex: 1; margin: 0;">Đóng</button>
+          <button type="submit" class="submit-btn" style="flex: 1; margin: 0;">Lưu thay đổi ✨</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       IN-GAME HUD
+  ============================================== -->
+  <div id="game-ui" style="display: none;">
+    <!-- Top Navigation Bar -->
+    <div class="top-bar">
+      <!-- Left: Room Selector & Online Count -->
+      <div class="room-badge glass-panel">
+        <div class="room-selector-wrapper">
+          <button id="room-switch-btn" class="btn-pill room-switch-btn" title="Chuyển đổi phân khu (Đảo, Phòng học, Game Lounge)">
+            <span id="current-room-icon">🏝️</span>
+            <span id="current-room-title">Đảo Bình Yên</span>
+            <span class="dropdown-arrow">▼</span>
+          </button>
+          <div id="room-dropdown" class="room-dropdown glass-panel" style="display: none;">
+            <div class="room-option active" data-room="island">
+              <span class="room-opt-icon">🏝️</span>
+              <div class="room-opt-info">
+                <strong>Đảo Sinh Thái Ngoài Trời</strong>
+                <span>Câu cá thư giãn, lội hồ nước, ngắm mây trời</span>
+              </div>
+            </div>
+            <div class="room-option" data-room="study">
+              <span class="room-opt-icon">📚</span>
+              <div class="room-opt-info">
+                <strong>Phòng Học Tập 3D</strong>
+                <span>Học nhóm, Pomodoro Focus, Cố vấn AI</span>
+              </div>
+            </div>
+            <div class="room-option" data-room="lounge">
+              <span class="room-opt-icon">🎮</span>
+              <div class="room-opt-info">
+                <strong>Phòng Trò Chơi (Game Lounge)</strong>
+                <span>Minigame, Arcade, NPC Đố vui AI</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <span id="player-count-text" class="player-count">👥 1 online</span>
+        <button id="fish-basket-badge" class="btn-pill fish-basket-badge" title="Bấm để mở Giỏ cá & Bộ sưu tập Thủy Cung">
+          🎒 <span id="fish-count-text">0</span> cá
+        </button>
+        <button id="share-btn" class="btn-pill" title="Sao chép link mời bạn bè">
+          🔗 <span id="share-btn-text">Mời bạn</span>
+        </button>
+      </div>
+
+      <!-- Right: Voice Chat, Radio Player & User Badge -->
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button id="voice-toggle-btn" class="btn-pill voice-btn" title="Bật/Tắt Micro nói chuyện thời gian thực">
+          🎙️ <span id="voice-btn-label">Mic: Tắt</span>
+        </button>
+
+        <div class="radio-player-wrapper">
+          <button id="radio-toggle-btn" class="btn-pill radio-btn" title="Mở Đài phát thanh Lofi Chill & Thư viện">
+            📻 <span id="radio-btn-label">Lofi Radio</span>
+          </button>
+          <div id="radio-panel" class="radio-panel glass-panel" style="display: none;">
+            <div class="radio-panel-header">
+              <span>📻 Cozy Lofi Radio Station</span>
+              <button id="close-radio-btn" class="icon-small-btn">✕</button>
+            </div>
+            <div class="radio-now-playing">
+              <div id="radio-disc-icon" class="radio-wave-disc">🎵</div>
+              <div>
+                <div id="radio-track-title" class="track-title">☕ 1. Cozy Campus Chill</div>
+                <div id="radio-track-status" class="track-status">Web Audio Procedural • Đang tắt</div>
+              </div>
+            </div>
+            <div class="radio-controls-row">
+              <button id="radio-prev-btn" class="icon-small-btn" title="Kênh trước">⏮</button>
+              <button id="radio-play-btn" class="radio-main-play-btn">▶ Bật nhạc</button>
+              <button id="radio-next-btn" class="icon-small-btn" title="Kênh tiếp">⏭</button>
+            </div>
+            <div class="radio-volume-row">
+              <span style="font-size: 11px;">🔈</span>
+              <input type="range" id="radio-volume-slider" min="0" max="100" value="50" class="radio-slider" title="Âm lượng nhạc">
+              <span style="font-size: 11px;">🔊</span>
+            </div>
+            <div class="radio-channels-list">
+              <div class="radio-chan active" data-chan="0">☕ 1. Lofi Campus Chill (Cmaj7-Am7)</div>
+              <div class="radio-chan" data-chan="1">🌧️ 2. Rainy Library (Tiếng mưa & Piano)</div>
+              <div class="radio-chan" data-chan="2">⛺ 3. Campfire Acoustic (Củi lửa & Guitar)</div>
+              <div class="radio-chan" data-chan="3">🌊 4. Ocean Waves Dream (Sóng biển êm đềm)</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="user-badge" class="user-badge glass-panel">
+          <div id="user-avatar-badge" class="avatar-pill-circle" style="background: #ffaaa5;">🌿</div>
+          <span id="user-display-tag" class="user-display-name">Bạn nhỏ</span>
+          <button id="edit-profile-btn" class="icon-small-btn" title="Đổi diện mạo">🎨</button>
+          <button id="logout-btn" class="icon-small-btn" title="Đăng xuất">🚪</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pomodoro Focus Bar (Visible in Study Room or when Active) -->
+    <div id="pomodoro-bar" class="pomodoro-panel glass-panel" style="display: none;">
+      <div class="pomo-icon-pulse">🍅</div>
+      <div class="pomo-info">
+        <span class="pomo-mode" id="pomo-mode-label">TẬP TRUNG HỌC TẬP</span>
+        <span class="pomo-timer" id="pomo-time-display">25:00</span>
+      </div>
+      <button id="pomo-toggle-btn" class="btn-pill pomo-btn">Bắt đầu ⏱️</button>
+      <button id="pomo-reset-btn" class="icon-small-btn" title="Đặt lại đồng hồ">🔄</button>
+    </div>
+
+    <!-- Friendly Dismissable Control Hint -->
+    <div id="hint-pill" class="hint-badge">
+      <span>🍃 <strong>Đi lại:</strong> Click chuột hoặc <strong>WASD</strong> | <strong>Xoay góc nhìn:</strong> Kéo chuột phải | <strong>Phân khu:</strong> Chọn ở góc trên</span>
+      <button id="close-hint-btn" class="close-hint-btn" title="Đóng hướng dẫn">✕</button>
+    </div>
+
+    <!-- Mini-Map Radar Panel -->
+    <div id="minimap-container" class="minimap-panel glass-panel" title="Bản đồ đảo (Bấm để phóng to/thu nhỏ)">
+      <div class="minimap-header">
+        <span id="minimap-title-text">🗺️ Bản đồ Đảo</span>
+        <span id="minimap-zoom-btn" class="minimap-zoom-icon">🔍</span>
+      </div>
+      <canvas id="minimap-canvas" width="130" height="130"></canvas>
+      <div class="minimap-legend" id="minimap-legend">
+        <span>🔥 Lửa</span>
+        <span>💧 Hồ</span>
+        <span>🍄 Nấm</span>
+        <span>🧺 Dã ngoại</span>
+      </div>
+    </div>
+
+    <!-- Left Bottom: Cozy Chat -->
+    <div id="chat-box" class="chat-container glass-panel">
+      <div class="chat-header">
+        <span style="font-weight: 700; font-size: 13px; color: #2b7a78;">💬 Trò chuyện</span>
+        <button id="chat-toggle-btn" class="chat-toggle-btn" title="Thu nhỏ/Mở rộng">−</button>
+      </div>
+      <div id="chat-messages" class="chat-messages">
+        <div class="chat-item system-msg">
+          <em>Hệ thống: Chào bạn đến đảo. Bấm 1-6 hoặc các icon để thả cảm xúc!</em>
+        </div>
+      </div>
+      <form id="chat-form" class="chat-form">
+        <input type="text" id="chat-input" class="chat-input" placeholder="Gõ tin nhắn trò chuyện..." maxlength="100" autocomplete="off">
+        <button type="submit" class="chat-send-btn" title="Gửi tin nhắn">➤</button>
+      </form>
+    </div>
+
+    <!-- Center Bottom: Quick Emotes Dock -->
+    <div class="bottom-bar glass-panel">
+      <button class="emote-btn" data-emote="❤️" title="Thả tim [1]"><span class="emote-key">1</span>❤️</button>
+      <button class="emote-btn" data-emote="👋" title="Vẫy tay [2]"><span class="emote-key">2</span>👋</button>
+      <button class="emote-btn" data-emote="☕" title="Uống trà [3]"><span class="emote-key">3</span>☕</button>
+      <button class="emote-btn" data-emote="💤" title="Ngủ khò [4]"><span class="emote-key">4</span>💤</button>
+      <button class="emote-btn" data-emote="🎵" title="Nghe nhạc [5]"><span class="emote-key">5</span>🎵</button>
+      <button class="emote-btn" data-emote="🌸" title="Tặng hoa [6]"><span class="emote-key">6</span>🌸</button>
+      <button class="emote-btn" data-emote="⭐" title="Ngôi sao">⭐</button>
+      <button class="emote-btn" data-emote="🐱" title="Mèo cưng">🐱</button>
+    </div>
+
+    <!-- Right Bottom: Action Buttons -->
+    <div class="action-controls">
+      <button id="npc-btn" class="action-btn action-npc-btn" style="display: none;" title="Trò chuyện hoặc Thử thách câu đố (Phím E)">
+        💬 Trò chuyện [E]
+      </button>
+      <button id="fish-btn" class="action-btn action-fish-btn" style="display: none;" title="Câu cá thư giãn (Phím F)">
+        🎣 Buông cần [F]
+      </button>
+      <button id="sit-btn" class="action-btn" title="Ngồi thư giãn (Phím E)">
+        🍃 Ngồi [E]
+      </button>
+      <button id="jump-btn" class="action-btn action-jump-btn" title="Nhảy tưng tưng (Phím Space)">
+        🚀 Nhảy [Space]
+      </button>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       NPC AI STUDY MENTOR & QUIZ GAME MODAL
+  ============================================== -->
+  <div id="npc-modal" style="display: none;">
+    <div class="modal-box glass-panel npc-modal-box">
+      <div class="npc-header">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div id="npc-avatar-circle" class="npc-avatar-badge">🦉</div>
+          <div>
+            <h2 id="npc-name-title" style="font-size: 18px; color: #17252a; margin: 0; font-weight: 800;">Thầy Cú Mèo (AI Study Mentor)</h2>
+            <p id="npc-role-subtitle" style="font-size: 11px; color: #636e72; margin: 2px 0 0 0;">Trợ lý AI đồng hành học tập & sáng tạo câu đố sinh viên Duy Tân</p>
+          </div>
+        </div>
+        <button id="close-npc-btn" class="icon-small-btn" title="Đóng hội thoại">✕</button>
+      </div>
+
+      <!-- Navigation Tabs: Quiz vs Mentor -->
+      <div class="npc-tabs">
+        <button id="npc-tab-quiz" class="npc-tab active">🎲 Thử Thách Câu Đố AI</button>
+        <button id="npc-tab-mentor" class="npc-tab">💡 Cố Vấn & Tâm Sự Học Đường</button>
+      </div>
+
+      <!-- View 1: AI Riddle & Quiz Game -->
+      <div id="npc-quiz-view" class="npc-tab-content">
+        <div class="quiz-question-box">
+          <span id="quiz-category-tag" class="quiz-category-tag">🎓 Trí tuệ Duy Tân</span>
+          <p id="quiz-question-text" class="quiz-question-text">Đang nạp câu đố từ Trí tuệ AI...</p>
+        </div>
+        <div id="quiz-options-container" class="quiz-options-grid">
+          <!-- Populated dynamically via JS -->
+        </div>
+        <div id="quiz-feedback-box" class="quiz-feedback-box" style="display: none;"></div>
+        <div class="quiz-footer-row">
+          <span id="quiz-score-display" class="quiz-score-badge">⭐ Điểm Trí Tuệ: 0</span>
+          <button id="next-quiz-btn" class="submit-btn" style="width: auto; padding: 7px 18px; margin: 0; display: none;">Câu tiếp theo ❯</button>
+        </div>
+      </div>
+
+      <!-- View 2: AI Study Mentor Chat -->
+      <div id="npc-mentor-view" class="npc-tab-content" style="display: none;">
+        <div id="mentor-chat-list" class="mentor-chat-history">
+          <div class="mentor-msg-item ai">
+            <strong>🦉 Thầy Cú Mèo:</strong>
+            <p>Chào bạn nhỏ! Thầy là Trợ lý AI đồng hành học tập của sinh viên Duy Tân. Bạn có câu hỏi nào về bài vở, mẹo thi cử hay cần giải tỏa áp lực học đường không? Cứ thoải mái tâm sự nhé! 🌿</p>
+          </div>
+        </div>
+        <div class="mentor-chips-row">
+          <button class="mentor-chip-btn" data-prompt="Mẹo ôn thi hiệu quả nhất cho sinh viên?">📚 Mẹo ôn thi</button>
+          <button class="mentor-chip-btn" data-prompt="Làm sao để vượt qua áp lực deadline dồn dập?">🍃 Vượt qua deadline</button>
+          <button class="mentor-chip-btn" data-prompt="Thầy tặng em một bài thơ thư giãn đầu óc nhé!">🌸 Thơ thư giãn</button>
+          <button class="mentor-chip-btn" data-prompt="Phương pháp học tập Pomodoro là gì?">🍅 Phương pháp Pomodoro</button>
+        </div>
+        <form id="mentor-form" class="mentor-input-form">
+          <input type="text" id="mentor-msg-input" class="text-input" placeholder="Hỏi Thầy Cú Mèo bất kỳ điều gì..." autocomplete="off">
+          <button type="submit" class="submit-btn" style="width: auto; padding: 0 16px; margin: 0;">Gửi 💬</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       FISH CELEBRATION MODAL
+  ============================================== -->
+  <div id="catch-modal" style="display: none;">
+    <div class="modal-box glass-panel catch-popup-box">
+      <div id="catch-emoji" class="catch-big-emoji">🐟</div>
+      <h3 id="catch-title" style="font-size: 14px; color: #2b7a78; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">🎉 Tuyệt vời! Bạn vừa câu được:</h3>
+      <h2 id="catch-name" style="font-size: 24px; color: #17252a; margin: 6px 0;">Cá Chép Vàng</h2>
+      <p id="catch-desc" style="font-size: 13px; color: #636e72; margin-bottom: 18px;">+10 Điểm thư giãn tâm hồn ✨</p>
+      <button id="close-catch-btn" class="submit-btn" style="padding: 11px;">Cất vào túi đồ 🎒</button>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       FISH BASKET & CRITTERPEDIA MODAL
+  ============================================== -->
+  <div id="fish-basket-modal" style="display: none;">
+    <div class="modal-box glass-panel fish-basket-box">
+      <div class="basket-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 28px;">🎒</span>
+          <div>
+            <h2 style="font-size: 19px; color: #17252a; margin: 0; font-weight: 800;">Giỏ Cá & Thủy Cung</h2>
+            <p id="basket-summary-text" style="font-size: 12px; color: #636e72; margin: 2px 0 0 0;">Bộ sưu tập các loài sinh vật hồ nước sinh thái</p>
+          </div>
+        </div>
+        <button id="close-basket-btn" class="icon-small-btn" title="Đóng giỏ đồ">✕</button>
+      </div>
+
+      <div id="fish-grid" class="fish-collection-grid">
+        <!-- Rendered dynamically via JavaScript -->
+      </div>
+
+      <div class="basket-modal-footer">
+        <span class="basket-tip">💡 Buông cần tại hồ nước sinh thái đảo để câu các loài sinh vật quý hiếm!</span>
+        <button id="close-basket-btn-2" class="submit-btn">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Game Script (ES Module) -->
+  <script type="module" src="js/main.js?v=2.3"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+.env
+users.db.json
+users.db.json.tmp
+*.log
+.DS_Store
