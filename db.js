@@ -67,6 +67,28 @@ function saveLocalDatabase() {
 
 loadLocalDatabase();
 
+/**
+ * Get Admin Credentials from admin.config.json (or environment)
+ */
+export function getAdminCredentials() {
+  let adminConfig = null;
+  try {
+    const adminFilePath = path.join(__dirname, 'admin.config.json');
+    if (fs.existsSync(adminFilePath)) {
+      adminConfig = JSON.parse(fs.readFileSync(adminFilePath, 'utf-8'));
+    }
+  } catch (e) {}
+
+  return {
+    username: (adminConfig?.username || process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase(),
+    password: adminConfig?.password || process.env.ADMIN_PASSWORD || 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ',
+    displayName: adminConfig?.displayName || '👑 Quản Trị Viên',
+    color: adminConfig?.color || '#e74c3c',
+    accessory: adminConfig?.accessory || 'crown',
+    role: 'admin'
+  };
+}
+
 // Password hashing utility with PBKDF2
 function hashPassword(password, salt) {
   return crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
@@ -165,6 +187,26 @@ export async function loginUser({ username, password }) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername || !password) {
     throw new Error('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu');
+  }
+
+  // Check Admin Master Credentials
+  const admin = getAdminCredentials();
+  if (cleanUsername === admin.username) {
+    if (password === admin.password) {
+      return {
+        username: admin.username,
+        displayName: admin.displayName,
+        color: admin.color,
+        accessory: admin.accessory,
+        role: 'admin',
+        isAdmin: true,
+        lastRoom: 'chill-hub',
+        fishCount: 999,
+        quizScore: 999
+      };
+    } else {
+      throw new Error('Tài khoản hoặc mật khẩu không chính xác');
+    }
   }
 
   let user = null;
@@ -307,6 +349,21 @@ export async function updateUserProfile(username, { displayName, color, accessor
 export async function getUserByUsername(username) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername) return null;
+
+  const admin = getAdminCredentials();
+  if (cleanUsername === admin.username) {
+    return {
+      username: admin.username,
+      displayName: admin.displayName,
+      color: admin.color,
+      accessory: admin.accessory,
+      role: 'admin',
+      isAdmin: true,
+      lastRoom: 'chill-hub',
+      fishCount: 999,
+      quizScore: 999
+    };
+  }
 
   // 1. Try Supabase with fast timeout
   if (supabaseEnabled && supabase) {

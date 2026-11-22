@@ -278,6 +278,35 @@ export class CozyCharacter {
         this.accessoryGroup.add(rightBase);
         break;
       }
+      case 'crown': {
+        // Royal Golden Crown for Admin with sparkling gem tips
+        const crownGroup = new THREE.Group();
+        crownGroup.position.set(0, 0.08, 0);
+        this.accessoryGroup.add(crownGroup);
+
+        const ringGeo = new THREE.CylinderGeometry(0.24, 0.22, 0.12, 16, 1, true);
+        const goldMat = new THREE.MeshToonMaterial({ color: 0xf1c40f });
+        const ring = new THREE.Mesh(ringGeo, goldMat);
+        ring.position.y = 0.06;
+        crownGroup.add(ring);
+
+        // 5 Crown spikes with points
+        for (let i = 0; i < 5; i++) {
+          const spikeGeo = new THREE.ConeGeometry(0.065, 0.16, 4);
+          const spike = new THREE.Mesh(spikeGeo, goldMat);
+          const angle = (i / 5) * Math.PI * 2;
+          spike.position.set(Math.cos(angle) * 0.23, 0.18, Math.sin(angle) * 0.23);
+          crownGroup.add(spike);
+
+          // Sparkling gem tip
+          const gemGeo = new THREE.SphereGeometry(0.025, 6, 6);
+          const gemMat = new THREE.MeshBasicMaterial({ color: (i % 2 === 0) ? 0xe74c3c : 0x00d2d3 });
+          const gem = new THREE.Mesh(gemGeo, gemMat);
+          gem.position.set(Math.cos(angle) * 0.23, 0.26, Math.sin(angle) * 0.23);
+          crownGroup.add(gem);
+        }
+        break;
+      }
     }
   }
 

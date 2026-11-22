@@ -5,7 +5,7 @@ import { Server } from 'socket.io';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
-import { registerUser, loginUser, updateUserProfile, getUserByUsername } from './db.js';
+import { registerUser, loginUser, updateUserProfile, getUserByUsername, getAdminCredentials } from './db.js';
 import { RIDDLE_BANK, getRandomRiddle, checkRiddleAnswer } from './riddles.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -77,6 +77,54 @@ app.get('/api/me/:username', async (req, res) => {
     return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
   }
   res.json({ success: true, user });
+});
+
+// ==========================================
+// ADMIN CONTROL PANEL API ROUTES
+// ==========================================
+app.post('/api/admin/stats', (req, res) => {
+  const { secret } = req.body;
+  const admin = getAdminCredentials();
+  if (secret !== admin.password) {
+    return res.status(403).json({ success: false, message: 'Từ chối truy cập: Sai mật khẩu admin' });
+  }
+  res.json({
+    success: true,
+    onlineCount: players.size,
+    hasGeminiKey: Boolean(customGeminiKey),
+    totalRiddles: RIDDLE_BANK.length,
+    activeRooms: Object.keys(roomTVState)
+  });
+});
+
+app.post('/api/admin/announcement', (req, res) => {
+  const { secret, message } = req.body;
+  const admin = getAdminCredentials();
+  if (secret !== admin.password) {
+    return res.status(403).json({ success: false, message: 'Từ chối truy cập: Sai mật khẩu admin' });
+  }
+  const cleanMsg = (message || '').trim();
+  if (!cleanMsg) {
+    return res.status(400).json({ success: false, message: 'Tin nhắn không được để trống' });
+  }
+  io.emit('server-announcement', {
+    title: '📢 THÔNG BÁO TỪ QUẢN TRỊ VIÊN',
+    message: cleanMsg,
+    sender: '👑 Quản Trị Viên'
+  });
+  res.json({ success: true });
+});
+
+app.post('/api/admin/ai-key', (req, res) => {
+  const { secret, apiKey } = req.body;
+  const admin = getAdminCredentials();
+  if (secret !== admin.password) {
+    return res.status(403).json({ success: false, message: 'Từ chối truy cập: Sai mật khẩu admin' });
+  }
+  if (typeof apiKey === 'string') {
+    customGeminiKey = apiKey.trim();
+  }
+  res.json({ success: true, hasKey: Boolean(customGeminiKey) });
 });
 
 // ==========================================

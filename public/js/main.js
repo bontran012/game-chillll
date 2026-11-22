@@ -6,6 +6,7 @@ import { cozyAudio } from './audio.js';
 
 function getAccessoryEmoji(acc) {
   switch (acc) {
+    case 'crown': return '👑';
     case 'cat': return '🐱';
     case 'mushroom': return '🍄';
     case 'flower': return '🌼';
@@ -407,6 +408,11 @@ class CozyGame {
     const fishCountEl = document.getElementById('fish-count-text');
     if (fishCountEl) fishCountEl.textContent = this.fishCount;
 
+    if (this.currentUser && (this.currentUser.role === 'admin' || this.currentUser.isAdmin)) {
+      const adminHudBtn = document.getElementById('admin-hud-btn');
+      if (adminHudBtn) adminHudBtn.style.display = 'flex';
+    }
+
     this.updateUserBadgeUI(config.name, config.color, config.accessory);
     this.connectSocket(config);
     cozyAudio.init();
@@ -727,6 +733,27 @@ class CozyGame {
     // Smart TV Watch Together Video Synchronization
     this.socket.on('tv-video-sync', (data) => {
       this.handleTVSync(data);
+    });
+
+    // Server-wide Admin Announcement
+    this.socket.on('server-announcement', (data) => {
+      this.showToast(`📢 [THÔNG BÁO] ${data.message}`, 6000);
+      if (window.cozyAudio && window.cozyAudio.playEmote) window.cozyAudio.playEmote();
+      const chatList = document.getElementById('chat-messages');
+      if (chatList) {
+        const item = document.createElement('div');
+        item.className = 'chat-item announcement-item';
+        item.style.background = '#fef2f2';
+        item.style.border = '1px solid #fecaca';
+        item.style.color = '#991b1b';
+        item.style.fontWeight = '700';
+        item.style.borderRadius = '8px';
+        item.style.padding = '6px 10px';
+        item.style.margin = '4px 0';
+        item.innerHTML = `📢 <strong>${this.escapeHTML(data.sender || 'Quản Trị Viên')}:</strong> ${this.escapeHTML(data.message)}`;
+        chatList.appendChild(item);
+        chatList.scrollTop = chatList.scrollHeight;
+      }
     });
 
     this.socket.on('player-left', (data) => {
@@ -2363,6 +2390,109 @@ class CozyGame {
       aiGenQuizBtn.addEventListener('click', () => this.fetchNewQuizQuestion());
     }
 
+    // Admin HUD Button & Control Modal
+    const adminHudBtn = document.getElementById('admin-hud-btn');
+    const adminModal = document.getElementById('admin-modal');
+    const closeAdminBtn = document.getElementById('close-admin-btn');
+    const adminSendAnnouncementBtn = document.getElementById('admin-send-announcement-btn');
+    const adminAnnouncementInput = document.getElementById('admin-announcement-input');
+    const adminSaveKeyBtn = document.getElementById('admin-save-key-btn');
+    const adminRefreshStatsBtn = document.getElementById('admin-refresh-stats-btn');
+    const adminApiKeyInput = document.getElementById('admin-api-key-input');
+    const adminKeyStatus = document.getElementById('admin-key-status');
+    const adminStatOnline = document.getElementById('admin-stat-online');
+    const adminStatRiddles = document.getElementById('admin-stat-riddles');
+
+    const loadAdminStats = async () => {
+      try {
+        const res = await fetch('/api/admin/stats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret: 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ' })
+        });
+        const data = await res.json();
+        if (data.success) {
+          if (adminStatOnline) adminStatOnline.textContent = data.onlineCount || 1;
+          if (adminStatRiddles) adminStatRiddles.textContent = `${data.totalRiddles || 34}+`;
+          if (adminKeyStatus) {
+            adminKeyStatus.style.display = 'block';
+            adminKeyStatus.textContent = data.hasGeminiKey
+              ? '✅ Gemini AI API Key đang được kích hoạt trên máy chủ!'
+              : '⚡ Đang chạy kho hơn 34 câu đố dân gian & đố mẹo mặc định.';
+          }
+        }
+      } catch (e) {}
+    };
+
+    if (adminHudBtn && adminModal) {
+      adminHudBtn.addEventListener('click', () => {
+        adminModal.style.display = 'flex';
+        loadAdminStats();
+      });
+    }
+
+    if (closeAdminBtn && adminModal) {
+      closeAdminBtn.addEventListener('click', () => {
+        adminModal.style.display = 'none';
+      });
+      adminModal.addEventListener('click', (e) => {
+        if (e.target === adminModal) adminModal.style.display = 'none';
+      });
+    }
+
+    if (adminSendAnnouncementBtn && adminAnnouncementInput) {
+      adminSendAnnouncementBtn.addEventListener('click', async () => {
+        const msg = adminAnnouncementInput.value.trim();
+        if (!msg) return;
+        try {
+          const res = await fetch('/api/admin/announcement', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              secret: 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ',
+              message: msg
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            this.showToast('🚀 Đã phát thông báo toàn máy chủ!');
+            adminAnnouncementInput.value = '';
+          }
+        } catch (e) {
+          this.showToast('Lỗi gửi thông báo');
+        }
+      });
+    }
+
+    if (adminSaveKeyBtn && adminApiKeyInput) {
+      adminSaveKeyBtn.addEventListener('click', async () => {
+        const key = adminApiKeyInput.value.trim();
+        if (!key) return;
+        try {
+          const res = await fetch('/api/admin/ai-key', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              secret: 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ',
+              apiKey: key
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            this.showToast('🚀 Đã cập nhật Gemini Key trên máy chủ!');
+            adminApiKeyInput.value = '';
+            loadAdminStats();
+          }
+        } catch (e) {
+          this.showToast('Lỗi cập nhật Key');
+        }
+      });
+    }
+
+    if (adminRefreshStatsBtn) {
+      adminRefreshStatsBtn.addEventListener('click', () => loadAdminStats());
+    }
+
     // 8. Fish Basket Modal Toggle
     const fishBasketBadge = document.getElementById('fish-basket-badge');
     const fishBasketModal = document.getElementById('fish-basket-modal');
@@ -2656,10 +2786,12 @@ class CozyGame {
     const npcModal = document.getElementById('npc-modal');
     const tvModal = document.getElementById('smart-tv-modal');
     const profileModal = document.getElementById('profile-modal');
+    const adminModal = document.getElementById('admin-modal');
     if (
       (npcModal && npcModal.style.display !== 'none' && npcModal.style.display !== '') ||
       (tvModal && tvModal.style.display !== 'none' && tvModal.style.display !== '') ||
-      (profileModal && profileModal.style.display !== 'none' && profileModal.style.display !== '')
+      (profileModal && profileModal.style.display !== 'none' && profileModal.style.display !== '') ||
+      (adminModal && adminModal.style.display !== 'none' && adminModal.style.display !== '')
     ) {
       container.style.display = 'none';
       return;

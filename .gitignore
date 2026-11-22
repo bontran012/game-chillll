@@ -2,5 +2,7 @@ node_modules/
 .env
 users.db.json
 users.db.json.tmp
+admin.json
+admin.config.json
 *.log
 .DS_Store

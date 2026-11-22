@@ -516,6 +516,9 @@
 
     <!-- Right Bottom: Action Buttons -->
     <div class="action-controls">
+      <button id="admin-hud-btn" class="action-btn" style="display: none; background: #e74c3c; color: white;" title="Bảng Quản Trị Hệ Thống">
+        👑 Admin
+      </button>
       <button id="npc-btn" class="action-btn action-npc-btn" style="display: none;" title="Trò chuyện hoặc Thử thách câu đố (Phím E)">
         💬 Trò chuyện [E]
       </button>
@@ -609,6 +612,56 @@
           <input type="text" id="mentor-msg-input" class="text-input" placeholder="Gõ câu trả lời đố vui hoặc hỏi Thầy bất kỳ điều gì..." autocomplete="off">
           <button type="submit" class="submit-btn" style="width: auto; padding: 0 16px; margin: 0;">Gửi 💬</button>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       ADMIN CONTROL PANEL MODAL (CHỈ DÀNH CHO ADMIN)
+  ============================================== -->
+  <div id="admin-modal" style="display: none;">
+    <div class="modal-box glass-panel" style="width: 480px; max-width: 92vw; padding: 22px; border: 2px solid #e74c3c; border-radius: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 24px;">👑</span>
+          <div>
+            <h2 style="font-size: 16px; margin: 0; color: #c0392b; font-weight: 800;">Bảng Quản Trị Hệ Thống (Admin Panel)</h2>
+            <p style="font-size: 11px; color: #7f8c8d; margin: 2px 0 0 0;">Đặc quyền Quản Trị Viên Máy Chủ</p>
+          </div>
+        </div>
+        <button id="close-admin-btn" class="icon-small-btn">✕</button>
+      </div>
+
+      <!-- Section 1: Thống kê nhanh -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;">
+        <div style="background: #fdf2f2; border: 1px solid #fbd5d5; border-radius: 12px; padding: 10px; text-align: center;">
+          <div style="font-size: 11px; color: #7f8c8d;">Đang Online</div>
+          <div id="admin-stat-online" style="font-size: 20px; font-weight: 800; color: #c0392b;">1</div>
+        </div>
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 10px; text-align: center;">
+          <div style="font-size: 11px; color: #7f8c8d;">Kho Câu Đố</div>
+          <div id="admin-stat-riddles" style="font-size: 20px; font-weight: 800; color: #16a34a;">34+</div>
+        </div>
+      </div>
+
+      <!-- Section 2: Phát thông báo toàn máy chủ -->
+      <div style="margin-bottom: 14px; background: white; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;">
+        <label style="font-size: 12px; font-weight: 700; color: #2d3748; display: block; margin-bottom: 6px;">📢 Phát Thông Báo Toàn Bộ Người Chơi:</label>
+        <div style="display: flex; gap: 6px;">
+          <input type="text" id="admin-announcement-input" class="text-input" placeholder="Nhập nội dung thông báo khẩn..." style="flex: 1; font-size: 12px; padding: 7px 10px;">
+          <button id="admin-send-announcement-btn" class="submit-btn" style="width: auto; padding: 7px 14px; background: #e74c3c; margin: 0; font-size: 12px;">Phát Loa</button>
+        </div>
+      </div>
+
+      <!-- Section 3: Cấu hình Gemini AI Key ngầm -->
+      <div style="background: white; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;">
+        <label style="font-size: 12px; font-weight: 700; color: #2d3748; display: block; margin-bottom: 6px;">🤖 Cấu hình Gemini AI API Key (Dán ngầm máy chủ):</label>
+        <input type="password" id="admin-api-key-input" class="text-input" placeholder="Dán Gemini API Key mới..." style="font-size: 12px; padding: 7px 10px; margin-bottom: 6px; font-family: monospace;">
+        <div style="display: flex; gap: 6px;">
+          <button id="admin-save-key-btn" class="submit-btn" style="flex: 1; padding: 7px; font-size: 12px; background: #2b7a78; margin: 0;">Lưu Key Hệ Thống</button>
+          <button id="admin-refresh-stats-btn" class="secondary-btn" style="padding: 7px 12px; font-size: 12px;">Làm Mới</button>
+        </div>
+        <p id="admin-key-status" style="font-size: 11px; margin: 6px 0 0 0; color: #16a34a; font-weight: 700; display: none;"></p>
       </div>
     </div>
   </div>
