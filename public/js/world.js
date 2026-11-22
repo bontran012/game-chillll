@@ -982,10 +982,26 @@ export class CozyWorld {
     const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.0, 0.22), tvBezelMat);
     boardGroup.add(boardFrame);
 
-    // Slim Inner Cyan/Neon Trim
+    // Matte Black OLED TV Cavity Backing (Prevents any glowing color bleed behind video)
+    const tvBackMat = new THREE.MeshBasicMaterial({ color: 0x050508 });
+    const tvBack = new THREE.Mesh(new THREE.PlaneGeometry(6.44, 3.64), tvBackMat);
+    tvBack.position.z = 0.11;
+    boardGroup.add(tvBack);
+
+    // Slim Cyan Neon Trim Outline (4 slim border rods framing the screen, NOT a solid block)
     const trimMat = new THREE.MeshBasicMaterial({ color: 0x00f2fe });
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.7, 0.23), trimMat);
-    boardGroup.add(trim);
+    const neonTop = new THREE.Mesh(new THREE.BoxGeometry(6.46, 0.035, 0.035), trimMat);
+    neonTop.position.set(0, 1.815, 0.12);
+    boardGroup.add(neonTop);
+    const neonBottom = new THREE.Mesh(new THREE.BoxGeometry(6.46, 0.035, 0.035), trimMat);
+    neonBottom.position.set(0, -1.815, 0.12);
+    boardGroup.add(neonBottom);
+    const neonLeft = new THREE.Mesh(new THREE.BoxGeometry(0.035, 3.66, 0.035), trimMat);
+    neonLeft.position.set(-3.215, 0, 0.12);
+    boardGroup.add(neonLeft);
+    const neonRight = new THREE.Mesh(new THREE.BoxGeometry(0.035, 3.66, 0.035), trimMat);
+    neonRight.position.set(3.215, 0, 0.12);
+    boardGroup.add(neonRight);
 
     // Ambient LED Backlight behind TV
     const tvBacklight = new THREE.PointLight(0x00f2fe, 1.6, 9.0);
