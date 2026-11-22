@@ -2871,16 +2871,19 @@ class CozyGame {
     }
     const target = this.myPlayer.group.position;
     if (snap) {
-      this.controls.target.copy(target);
       if (this.currentRoom === 'island') {
+        this.controls.target.copy(target);
         this.camera.position.set(target.x, target.y + 8, target.z + 12);
       } else if (this.currentRoom === 'study') {
-        this.camera.position.set(target.x, target.y + 3.6, target.z + 8.2);
+        this.controls.target.set(target.x, target.y + 1.8, target.z);
+        this.camera.position.set(target.x, target.y + 2.8, target.z + 7.5);
       } else {
+        this.controls.target.copy(target);
         this.camera.position.set(target.x, target.y + 5.5, target.z + 8.5);
       }
     } else {
-      this.controls.target.lerp(new THREE.Vector3(target.x, target.y + 0.6, target.z), 0.08);
+      const lookY = (this.currentRoom === 'study') ? target.y + 1.8 : target.y + 0.6;
+      this.controls.target.lerp(new THREE.Vector3(target.x, lookY, target.z), 0.08);
     }
   }
 
