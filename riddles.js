@@ -497,71 +497,231 @@ export const RIDDLE_BANK = [
   },
 
   // ----------------------------------------------------
-  // 4. 🎓 TRI THỨC & HỌC ĐƯỜNG (CAMPUS & TECH TRIVIA)
+  // 4. 🎓 TRI THỨC ĐẠI HỌC DUY TÂN & HỌC ĐƯỜNG (DTU CAMPUS & TRIVIA)
   // ----------------------------------------------------
   {
-    id: "tt_01",
-    category: "🎓 Tri Thức & Học Đường",
+    id: "dtu_01",
+    category: "🎓 Tri Thức Duy Tân",
     catKey: "tri_thuc",
-    question: "Đại học Duy Tân (DTU) được thành lập vào năm nào và là trường ĐH tư thục đầu tiên tại miền Trung?",
+    question: "Đại học Duy Tân (DTU) được thành lập vào ngày tháng năm nào và là trường đại học ngoài công lập đầu tiên của miền Trung?",
     options: [
-      "A. Năm 1994",
-      "B. Năm 1997",
-      "C. Năm 2000",
-      "D. Năm 2004"
+      "A. 11/11/1994",
+      "B. 19/05/1995",
+      "C. 02/09/1997",
+      "D. 20/11/2000"
     ],
     answer: 0,
-    acceptedAnswers: ["1994", "nam 1994"],
-    explanation: "Đại học Duy Tân được thành lập ngày 11/11/1994 theo Quyết định của Thủ tướng Chính phủ, là trường đại học ngoài công lập đầu tiên của miền Trung Việt Nam!",
-    hint: "Thập niên 90 của thế kỷ 20, cùng năm Việt Nam hòa mạng Internet thử nghiệm!"
+    acceptedAnswers: ["11/11/1994", "11/11", "1994", "ngay 11 thang 11 nam 1994"],
+    explanation: "Đại học Duy Tân được thành lập vào ngày 11/11/1994 theo Quyết định của Thủ tướng Chính phủ, là trường ĐH tư thục đầu tiên tại miền Trung!",
+    hint: "Ngày tứ quý 1 (11/11) vào năm 1994!"
   },
   {
-    id: "tt_02",
-    category: "🎓 Tri Thức & Học Đường",
+    id: "dtu_02",
+    category: "🎓 Tri Thức Duy Tân",
     catKey: "tri_thuc",
-    question: "Kỹ thuật Pomodoro tiêu chuẩn khuyến nghị chu kỳ học tập tập trung kéo dài bao nhiêu phút trước khi nghỉ ngắn?",
+    question: "Vào ngày 07/10/2024, Đại học Duy Tân đã đạt bước ngoặt lịch sử quan trọng nào theo Quyết định 1110/QĐ-TTg của Thủ tướng Chính phủ?",
     options: [
-      "A. 25 phút tập trung",
-      "B. 45 phút tập trung",
-      "C. 15 phút tập trung",
-      "D. 60 phút tập trung"
+      "A. Chính thức chuyển đổi mô hình từ 'Trường Đại học' thành 'Đại học Duy Tân'",
+      "B. Mở thêm cơ sở quốc tế tại Singapore",
+      "C. Thành lập bệnh viện đa khoa đầu tiên",
+      "D. Đổi tên thành Đại học Quốc tế Đà Nẵng"
     ],
     answer: 0,
-    acceptedAnswers: ["25", "25 phut", "hai muoi lam phut"],
-    explanation: "Kỹ thuật Pomodoro chuẩn gồm 25 phút tập trung cao độ, sau đó nghỉ ngắn 5 phút để não bộ phục hồi năng lượng và tiếp thu kiến thức tốt nhất!",
-    hint: "Thời gian bằng đúng chiếc đồng hồ quả cà chua Pomodoro trong phòng học 3D!"
+    acceptedAnswers: ["chuyen doi thanh dai hoc", "dai hoc duy tan", "dai hoc", "chuyen doi mo hinh"],
+    explanation: "Ngày 07/10/2024, Thủ tướng ký QĐ chuyển đổi thành 'Đại học Duy Tân' - đại học thứ 8 của Việt Nam và là đại học tư thục ĐẦU TIÊN của cả nước chuyển sang mô hình Đại học đa trường thành viên!",
+    hint: "Chuyển từ mô hình Trường ĐH đơn lẻ sang mô hình 'Đại học' đa thành viên (University)!"
   },
   {
-    id: "tt_03",
-    category: "🎓 Tri Thức & Học Đường",
+    id: "dtu_03",
+    category: "🎓 Tri Thức Duy Tân",
     catKey: "tri_thuc",
-    question: "Phương pháp Feynman nổi tiếng trong học tập khuyên sinh viên nên làm gì để kiểm tra xem mình đã hiểu sâu kiến thức chưa?",
+    question: "Khẩu hiệu (Slogan) mang tính định hướng phát triển của Đại học Duy Tân là gì?",
     options: [
-      "A. Thử giải thích kiến thức đó cho người khác bằng ngôn từ đơn giản nhất",
-      "B. Đọc lại sách giáo khoa 10 lần liên tục",
-      "C. Thức trắng đêm làm đề cương",
-      "D. Học thuộc lòng từng dấu chấm dấu phẩy"
+      "A. Bản lĩnh Việt Nam - Đổi mới, Sáng tạo, Vươn tầm cao!",
+      "B. Vững bước tương lai, Tự hào tri thức Việt",
+      "C. Nơi ươm mầm tài năng khoa học kỹ thuật",
+      "D. Tiên phong hội nhập, Khát vọng vươn xa"
     ],
     answer: 0,
-    acceptedAnswers: ["giai thich don gian", "day lai cho nguoi khac", "giai thich cho nguoi khac"],
-    explanation: "Phương pháp Feynman: Nếu bạn có thể giải thích một khái niệm phức tạp cho một đứa trẻ hoặc người ngoại đạo hiểu bằng từ ngữ mộc mạc, bạn mới thực sự làm chủ kiến thức đó!",
-    hint: "Cách tốt nhất để học là dạy lại cho người khác!"
+    acceptedAnswers: ["ban linh viet nam", "doi moi sang tao vuon tam cao", "ban linh viet nam doi moi sang tao vuon tam cao"],
+    explanation: "Slogan chính thức của DTU là: 'Bản lĩnh Việt Nam - Đổi mới, Sáng tạo, Vươn tầm cao!' thể hiện bản lĩnh dân tộc và khát vọng hội nhập toàn cầu.",
+    hint: "Bắt đầu bằng 4 chữ 'Bản lĩnh Việt Nam'!"
   },
   {
-    id: "tt_04",
-    category: "🎓 Tri Thức & Học Đường",
+    id: "dtu_04",
+    category: "🎓 Tri Thức Duy Tân",
     catKey: "tri_thuc",
-    question: "Giao thức WebSocket (Socket.IO) trong game Cozy Campus hỗ trợ tính năng nào mà HTTP thông thường gặp khó khăn?",
+    question: "Triết lý giáo dục của Đại học Duy Tân gồm 5 giá trị cốt lõi nào?",
     options: [
-      "A. Kênh truyền tin hai chiều liên tục thời gian thực với độ trễ cực thấp",
-      "B. Tải trang web dạng tài liệu tĩnh",
-      "C. Lưu trữ dữ liệu lên đĩa cứng",
-      "D. Chỉ gửi dữ liệu một chiều từ máy chủ"
+      "A. Nhân văn - Dân tộc - Dân chủ - Đổi mới - Sáng tạo",
+      "B. Kỷ cương - Tình thương - Trách nhiệm - Đoàn kết - Phát triển",
+      "C. Đạo đức - Trí tuệ - Nghị lực - Tiên phong - Hội nhập",
+      "D. Thấu cảm - Chuyên cần - Tinh hoa - Bứt phá - Toàn diện"
     ],
     answer: 0,
-    acceptedAnswers: ["hai chieu", "thoi gian thuc", "realtime", "full duplex"],
-    explanation: "WebSocket duy trì kết nối Full-duplex hai chiều liên tục, cho phép mọi người chơi nhìn thấy cử động, bước đi và trò chuyện của nhau tức thì!",
-    hint: "Từ khóa: Kết nối hai chiều liên tục thời gian thực!"
+    acceptedAnswers: ["nhan van dan toc dan chu doi moi sang tao", "nhan van", "5 gia tri"],
+    explanation: "5 giá trị cốt lõi làm nên triết lý giáo dục Duy Tân: Nhân văn - Dân tộc - Dân chủ - Đổi mới - Sáng tạo!",
+    hint: "Khởi đầu bằng hai giá trị 'Nhân văn' và 'Dân tộc'!"
+  },
+  {
+    id: "dtu_05",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Ai là Nhà giáo Ưu tú, người sáng lập và giữ cương vị Chủ tịch Hội đồng Trường Đại học Duy Tân?",
+    options: [
+      "A. NGƯT. Lê Công Cơ",
+      "B. GS. TS. Lê Đức Toàn",
+      "C. TS. Lê Nguyên Bảo",
+      "D. PGS. TS. Nguyễn Ngọc Minh"
+    ],
+    answer: 0,
+    acceptedAnswers: ["le cong co", "ngut le cong co", "thay le cong co"],
+    explanation: "NGƯT. Lê Công Cơ là người sáng lập kiêm Chủ tịch Hội đồng trường, người đã dành trọn tâm huyết xây dựng và dẫn dắt Duy Tân từ những ngày đầu gian khó!",
+    hint: "Vị thầy giáo tiền bối mang họ Lê, người gắn liền với phong trạo HSSV miền Trung!"
+  },
+  {
+    id: "dtu_06",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Trụ sở trung tâm và cơ sở chính của Đại học Duy Tân tọa lạc tại địa chỉ nào tại TP. Đà Nẵng?",
+    options: [
+      "A. Số 254 Nguyễn Văn Linh, Q. Thanh Khê",
+      "B. Số 03 Quang Trung, Q. Hải Châu",
+      "C. KĐT Hòa Khánh Nam, Q. Liên Chiểu",
+      "D. Số 209 Phan Thanh, Q. Thanh Khê"
+    ],
+    answer: 0,
+    acceptedAnswers: ["254 nguyen van linh", "nguyen van linh", "254"],
+    explanation: "Số 254 Nguyễn Văn Linh là trụ sở chính của Đại học Duy Tân, nằm ngay tuyến đường tài chính - thương mại sầm uất bậc nhất thành phố Đà Nẵng!",
+    hint: "Tuyến đường huyết mạch nối từ Sân bay Quốc tế đến Cầu Rồng!"
+  },
+  {
+    id: "dtu_07",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Cơ sở 03 Quang Trung của Đại học Duy Tân nổi tiếng là trung tâm công nghệ cao dành riêng cho khối ngành nào?",
+    options: [
+      "A. Khoa học Máy tính & Công nghệ Thông tin (SCA)",
+      "B. Khoa Y - Dược và Y tế cộng đồng",
+      "C. Du lịch & Nghệ thuật ẩm thực",
+      "D. Kiến trúc & Nông nghiệp công nghệ cao"
+    ],
+    answer: 0,
+    acceptedAnswers: ["khoa hoc may tinh", "cong nghe thong tin", "sca", "cntt", "it"],
+    explanation: "Cơ sở 03 Quang Trung với tòa nhà 8 tầng hiện đại là 'thủ phủ' của Trường Khoa học Máy tính (SCA), nơi đào tạo kỹ sư phần mềm, AI và an ninh mạng!",
+    hint: "Khối ngành về lập trình, mạng, máy tính và trí tuệ nhân tạo!"
+  },
+  {
+    id: "dtu_08",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Đại học Duy Tân là trường ĐH ngoài công lập đầu tiên tại Việt Nam đạt chuẩn kiểm định chất lượng quốc tế ABET (Hoa Kỳ) danh giá cho khối ngành nào?",
+    options: [
+      "A. Kỹ thuật Mạng & Hệ thống Thông tin",
+      "B. Bác sĩ Đa khoa & Dược học",
+      "C. Quản trị Khách sạn & Nhà hàng",
+      "D. Ngôn ngữ Anh & Ngôn ngữ Hàn"
+    ],
+    answer: 0,
+    acceptedAnswers: ["ky thuat mang", "he thong thong tin", "abet", "mang"],
+    explanation: "ABET (Accreditation Board for Engineering and Technology) là chuẩn kiểm định kỹ thuật - công nghệ hàng đầu thế giới từ Mỹ mà DTU đã xuất sắc đạt được!",
+    hint: "Ngành thuộc khối Kỹ thuật và Công nghệ phần cứng / mạng máy tính!"
+  },
+  {
+    id: "dtu_09",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Khối ngành Du lịch & Khách sạn (HTi) của Đại học Duy Tân đạt chứng nhận kiểm định chất lượng quốc tế danh giá nào của Liên Hợp Quốc?",
+    options: [
+      "A. UNWTO.TedQual",
+      "B. ISO 9001:2015",
+      "C. AACSB International",
+      "D. AUN-QA Star"
+    ],
+    answer: 0,
+    acceptedAnswers: ["unwto", "tedqual", "unwto tedqual"],
+    explanation: "UNWTO.TedQual là kiểm định du lịch danh giá nhất hành tinh do Tổ chức Du lịch Thế giới của Liên Hợp Quốc cấp, bảo chứng chất lượng đào tạo quốc tế của HTi - Duy Tân!",
+    hint: "Có tên viết tắt của Tổ chức Du lịch Thế giới Liên Hợp Quốc (UNWTO)!"
+  },
+  {
+    id: "dtu_10",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Trong bảng xếp hạng đại học thế giới QS World University Rankings 2025, Đại học Duy Tân vinh dự đứng ở thứ hạng nào?",
+    options: [
+      "A. Hạng =482 thế giới (Top 500 thế giới)",
+      "B. Hạng 1200 thế giới",
+      "C. Hạng 2500 thế giới",
+      "D. Hạng 4000 thế giới"
+    ],
+    answer: 0,
+    acceptedAnswers: ["482", "top 500", "hang 482"],
+    explanation: "Đại học Duy Tân xuất sắc ghi tên trong Top 500 đại học thế giới với vị trí thứ =482 trong bảng xếp hạng danh giá QS World University Rankings 2025!",
+    hint: "Xếp thứ 48x (Top 500 thế giới)!"
+  },
+  {
+    id: "dtu_11",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Trung tâm mô phỏng Y khoa MedSIM đẳng cấp quốc tế của Đại học Duy Tân được đặt tại cơ sở nào?",
+    options: [
+      "A. Cơ sở Hòa Khánh Nam",
+      "B. Cơ sở 254 Nguyễn Văn Linh",
+      "C. Cơ sở 03 Quang Trung",
+      "D. Cơ sở 209 Phan Thanh"
+    ],
+    answer: 0,
+    acceptedAnswers: ["hoa khanh nam", "hoa khanh", "co so hoa khanh nam"],
+    explanation: "Trung tâm mô phỏng Y khoa MedSIM hiện đại bậc nhất Việt Nam được đặt tại Cơ sở Hòa Khánh Nam, hỗ trợ sinh viên Y đa khoa thực hành tiền lâm sàng trực quan!",
+    hint: "Khuôn viên sinh thái xanh rộng lớn ở phía tây bắc thành phố Đà Nẵng!"
+  },
+  {
+    id: "dtu_12",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Hiện nay, Đại học Duy Tân có tổng cộng bao nhiêu trường và viện đào tạo thành viên (Schools/Colleges)?",
+    options: [
+      "A. 6 Trường thành viên",
+      "B. 3 Trường thành viên",
+      "C. 10 Trường thành viên",
+      "D. 12 Trường thành viên"
+    ],
+    answer: 0,
+    acceptedAnswers: ["6", "6 truong", "sau truong"],
+    explanation: "Đại học Duy Tân có 6 trường thành viên: Khoa học Máy tính (SCA), Công nghệ (SET), Kinh tế (SBE), Du lịch (HTi), Y Dược (CMP), và Khoa học Xã hội & Ngôn ngữ!",
+    hint: "Một số chẵn bằng nửa tá (nửa tá = 6)!"
+  },
+  {
+    id: "dtu_13",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "CLB tiếng Anh năng động và nổi tiếng của sinh viên Đại học Duy Tân có tên viết tắt là gì?",
+    options: [
+      "A. DEC (Duy Tan English Club)",
+      "B. AEC (Action English Club)",
+      "C. TEC (Tech English Club)",
+      "D. VEC (Viet English Club)"
+    ],
+    answer: 0,
+    acceptedAnswers: ["dec", "duy tan english club"],
+    explanation: "DEC (Duy Tan English Club) là cái nôi rèn luyện phản xạ tiếng Anh, kỹ năng thuyết trình và giao lưu quốc tế của các bạn sinh viên DTU!",
+    hint: "Viết tắt của Duy Tan English Club!"
+  },
+  {
+    id: "dtu_14",
+    category: "🎓 Tri Thức Duy Tân",
+    catKey: "tri_thuc",
+    question: "Kỹ thuật Pomodoro tiêu chuẩn tích hợp trong phòng học 3D Cozy Campus hỗ trợ sinh viên chu kỳ học tập ra sao?",
+    options: [
+      "A. 25 phút tập trung cao độ, sau đó nghỉ ngắn 5 phút",
+      "B. Học liên tục 3 tiếng không nghỉ",
+      "C. Học 10 phút nghỉ 30 phút",
+      "D. Vừa học vừa xem video ca nhạc"
+    ],
+    answer: 0,
+    acceptedAnswers: ["25", "25 phut", "pomodoro", "25 phut tap trung"],
+    explanation: "Kỹ thuật Pomodoro chuẩn gồm 25 phút tập trung cao độ, sau đó nghỉ ngắn 5 phút để não bộ tái tạo năng lượng và ghi nhớ sâu kiến thức!",
+    hint: "Chu kỳ 25 phút tập trung cao độ!"
   }
 ];
 

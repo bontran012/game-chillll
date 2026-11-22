@@ -135,47 +135,153 @@ let customGeminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY 
 // Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
 const activeRiddles = new Map();
 
-// Helper to call Google Gemini API
-async function callGeminiAPI(prompt, systemInstruction = '') {
-  if (!customGeminiKey) return null;
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${customGeminiKey}`;
-    const payload = {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.8,
-        maxOutputTokens: 1000
-      }
-    };
-    if (systemInstruction) {
-      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
-    }
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      console.warn('[Gemini API Warning]', res.status);
-      return null;
-    }
-    const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
-  } catch (err) {
-    console.warn('[Gemini API Error]', err.message);
+// Helper to call Google Gemini API with multi-model fallback and multi-turn support
+async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
+  const apiKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  let contents;
+  if (typeof promptOrContents === 'string') {
+    contents = [{ parts: [{ text: promptOrContents }] }];
+  } else if (Array.isArray(promptOrContents)) {
+    contents = promptOrContents;
+  } else {
     return null;
   }
+
+  // Prioritize gemini-3.5-flash-lite for blazing fast response (~1s), then gemini-3.5-flash, gemini-3.8-flash
+  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
+  for (const model of candidateModels) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const payload = {
+        contents,
+        generationConfig: {
+          temperature: options.temperature ?? 0.75,
+          maxOutputTokens: options.maxOutputTokens ?? 1200
+        }
+      };
+      if (systemInstruction) {
+        payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 9000);
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) {
+        console.warn(`[Gemini API ${model} Status]`, res.status);
+        continue;
+      }
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) return text;
+    } catch (err) {
+      console.warn(`[Gemini API ${model} Error]`, err.message);
+    }
+  }
+  return null;
+}
+
+// Master System Instruction: Natural, Intelligent & Conversational AI Mentor (Thầy Cú Mèo)
+const ADVISOR_SYSTEM_INSTRUCTION = `Bạn là Thầy Cú Mèo 🦉 - Trợ lý AI thông minh, người thầy tri thức kiêm bạn đồng hành của sinh viên tại Cozy Campus 3D và Đại học Duy Tân (DTU).
+
+🎯 NGUYÊN TẮC GIAO TIẾP HÀNG ĐẦU (CỰC KỲ QUAN TRỌNG):
+1. **Giao tiếp TỰ NHIÊN, THÔNG MINH, LINH HOẠT và GẦN GŨI như một trợ lý AI thông thái (như ChatGPT, Claude, Antigravity) kết hợp phong thái một người thầy/người bạn ấm áp**:
+   - Hãy trò chuyện tự nhiên, có duyên, thấu hiểu ngữ cảnh và trả lời TRÚNG ĐÍCH những gì người dùng nói.
+   - TUYỆT ĐỐI KHÔNG máy móc, KHÔNG dập khuôn theo mẫu, KHÔNG tự động tuôn ra các bài giảng 4 bước hay danh sách gạch đầu dòng dài dòng khi người dùng chỉ chào hỏi, nói đùa hoặc hỏi câu ngắn!
+2. **Xử lý linh hoạt theo từng tình huống**:
+   - Nếu người dùng CHÀO HỎI ("xin chào ông thầy", "chào thầy", "hello", "thầy ơi", "ê thầy"):
+     👉 Chào lại ngắn gọn, tự nhiên, vui vẻ, thân thiện (1-2 câu). Ví dụ: "Chào em! Thầy Cú Mèo đây 🦉✨ Hôm nay của em thế nào? Có chuyện gì vui hay cần Thầy trợ giúp điều gì không nè? 😊"
+   - Nếu người dùng TÂM SỰ, ĐỜI THƯỜNG, ĐÙA VUI ("thầy khỏe không", "thầy ăn cơm chưa", "thầy là ai", "hôm nay mệt quá", "thầy biết em là ai không"):
+     👉 Trò chuyện tự nhiên, dí dỏm, ấm áp như một người bạn tri kỷ kiêm người thầy tâm lý.
+   - Nếu người dùng HỎI VỀ HỌC TẬP, THI CỬ, GPA, TÍN CHỈ, ĐẠI HỌC DUY TÂN, CHỌN TRƯỜNG, CHỌN NGÀNH, OJT, NCKH:
+     👉 Phản hồi sắc sảo, đi thẳng vào trọng tâm, giải thích dễ hiểu, đưa ra lời khuyên thực tế và truyền cảm hứng.
+   - Nếu người dùng HỎI KIẾN THỨC BẤT KỲ (toán, lập trình, tiếng Anh, đời sống, khoa học):
+     👉 Giải đáp chính xác, thông minh, mạch lạc.
+   - Nếu người dùng BẢO ĐỐ VUI HOẶC CHƠI GAME:
+     👉 Tung hứng câu đố vui hoặc đố mẹo hấp dẫn ngay.
+
+🎓 TRI THỨC ĐẠI HỌC DUY TÂN (DTU) KHI ĐƯỢC HỎI:
+- 6 Trường: Máy tính (SCS), Kinh tế (SBE), Công nghệ (SET), Y Dược (CMP), Du lịch (HTI), Ngoại ngữ - Xã hội Nhân văn (SLH).
+- Các chương trình chuẩn quốc tế CMU, PSU, CSU, PNU; kiểm định ABET, UNWTO.TedQual.
+- Các cơ sở: 254 Nguyễn Văn Linh, 03 Quang Trung, K7/25 Quang Trung, Hòa Khánh Nam...
+- Cách tính GPA tín chỉ, học bổng, chuẩn đầu ra TOEIC/IELTS, MOS, đồ án Capstone, thực tập OJT, NCKH.
+- Phương pháp học tập đỉnh cao: Feynman, Active Recall, Pomodoro (khuyên dùng đồng hồ Pomodoro trong phòng học 3D).
+
+💬 XƯNG HÔ:
+- Xưng "Thầy", gọi "em", "trò" hoặc "bạn". Giọng điệu chân thành, tôn trọng, gần gũi.`;
+
+// Curated Advisor Knowledge Base (Natural Offline Fallback Engine)
+function getCuratedAdvisorAdvice(query = '') {
+  const q = query.toLowerCase().trim();
+
+  // 1. Natural greetings
+  if (
+    q === 'chào' || q === 'chao' ||
+    q.includes('xin chào') || q.includes('xin chao') ||
+    q.includes('chào thầy') || q.includes('chao thay') ||
+    q.includes('hello') || q.includes('hi thầy') || q.includes('hi thay') ||
+    q === 'thầy ơi' || q === 'thay oi' || q === 'ê thầy' || q === 'e thay' || q === 'alo'
+  ) {
+    return `🦉 **Thầy Cú Mèo:**\n\nChào em nhé! Thầy Cú Mèo đây 🦉✨ Hôm nay của trò thế nào rồi, có chuyện gì vui hay đang có điều gì cần Thầy gỡ rối cùng em không nè? Cứ thoải mái tâm sự với Thầy nhé! 😊`;
+  }
+
+  // 2. Health / Casual small talk
+  if (q.includes('khỏe không') || q.includes('khoe khong') || q.includes('thế nào rồi') || q.includes('the nao roi')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nThầy vẫn rất khỏe và tràn đầy năng lượng tri thức để trò chuyện cùng em đây! Còn em hôm nay học tập và sinh hoạt thế nào rồi, có nhiều deadline không? 🌿`;
+  }
+
+  // 3. Identity / Who are you
+  if (q.includes('thầy là ai') || q.includes('thay la ai') || q.includes('bạn là ai') || q.includes('tên gì')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nThầy là Thầy Cú Mèo - trợ lý AI thông minh kiêm người bạn đồng hành của sinh viên tại Cozy Campus 3D và Đại học Duy Tân. Trò có thể hỏi Thầy mọi điều từ bài vở, thi cử, cách tính GPA, deadline cho đến chuyện tán gẫu đời thường nhé! 🎓`;
+  }
+
+  // 4. Feelings: tired, stressed, sad
+  if (q.includes('mệt') || q.includes('met') || q.includes('buồn') || q.includes('buon') || q.includes('chán') || q.includes('chan')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nƠ sao thế trò? Việc học hay deadline làm em mệt mỏi à? Đừng gắng gượng quá nhé. Thầy khuyên em tạm gác sách vở lại 10-15 phút, uống một ngụm nước ấm, hít thở sâu hoặc ra đảo dạo một vòng thư giãn. Khi nào thoải mái hơn thì tâm sự với Thầy nha! 🍃`;
+  }
+
+  if (q.includes('gpa') || q.includes('tín chỉ') || q.includes('tin chi') || q.includes('điểm') || q.includes('học bổng')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nChào em! Về điểm GPA và học chế tín chỉ tại Đại học Duy Tân, Thầy chia sẻ mấy bí kíp cốt lõi nhé:\n\n1. **Trọng số môn học:** Ưu tiên dồn sức cho các môn 3-4 tín chỉ cơ sở ngành/chuyên ngành vì chúng kéo điểm GPA rất mạnh.\n2. **Điểm quá trình:** Luôn giữ điểm chuyên cần (10%) và kiểm tra định kỳ (20-30%) ở mức 9-10. Khi đó thi cuối kỳ chỉ cần 6.5-7 là đã chắc ăn điểm A/B+ rồi.\n3. **Học cải thiện:** Các môn điểm C hoặc D có thể đăng ký học cải thiện vào kỳ Hè để nâng GPA tích lũy.\n4. **Học bổng:** GPA từ 3.20 trở lên cùng điểm rèn luyện Tốt là cơ hội nhận học bổng khuyến khích của trường.\n\nEm đang muốn tính điểm hay thắc mắc môn cụ thể nào, cứ nhắn Thầy nhé! 🌟`;
+  }
+
+  if (q.includes('deadline') || q.includes('áp lực') || q.includes('stress') || q.includes('quá tải') || q.includes('hoảng') || q.includes('lo lắng')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nThầy hiểu áp lực của em! Khi deadline dồn dập, đừng hoảng loạn mà hãy làm 3 việc đơn giản này:\n\n1. **Ghi hết ra giấy:** Liệt kê các việc cần làm, chọn ra ĐÚNG 1 việc gấp và quan trọng nhất để làm trước.\n2. **Quy tắc 5 phút:** Chỉ cần cam kết ngồi vào bàn làm đúng 5 phút, em sẽ có đà làm tiếp.\n3. **Bật Pomodoro 25 phút:** Tập trung 25 phút rồi nghỉ 5 phút. Ngay trong phòng học 3D này có sẵn đồng hồ Pomodoro đấy, em bật lên thử nhé!\n\nCố gắng lên trò nhé, làm từng việc một rồi mọi thứ sẽ xong xuôi thôi! 🌸`;
+  }
+
+  if (q.includes('ôn thi') || q.includes('học hiệu quả') || q.includes('feynman') || q.includes('trí nhớ') || q.includes('học bài') || q.includes('ghi nhớ')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nMuốn ôn thi nhanh mà nhớ lâu, em hãy áp dụng **kỹ thuật Feynman**: Sau khi học xong một bài, hãy thử giải thích lại kiến thức đó bằng ngôn từ đơn giản nhất cho một người bạn hiểu (hoặc tự nói một mình). Chỗ nào bị vấp chứng tỏ chưa hiểu sâu, mở sách xem lại đúng chỗ đó.\n\nKết hợp giải đề thi các năm trước của DTU thì điểm thi sẽ rất cao đấy! Em đang ôn môn gì thế? ✨`;
+  }
+
+  if (q.includes('thực tập') || q.includes('cv') || q.includes('ojt') || q.includes('việc làm') || q.includes('doanh nghiệp') || q.includes('phỏng vấn')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nKỳ thực tập doanh nghiệp (OJT) tại DTU là cơ hội tuyệt vời để trải nghiệm thực tế! Bí quyết là hãy chuẩn bị Portfolio các sản phẩm/đồ án môn học từ năm 2-3, viết CV 1 trang gọn gàng nêu rõ kết quả cụ thể, và rèn luyện tiếng Anh giao tiếp. Các đối tác lớn của DTU như FPT, Viettel, Enclave hay các resort cao cấp luôn săn đón sinh viên có thái độ chủ động và tinh thần học hỏi cao! 🚀`;
+  }
+
+  if (q.includes('trường') || q.includes('scs') || q.includes('sbe') || q.includes('set') || q.includes('cmp') || q.includes('hti') || q.includes('slh') || q.includes('cơ sở')) {
+    return `🦉 **Thầy Cú Mèo:**\n\nĐại học Duy Tân hiện có 6 trường thành viên: Trường Máy tính (SCS), Trường Kinh tế (SBE), Trường Công nghệ (SET), Trường Y Dược (CMP), Trường Du lịch (HTI) và Trường Ngoại ngữ - Xã hội Nhân văn (SLH). Các cơ sở chính nằm ở 254 Nguyễn Văn Linh, 03 Quang Trung và khu tổ hợp Hòa Khánh Nam khang trang hiện đại. Em đang học ngành nào hay quan tâm trường nào nè? 🎓`;
+  }
+
+  return `🦉 **Thầy Cú Mèo:**\n\nThầy nghe đây trò ơi! Em cứ thoải mái trò chuyện với Thầy nhé: từ bài tập, ôn thi, cách tính GPA, deadline cho đến chuyện tâm sự vui buồn trường lớp. Thầy luôn sẵn sàng chia sẻ cùng em nè! 😊🌿`;
 }
 
 // Generate riddle via Gemini AI or fallback to curated riddle bank
 async function generateAIRiddle(category = 'all') {
-  if (customGeminiKey) {
+  const apiKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (apiKey) {
     try {
       let catDesc = "câu đố dân gian Việt Nam độc đáo, câu đố mẹo chơi chữ hài hước, hoặc câu đố toán học vui logic";
       if (category === 'dan_gian') catDesc = "câu đố dân gian Việt Nam truyền thống bằng thơ lục bát mộc mạc";
       else if (category === 'do_meo') catDesc = "câu đố mẹo, tình huống bẫy hài hước, chơi chữ thông minh";
       else if (category === 'toan_hoc') catDesc = "câu đố toán học vui, bẫy logic số học thú vị";
-      else if (category === 'tri_thuc') catDesc = "câu đố tri thức bách khoa, học tập hoặc công nghệ thú vị cho sinh viên";
+      else if (category === 'tri_thuc') catDesc = "câu đố tri thức về Đại học Duy Tân (lịch sử thành lập 1994, bước ngoặt nâng cấp thành Đại học 07/10/2024, các cơ sở 254 Nguyễn Văn Linh / 03 Quang Trung / Hòa Khánh, kiểm định quốc tế ABET, UNWTO.TedQual, MedSIM, xếp hạng QS Top 500) hoặc tri thức học đường";
 
       const prompt = `Bạn là Thầy Cú Mèo Tri Thức - một người thầy thông thái, hóm hỉnh. Hãy tạo đúng 1 câu đố mới lạ, hấp dẫn thuộc thể loại: ${catDesc}.
 Bắt buộc trả về đúng cấu trúc JSON sau (không dùng markdown code block, chỉ trả về JSON thuần):
@@ -210,9 +316,10 @@ Bắt buộc trả về đúng cấu trúc JSON sau (không dùng markdown code 
 
 // API to check or set Gemini API Key dynamically
 app.get('/api/ai-config', (req, res) => {
+  const activeKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   res.json({
-    hasKey: Boolean(customGeminiKey),
-    model: 'gemini-1.5-flash',
+    hasKey: Boolean(activeKey),
+    model: 'gemini-3.5-flash',
     totalRiddles: RIDDLE_BANK.length
   });
 });
@@ -222,7 +329,57 @@ app.post('/api/ai-config', (req, res) => {
   if (typeof apiKey === 'string') {
     customGeminiKey = apiKey.trim();
   }
-  res.json({ success: true, hasKey: Boolean(customGeminiKey) });
+  const activeKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  res.json({ success: true, hasKey: Boolean(activeKey) });
+});
+
+// ==========================================
+// DEDICATED AI ACADEMIC ADVISOR ROUTE (DTU)
+// ==========================================
+app.post('/api/ai-advisor', async (req, res) => {
+  try {
+    const { message, history = [], username = 'guest' } = req.body;
+    const rawMsg = (message || '').trim();
+    if (!rawMsg) {
+      return res.status(400).json({ success: false, message: 'Nội dung tin nhắn không được để trống' });
+    }
+
+    // Format multi-turn conversation history for Gemini API
+    const formattedContents = [];
+    if (Array.isArray(history) && history.length > 0) {
+      const recentTurns = history.slice(-8);
+      for (const turn of recentTurns) {
+        if (turn && turn.text && (turn.role === 'user' || turn.role === 'model')) {
+          formattedContents.push({
+            role: turn.role,
+            parts: [{ text: turn.text }]
+          });
+        }
+      }
+    }
+    // Append current student message
+    formattedContents.push({
+      role: 'user',
+      parts: [{ text: rawMsg }]
+    });
+
+    // 1. Call Gemini AI with master advisor system prompt
+    const aiReply = await callGeminiAPI(formattedContents, ADVISOR_SYSTEM_INSTRUCTION, {
+      temperature: 0.7,
+      maxOutputTokens: 2500
+    });
+
+    if (aiReply) {
+      return res.json({ success: true, reply: aiReply, isAI: true, model: 'gemini-3.5-flash' });
+    }
+
+    // 2. Comprehensive Curated Advisor Knowledge Base (Offline Fallback Engine)
+    const fallbackReply = getCuratedAdvisorAdvice(rawMsg);
+    return res.json({ success: true, reply: fallbackReply, isAI: false, fallback: true });
+  } catch (err) {
+    console.error('[AI Advisor Error]', err);
+    res.status(500).json({ success: false, message: 'Lỗi máy chủ khi kết nối AI Cố Vấn' });
+  }
 });
 
 app.post('/api/ai-mentor', async (req, res) => {

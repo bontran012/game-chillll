@@ -553,10 +553,11 @@
         <button id="close-npc-btn" class="icon-small-btn" title="Đóng hội thoại">✕</button>
       </div>
 
-      <!-- Navigation Tabs: Quiz vs Mentor -->
+      <!-- Navigation Tabs: Quiz vs DTU vs Mentor -->
       <div class="npc-tabs">
-        <button id="npc-tab-quiz" class="npc-tab active">🎲 Thử Thách Câu Đố AI</button>
-        <button id="npc-tab-mentor" class="npc-tab">💡 Cố Vấn & Tâm Sự Học Đường</button>
+        <button id="npc-tab-quiz" class="npc-tab active">🎲 Đố Vui AI</button>
+        <button id="npc-tab-dtu" class="npc-tab">🎓 Tri Thức Duy Tân</button>
+        <button id="npc-tab-mentor" class="npc-tab">💡 Cố Vấn Học Đường</button>
       </div>
 
       <!-- View 1: AI Riddle & Quiz Game -->
@@ -567,7 +568,7 @@
           <button class="quiz-cat-pill" data-cat="dan_gian">🎋 Dân Gian</button>
           <button class="quiz-cat-pill" data-cat="do_meo">🧠 Đố Mẹo</button>
           <button class="quiz-cat-pill" data-cat="toan_hoc">🔢 Toán Học</button>
-          <button class="quiz-cat-pill" data-cat="tri_thuc">🎓 Học Đường</button>
+          <button class="quiz-cat-pill" data-cat="tri_thuc">🎓 ĐH Duy Tân</button>
         </div>
 
         <div class="quiz-question-box">
@@ -593,24 +594,97 @@
         </div>
       </div>
 
-      <!-- View 2: AI Study Mentor Chat -->
-      <div id="npc-mentor-view" class="npc-tab-content" style="display: none;">
-        <div id="mentor-chat-list" class="mentor-chat-history">
-          <div class="mentor-msg-item ai">
-            <strong>🦉 Thầy Cú Mèo:</strong>
-            <p>Chào bạn nhỏ! Thầy là Trợ lý AI đồng hành học tập của sinh viên Duy Tân. Em có thể tâm sự chuyện học tập, hoặc bấm phím tắt bên dưới để <strong>Thầy đố em một câu dân gian / đố mẹo / toán học</strong> nhé! 🌿</p>
+      <!-- View 2: Dedicated DTU Knowledge Hub -->
+      <div id="npc-dtu-view" class="npc-tab-content" style="display: none;">
+        <!-- Header Banner with DTU Identity -->
+        <div class="dtu-header-card">
+          <div class="dtu-header-title">
+            <span class="dtu-logo-badge">🎓</span>
+            <div style="flex: 1;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                <h3 class="dtu-name">ĐẠI HỌC DUY TÂN (DTU)</h3>
+                <span class="dtu-rank-pill">Top 500 Thế Giới</span>
+              </div>
+              <p class="dtu-slogan">"Bản lĩnh Việt Nam - Đổi mới, Sáng tạo, Vươn tầm cao!"</p>
+            </div>
+          </div>
+          <div class="dtu-philosophy-bar">
+            <span class="dtu-phil-tag">Nhân văn</span>
+            <span class="dtu-phil-tag">Dân tộc</span>
+            <span class="dtu-phil-tag">Dân chủ</span>
+            <span class="dtu-phil-tag">Đổi mới</span>
+            <span class="dtu-phil-tag">Sáng tạo</span>
           </div>
         </div>
-        <div class="mentor-chips-row">
-          <button class="mentor-chip-btn riddle-chip" data-prompt="Thầy đố em một câu dân gian đi ạ!">🎋 Đố Dân Gian</button>
-          <button class="mentor-chip-btn riddle-chip" data-prompt="Thầy đố mẹo hại não em đi ạ!">🧠 Đố Mẹo Hại Não</button>
-          <button class="mentor-chip-btn riddle-chip" data-prompt="Thầy đố em câu toán học logic đi ạ!">🔢 Đố Toán Logic</button>
-          <button class="mentor-chip-btn" data-prompt="Mẹo ôn thi hiệu quả nhất cho sinh viên?">📚 Mẹo ôn thi</button>
-          <button class="mentor-chip-btn" data-prompt="Thầy cho em xin một gợi ý câu đố với!">💡 Xin gợi ý</button>
+
+        <!-- Subtabs Navigator -->
+        <div class="dtu-subtabs-nav">
+          <button class="dtu-sub-tab active" data-sub="tong_quan">🌟 Tổng Quan</button>
+          <button class="dtu-sub-tab" data-sub="co_so">📍 Các Cơ Sở</button>
+          <button class="dtu-sub-tab" data-sub="bang_vang">🏆 Bảng Vàng</button>
+          <button class="dtu-sub-tab" data-sub="sau_truong">🏫 6 Trường</button>
+          <button class="dtu-sub-tab" data-sub="clb">🎉 CLB & Đời Sống</button>
         </div>
+
+        <!-- Scrollable Content Box -->
+        <div id="dtu-content-box" class="dtu-content-box">
+          <!-- Rendered dynamically via JS -->
+        </div>
+
+        <!-- Launch Quiz Action -->
+        <div class="dtu-footer-action">
+          <button id="dtu-quiz-launch-btn" class="dtu-launch-quiz-btn">
+            🎯 Thử Thách Đố Vui Duy Tân (+15⭐ Trí Tuệ) ❯
+          </button>
+        </div>
+      </div>
+
+      <!-- View 3: Professional AI Academic Advisor Chat -->
+      <div id="npc-mentor-view" class="npc-tab-content" style="display: none;">
+        <!-- Mentor Advisor Header -->
+        <div class="mentor-advisor-header">
+          <div class="mentor-status-badge">
+            <span class="mentor-live-dot"></span>
+            <span class="mentor-status-title">Thầy Cú Mèo • AI Cố Vấn & Bạn Đồng Hành</span>
+            <span class="mentor-ai-tag">✨ Gemini AI</span>
+          </div>
+          <button id="clear-mentor-chat-btn" class="mentor-clear-btn" type="button" title="Làm mới hội thoại với Thầy">🔄 Làm mới</button>
+        </div>
+
+        <!-- Chat History -->
+        <div id="mentor-chat-list" class="mentor-chat-history">
+          <div class="mentor-msg-item ai">
+            <div class="mentor-msg-header">
+              <span class="mentor-msg-avatar">🦉</span>
+              <strong class="mentor-msg-author">Thầy Cú Mèo</strong>
+            </div>
+            <div class="mentor-msg-body">
+              Chào em! Thầy là <strong>Thầy Cú Mèo</strong> 🦉✨ — Trợ lý AI kiêm bạn đồng hành của sinh viên tại Cozy Campus và Đại học Duy Tân.<br>
+              Em có thể trò chuyện tự nhiên với Thầy bất kỳ điều gì: từ chào hỏi, tâm sự, hỏi bài tập, cách tính GPA, mẹo thi cử, deadline cho đến hỏi về các trường, các ngành của Duy Tân nhé! Thầy luôn ở đây lắng nghe em. 😊
+              <div class="mentor-welcome-tip">
+                💡 <em>Gõ tin nhắn trò chuyện tự nhiên với Thầy, hoặc bấm các chủ đề gợi ý nhanh bên dưới nhé!</em>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Professional Advisor Prompt Chips -->
+        <div class="mentor-chips-container">
+          <div class="mentor-chips-row">
+            <button type="button" class="mentor-chip-btn" data-prompt="Thầy hướng dẫn em cách phân bổ môn học và chiến lược tối ưu GPA theo học chế tín chỉ DTU với ạ!">🎯 Tối ưu GPA & Tín chỉ</button>
+            <button type="button" class="mentor-chip-btn" data-prompt="Em bị ngợp vì deadline dồn dập và áp lực thi cử, Thầy chỉ em cách quản lý thời gian và giải tỏa stress với ạ!">⏳ Quản lý Deadline & Xả Stress</button>
+            <button type="button" class="mentor-chip-btn" data-prompt="Thầy cho em xin bí kíp ôn thi nước rút hiệu quả nhất để nhớ lâu và đạt điểm cao với ạ!">📚 Bí kíp Ôn thi Đỉnh cao</button>
+            <button type="button" class="mentor-chip-btn" data-prompt="Sinh viên DTU cần chuẩn bị những gì từ sớm để có CV đẹp và thực tập doanh nghiệp (OJT) thuận lợi ạ?">💼 CV & Thực tập OJT</button>
+            <button type="button" class="mentor-chip-btn" data-prompt="Thầy hướng dẫn em các bước bắt đầu tham gia Nghiên cứu khoa học sinh viên (NCKH) tại DTU với ạ!">🚀 Nghiên cứu khoa học (NCKH)</button>
+            <button type="button" class="mentor-chip-btn" data-prompt="Thầy tóm tắt thế mạnh đào tạo và cơ hội nghề nghiệp của 6 trường thành viên trực thuộc Đại học Duy Tân với ạ!">🏛️ Định hướng 6 Trường DTU</button>
+            <button type="button" class="mentor-chip-btn" data-prompt="Chuẩn đầu ra Ngoại ngữ (TOEIC/IELTS) và Tin học (MOS) tại DTU cần đạt những gì và lộ trình ôn luyện ra sao ạ?">🌐 Chuẩn Ngoại ngữ & Tin học</button>
+          </div>
+        </div>
+
+        <!-- Chat Input Form -->
         <form id="mentor-form" class="mentor-input-form">
-          <input type="text" id="mentor-msg-input" class="text-input" placeholder="Gõ câu trả lời đố vui hoặc hỏi Thầy bất kỳ điều gì..." autocomplete="off">
-          <button type="submit" class="submit-btn" style="width: auto; padding: 0 16px; margin: 0;">Gửi 💬</button>
+          <input type="text" id="mentor-msg-input" class="text-input" placeholder="Trò chuyện với Thầy Cú Mèo hoặc hỏi bất kỳ điều gì..." autocomplete="off">
+          <button type="submit" id="mentor-send-btn" class="submit-btn mentor-send-btn">Gửi 💬</button>
         </form>
       </div>
     </div>

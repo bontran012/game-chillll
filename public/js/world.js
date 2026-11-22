@@ -1320,8 +1320,8 @@ export class CozyWorld {
       this.studyRoomGroup.add(plantGroup);
     });
 
-    // 8. NPC Thầy Cú Mèo Tri Thức (Professor Owl) 🦉 at side podium
-    this.buildProfessorOwlNPC(-4.5, -5.2);
+    // 8. NPC Thầy Cú Mèo Tri Thức (Professor Owl) 🦉 at accessible front-left podium
+    this.buildProfessorOwlNPC(-2.6, -3.8);
   }
 
   buildStudyTVRemote(x, y, z) {
@@ -1420,6 +1420,8 @@ export class CozyWorld {
   buildProfessorOwlNPC(x, z) {
     const npcGroup = new THREE.Group();
     npcGroup.position.set(x, 0, z);
+    // Orient Thầy Cú Mèo slightly towards the entrance and center aisle
+    npcGroup.rotation.y = 0.25;
 
     // Wooden podium
     const podiumMat = new THREE.MeshToonMaterial({ color: 0x4a2e18 });
@@ -1482,8 +1484,36 @@ export class CozyWorld {
     tassel.position.set(0.32, 1.92, 0.28);
     npcGroup.add(tassel);
 
+    // Floating 3D Nameplate: 🦉 Thầy Cú Mèo (AI)
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgba(23, 37, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(16, 16, 480, 96, 48);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#ffeaa7';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 38px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🦉 Thầy Cú Mèo (AI)', 256, 64);
+
+      const nameTex = new THREE.CanvasTexture(canvas);
+      const spriteMat = new THREE.SpriteMaterial({ map: nameTex, transparent: true });
+      const nameSprite = new THREE.Sprite(spriteMat);
+      nameSprite.position.set(0, 2.65, 0);
+      nameSprite.scale.set(1.9, 0.48, 1.0);
+      npcGroup.add(nameSprite);
+    } catch (e) {}
+
     // Gentle Golden Wisdom Aura Point Light
-    const aura = new THREE.PointLight(0xffe6a7, 0.9, 3.5);
+    const aura = new THREE.PointLight(0xffe6a7, 1.1, 4.0);
     aura.position.set(0, 1.8, 0);
     npcGroup.add(aura);
 
@@ -1492,7 +1522,9 @@ export class CozyWorld {
     podium.userData = npcUserData;
     owlBody.userData = npcUserData;
     capTop.userData = npcUserData;
-    this.studyNPCMeshes = [podium, owlBody, capTop];
+    capBase.userData = npcUserData;
+    beak.userData = npcUserData;
+    this.studyNPCMeshes = [podium, owlBody, capTop, capBase, beak];
 
     this.owlNPCGroup = npcGroup;
     this.studyRoomGroup.add(npcGroup);

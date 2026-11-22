@@ -827,7 +827,7 @@ class CozyGame {
         this.myPlayer.group.position.set(0, 0, 3);
         this.myPlayer.group.rotation.y = 0;
       } else if (roomName === 'study') {
-        this.myPlayer.group.position.set(0, 0, 5.2);
+        this.myPlayer.group.position.set(0, 0, 4.0);
         this.myPlayer.group.rotation.y = Math.PI;
       } else if (roomName === 'lounge') {
         this.myPlayer.group.position.set(0, 0, 3.5);
@@ -1169,6 +1169,9 @@ class CozyGame {
       }
     }
 
+    // Initialize DTU section
+    this.renderDTUSection(this.currentDTUSubTab || 'tong_quan');
+
     modal.style.display = 'flex';
   }
 
@@ -1246,7 +1249,9 @@ class CozyGame {
     if (isCorrect) {
       clickedBtn.classList.add('correct');
       cozyAudio.playQuizSuccess();
-      this.wisdomScore = (this.wisdomScore || 0) + 10;
+      const isDTUQuiz = this.currentQuiz.catKey === 'tri_thuc';
+      const pointsEarned = isDTUQuiz ? 15 : 10;
+      this.wisdomScore = (this.wisdomScore || 0) + pointsEarned;
       this.quizStreak = (this.quizStreak || 0) + 1;
       try {
         localStorage.setItem('cozy_wisdom_score', this.wisdomScore.toString());
@@ -1265,10 +1270,11 @@ class CozyGame {
         feedbackBox.style.background = '#e8f8f5';
         feedbackBox.style.color = '#00796b';
         feedbackBox.style.border = '1px solid #a3e4d7';
-        feedbackBox.innerHTML = `<strong>🎉 Chính xác! (+10 Điểm Trí Tuệ)</strong><p style="margin: 4px 0 0 0;">${this.currentQuiz.explanation}</p>`;
+        const bonusMsg = isDTUQuiz ? '🎉 Xuất sắc! Bạn rất am hiểu về Đại học Duy Tân! (+15 Điểm Trí Tuệ)' : '🎉 Chính xác! (+10 Điểm Trí Tuệ)';
+        feedbackBox.innerHTML = `<strong>${bonusMsg}</strong><p style="margin: 4px 0 0 0;">${this.currentQuiz.explanation}</p>`;
         feedbackBox.style.display = 'block';
       }
-      this.showToast('Chúc mừng! Bạn đã giải chính xác câu đố! ⭐');
+      this.showToast(isDTUQuiz ? 'Xuất sắc! Bạn vừa ghi +15 Điểm Trí Tuệ Duy Tân! 🎓⭐' : 'Chúc mừng! Bạn đã giải chính xác câu đố! ⭐');
     } else {
       clickedBtn.classList.add('wrong');
       cozyAudio.playQuizWrong();
@@ -1291,10 +1297,33 @@ class CozyGame {
     if (nextBtn) nextBtn.style.display = 'inline-block';
   }
 
+  formatMentorMarkdown(text) {
+    if (!text) return '';
+    let html = this.escapeHTML(text);
+    // Bold: **text**
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    // Italic: *text*
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    // Inline code: `text`
+    html = html.replace(/`([^`]+)`/g, '<code style="background: rgba(43,122,120,0.08); padding: 1px 5px; border-radius: 4px; font-family: monospace; font-size: 11px;">$1</code>');
+    // Blockquote: > text
+    html = html.replace(/^>\s*(.*?)$/gm, '<blockquote style="border-left: 3px solid #2b7a78; margin: 4px 0; padding-left: 8px; color: #4a5568;">$1</blockquote>');
+    // Numbered list items: 1. text
+    html = html.replace(/^(\d+)\.\s+(.*?)$/gm, '<div style="margin: 3px 0 3px 6px;"><strong>$1.</strong> $2</div>');
+    // Bullet list items: • text, - text, * text
+    html = html.replace(/^[•\-\*]\s+(.*?)$/gm, '<div style="margin: 2px 0 2px 6px;">• $1</div>');
+    // Paragraph spacing
+    html = html.replace(/\n\n/g, '<div style="height: 6px;"></div>');
+    html = html.replace(/\n/g, '<br>');
+    return html;
+  }
+
   async sendMentorMessage(userMsg) {
     const chatList = document.getElementById('mentor-chat-list');
     const input = document.getElementById('mentor-msg-input');
-    if (!userMsg) return;
+    if (!userMsg || !chatList) return;
+
+    if (!this.mentorChatHistory) this.mentorChatHistory = [];
 
     // Append student message
     const userDiv = document.createElement('div');
@@ -1305,53 +1334,265 @@ class CozyGame {
 
     if (input) input.value = '';
 
-    // Typing indicator
+    // Record student turn in history
+    this.mentorChatHistory.push({ role: 'user', text: userMsg });
+
+    // Typing indicator with animated dots
     const typingDiv = document.createElement('div');
     typingDiv.className = 'mentor-msg-item ai typing';
-    typingDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>Đang suy nghĩ câu trả lời cho bạn...</p>`;
+    typingDiv.innerHTML = `
+      <div class="mentor-msg-header">
+        <span class="mentor-msg-avatar">🦉</span>
+        <strong class="mentor-msg-author">Thầy Cú Mèo</strong>
+      </div>
+      <div style="display: flex; align-items: center; gap: 7px;">
+        <span>Thầy đang phân tích và soạn lời khuyên cho em</span>
+        <div class="mentor-typing-dots"><span></span><span></span><span></span></div>
+      </div>
+    `;
     chatList.appendChild(typingDiv);
     chatList.scrollTop = chatList.scrollHeight;
 
     try {
-      const res = await fetch('/api/ai-mentor', {
+      const res = await fetch('/api/ai-advisor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: userMsg,
-          username: this.myUsername || 'bon',
-          category: this.currentQuizCategory || 'all'
+          username: this.myUsername || 'Sinh viên Duy Tân',
+          history: this.mentorChatHistory.slice(-8)
         })
       });
       const data = await res.json();
-      chatList.removeChild(typingDiv);
+      if (typingDiv.parentNode) chatList.removeChild(typingDiv);
 
       const aiDiv = document.createElement('div');
       aiDiv.className = 'mentor-msg-item ai';
-      const formattedReply = this.escapeHTML(data.reply || 'Thầy luôn ở đây đồng hành cùng các bạn sinh viên!')
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em>$1</em>')
-        .replace(/\n/g, '<br>');
-      aiDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>${formattedReply}</p>`;
+      const formattedReply = this.formatMentorMarkdown(data.reply || 'Thầy luôn ở đây đồng hành cùng các bạn sinh viên Duy Tân!');
+      
+      const aiTagHtml = data.isAI 
+        ? `<span class="mentor-ai-tag" style="margin-left: auto;">Gemini 3.5</span>`
+        : `<span class="mentor-ai-tag" style="margin-left: auto; background: #64748b;">Expert System</span>`;
+
+      aiDiv.innerHTML = `
+        <div class="mentor-msg-header">
+          <span class="mentor-msg-avatar">🦉</span>
+          <strong class="mentor-msg-author">Thầy Cú Mèo (Cố Vấn DTU)</strong>
+          ${aiTagHtml}
+        </div>
+        <div class="mentor-msg-body">${formattedReply}</div>
+      `;
       chatList.appendChild(aiDiv);
       chatList.scrollTop = chatList.scrollHeight;
 
-      if (data.wisdomAward) {
-        this.wisdomScore = (this.wisdomScore || 0) + data.wisdomAward;
-        try {
-          localStorage.setItem('cozy_wisdom_score', this.wisdomScore.toString());
-        } catch (e) {}
-        const scoreDisplay = document.getElementById('quiz-score-display');
-        if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm: ${this.wisdomScore}`;
-        cozyAudio.playQuizSuccess();
-        this.showToast(`🎉 Thầy Cú Mèo thưởng cho bạn +${data.wisdomAward} Điểm Trí Tuệ! ⭐`);
-      }
+      // Record AI turn in history
+      this.mentorChatHistory.push({ role: 'model', text: data.reply || '' });
+
+      // Audio feedback
+      try {
+        if (typeof cozyAudio !== 'undefined' && cozyAudio.playPop) {
+          cozyAudio.playPop();
+        }
+      } catch (e) {}
+
     } catch (err) {
-      chatList.removeChild(typingDiv);
+      if (typingDiv.parentNode) chatList.removeChild(typingDiv);
       const errDiv = document.createElement('div');
       errDiv.className = 'mentor-msg-item ai';
-      errDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>Thầy đang chỉnh lại kính một chút, em hỏi lại nhé! 🌿</p>`;
+      errDiv.innerHTML = `
+        <div class="mentor-msg-header">
+          <span class="mentor-msg-avatar">🦉</span>
+          <strong class="mentor-msg-author">Thầy Cú Mèo (Cố Vấn DTU)</strong>
+        </div>
+        <div class="mentor-msg-body">Thầy đang bận xem qua giáo trình một chút hoặc mạng chập chờn. Trò thử bấm gửi lại câu hỏi cho Thầy nhé! 🌿</div>
+      `;
       chatList.appendChild(errDiv);
       chatList.scrollTop = chatList.scrollHeight;
+    }
+  }
+
+  renderDTUSection(subTab = 'tong_quan') {
+    const box = document.getElementById('dtu-content-box');
+    if (!box) return;
+
+    this.currentDTUSubTab = subTab;
+
+    if (subTab === 'tong_quan') {
+      box.innerHTML = `
+        <div class="dtu-stat-grid">
+          <div class="dtu-stat-item">
+            <div class="dtu-stat-val">#482</div>
+            <div class="dtu-stat-lbl">QS World 2025</div>
+          </div>
+          <div class="dtu-stat-item">
+            <div class="dtu-stat-val">1994</div>
+            <div class="dtu-stat-lbl">Năm Thành Lập</div>
+          </div>
+          <div class="dtu-stat-item">
+            <div class="dtu-stat-val">07/10/24</div>
+            <div class="dtu-stat-lbl">Chuyển "Đại Học"</div>
+          </div>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🌟 Bước Ngoặt Lịch Sử Thành "Đại Học"</span>
+            <span class="dtu-card-badge">07/10/2024</span>
+          </div>
+          <p class="dtu-card-desc">Thủ tướng Chính phủ ký Quyết định số 1110/QĐ-TTg chuyển đổi mô hình từ <em>"Trường Đại học Duy Tân"</em> thành <strong>"ĐẠI HỌC DUY TÂN"</strong>. Đây là Đại học thứ 8 của Việt Nam và là Đại học ngoài công lập ĐẦU TIÊN của cả nước chuyển đổi thành công sang mô hình Đại học đa trường thành viên.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🏛️ Cội Nguồn & Người Sáng Lập</span>
+            <span class="dtu-card-badge">11/11/1994</span>
+          </div>
+          <p class="dtu-card-desc">Thành lập ngày 11/11/1994 bởi <strong>NGƯT. Lê Công Cơ</strong> - Chủ tịch Hội đồng Trường. Khởi đầu từ những ngày tháng gian khó, Duy Tân đã kiên định phát triển thành cơ sở giáo dục đại học tư thục hàng đầu, tiên phong trong công tác đào tạo và nghiên cứu khoa học tại miền Trung & cả nước.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🎯 Triết Lý Giáo Dục & Sứ Mệnh</span>
+            <span class="dtu-card-badge">Cốt Lõi</span>
+          </div>
+          <p class="dtu-card-desc"><strong>Triết lý giáo dục:</strong> <em>"Nhân văn - Dân tộc - Dân chủ - Đổi mới - Sáng tạo"</em>.<br><strong>Sứ mệnh:</strong> <em>"Tất cả vì quyền lợi học tập và việc làm của sinh viên"</em>, gắn kết đào tạo với thực tiễn doanh nghiệp và hội nhập quốc tế.</p>
+        </div>
+      `;
+    } else if (subTab === 'co_so') {
+      box.innerHTML = `
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">📍 Trụ Sở Chính (HQ)</span>
+            <span class="dtu-card-badge">254 Nguyễn Văn Linh</span>
+          </div>
+          <p class="dtu-card-desc">Tọa lạc ngay trung tâm kinh tế - tài chính sầm uất của TP. Đà Nẵng, kết nối Cầu Rồng và Sân bay Quốc tế. Trụ sở đặt trung tâm điều hành, ban giám hiệu, thư viện điện tử thông minh và các hội trường lớn tổ chức hội nghị khoa học quốc tế.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">💻 Cơ Sở Công Nghệ Cao</span>
+            <span class="dtu-card-badge">03 Quang Trung</span>
+          </div>
+          <p class="dtu-card-desc">Tòa nhà 8 tầng hiện đại giữa lòng thành phố, là "thủ phủ" của <strong>Trường Khoa học Máy tính (SCA)</strong>. Nơi quy tụ các phòng Lab lập trình AI, An toàn thông tin, Kỹ thuật phần mềm và hệ thống máy chủ đào tạo chuẩn quốc tế.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🌿 Cơ Sở Sinh Thái & Y Khoa</span>
+            <span class="dtu-card-badge">Hòa Khánh Nam</span>
+          </div>
+          <p class="dtu-card-desc">Khuôn viên xanh sinh thái rộng lớn tại phía Tây Bắc Đà Nẵng. Nơi sở hữu các xưởng thực hành cơ khí, kiến trúc công nghệ cao và đặc biệt là <strong>Trung tâm Mô phỏng Y khoa MedSIM</strong> chuẩn quốc tế hiện đại bậc nhất khu vực.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">📚 Cơ Sở Khoa Học Xã Hội</span>
+            <span class="dtu-card-badge">209 Phan Thanh</span>
+          </div>
+          <p class="dtu-card-desc">Cơ sở giàu truyền thống gắn liền với lịch sử DTU, là không gian học tập sôi nổi của khối ngành Ngoại ngữ (Anh, Trung, Nhật, Hàn) và Khoa học Xã hội & Nhân văn.</p>
+        </div>
+      `;
+    } else if (subTab === 'bang_vang') {
+      box.innerHTML = `
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🏆 QS World University Rankings 2025</span>
+            <span class="dtu-card-badge">Top 500 Thế Giới</span>
+          </div>
+          <p class="dtu-card-desc">Đại học Duy Tân xuất sắc xếp hạng <strong>=482 thế giới</strong> trong bảng xếp hạng QS World danh giá, khẳng định vị thế uy tín trên bản đồ học thuật toàn cầu về chất lượng đào tạo và nghiên cứu.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🇺🇸 Kiểm Định ABET (Hoa Kỳ)</span>
+            <span class="dtu-card-badge">Chuẩn Mỹ Cao Nhất</span>
+          </div>
+          <p class="dtu-card-desc">Trường ngoài công lập ĐẦU TIÊN tại Việt Nam đạt chuẩn kiểm định ABET danh giá của Mỹ cho các chương trình <strong>Kỹ thuật Mạng</strong> và <strong>Hệ thống Thông tin</strong>. Bằng cấp được công nhận trên toàn thế giới.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🌐 Kiểm Định UNWTO.TedQual</span>
+            <span class="dtu-card-badge">Liên Hợp Quốc</span>
+          </div>
+          <p class="dtu-card-desc">Viện Đào tạo & Nghiên cứu Du lịch (HTi) được Tổ chức Du lịch Thế giới của Liên Hợp Quốc (UNWTO) chứng nhận kiểm định chất lượng đào tạo đạt chuẩn TedQual quốc tế.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🩺 Trung Tâm Mô Phỏng Y Khoa MedSIM</span>
+            <span class="dtu-card-badge">Y Dược Hiện Đại</span>
+          </div>
+          <p class="dtu-card-desc">Hệ thống mô hình bệnh nhân ảo và thiết bị mô phỏng phẫu thuật, cấp cứu lâm sàng tiên tiến giúp sinh viên Y đa khoa, Răng-Hàm-Mặt và Điều dưỡng cọ xát thực tế ngay từ giảng đường.</p>
+        </div>
+      `;
+    } else if (subTab === 'sau_truong') {
+      box.innerHTML = `
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">1. Trường Khoa Học Máy Tính (SCA)</span>
+            <span class="dtu-card-badge">SCA</span>
+          </div>
+          <p class="dtu-card-desc">Đào tạo Kỹ thuật Phần mềm, Khoa học Máy tính, Trí tuệ Nhân tạo (AI), An toàn Thông tin & Mạng máy tính. Hợp tác chuyển giao giáo trình Carnegie Mellon University (CMU - Top 1 Hoa Kỳ về CNTT).</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">2. Trường Công Nghệ (SET)</span>
+            <span class="dtu-card-badge">SET</span>
+          </div>
+          <p class="dtu-card-desc">Đào tạo Kỹ thuật Xây dựng, Kiến trúc, Kỹ thuật Cơ điện tử, Kỹ thuật Ô tô, Điện - Điện tử, Tự động hóa. Hợp tác chương trình tiên tiến với Cal Poly và Purdue University.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">3. Trường Kinh Tế (SBE)</span>
+            <span class="dtu-card-badge">SBE</span>
+          </div>
+          <p class="dtu-card-desc">Đào tạo Quản trị Kinh doanh, Marketing, Tài chính - Ngân hàng, Kế toán, Thương mại Điện tử, Logistics và Quản lý chuỗi cung ứng. Hợp tác Penn State University.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">4. Viện Đào Tạo & Nghiên Cứu Du Lịch (HTi)</span>
+            <span class="dtu-card-badge">HTi</span>
+          </div>
+          <p class="dtu-card-desc">Đào tạo Quản trị Khách sạn, Quản trị Nhà hàng & Dịch vụ Ăn uống, Hướng dẫn Du lịch đạt chuẩn kiểm định quốc tế UNWTO.TedQual.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">5. Trường Y - Dược (CMP)</span>
+            <span class="dtu-card-badge">CMP</span>
+          </div>
+          <p class="dtu-card-desc">Đào tạo Bác sĩ Đa khoa, Bác sĩ Răng - Hàm - Mặt, Dược sĩ Đại học, Điều dưỡng Đa khoa với sự đồng hành của Đại học Y khoa Pittsburgh (Mỹ) và MedSIM.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">6. Trường KH Xã Hội & Ngôn Ngữ</span>
+            <span class="dtu-card-badge">Social Sciences</span>
+          </div>
+          <p class="dtu-card-desc">Đào tạo chuyên sâu Ngôn ngữ Anh, Tiếng Trung thương mại, Tiếng Nhật, Tiếng Hàn, Quan hệ Quốc tế, Luật Kinh tế và Truyền thông Đa phương tiện.</p>
+        </div>
+      `;
+    } else if (subTab === 'clb') {
+      box.innerHTML = `
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🗣️ CLB Tiếng Anh DEC (Duy Tan English Club)</span>
+            <span class="dtu-card-badge">Ngôn Ngữ</span>
+          </div>
+          <p class="dtu-card-desc">CLB tiếng Anh lâu đời và sôi động bậc nhất, môi trường lý tưởng để rèn luyện kỹ năng nói tiếng Anh phản xạ, hùng biện, thuyết trình và đón tiếp các đoàn sinh viên quốc tế.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🎸 CLB Âm Nhạc DTU Acoustic Club</span>
+            <span class="dtu-card-badge">Âm Nhạc</span>
+          </div>
+          <p class="dtu-card-desc">Nơi hội tụ những tâm hồn yêu âm nhạc, guitar, cajon và ca hát. Thường xuyên tổ chức các đêm nhạc acoustic gây quỹ và biểu diễn tại các sự kiện trường.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">💃 Đội Nhảy Hiện Đại Rio Crew</span>
+            <span class="dtu-card-badge">Vũ Đạo</span>
+          </div>
+          <p class="dtu-card-desc">Nhóm nhảy phong cách hiphop, Kpop cover và choreography đầy nhiệt huyết của DTU, giành nhiều giải thưởng cao trong các giải đấu Dance Battle sinh viên Đà Nẵng.</p>
+        </div>
+        <div class="dtu-card">
+          <div class="dtu-card-header">
+            <span class="dtu-card-title">🤝 Đội Tình Nguyện & Công Tác Xã Hội</span>
+            <span class="dtu-card-badge">Thiện Nguyện</span>
+          </div>
+          <p class="dtu-card-desc">Chiến dịch Mùa hè xanh, Tiếp sức mùa thi, Hiến máu nhân đạo và các dự án vì cộng đồng, lan tỏa giá trị cốt lõi <em>"Nhân văn"</em> của sinh viên Đại học Duy Tân.</p>
+        </div>
+      `;
     }
   }
 
@@ -1398,10 +1639,10 @@ class CozyGame {
         case 'KeyE':
           if (this.myPlayer && this.myPlayer.isSitting) {
             this.toggleSit();
-          } else if (this.nearRemote) {
-            this.toggleSmartTV();
           } else if (this.nearNPC) {
             this.openNPCModal();
+          } else if (this.nearRemote) {
+            this.toggleSmartTV();
           } else if (this.nearChair) {
             this.sitAtSpot(this.nearChair);
           } else {
@@ -1530,12 +1771,26 @@ class CozyGame {
       if (this.world.studyNPCMeshes && this.world.studyNPCMeshes.length > 0) {
         const npcHits = this.raycaster.intersectObjects(this.world.studyNPCMeshes, true);
         if (npcHits.length > 0) {
-          this.nearNPC = {
-            name: 'Thầy Cú Mèo',
-            role: 'Cố vấn học tập AI, Đố vui dân gian & Đố mẹo thông thái',
-            emoji: '🦉'
-          };
-          this.openNPCModal();
+          const curP = this.myPlayer.group.position;
+          const distToNPC = Math.hypot(curP.x - (-2.6), curP.z - (-3.8));
+          if (distToNPC <= 3.6) {
+            this.nearNPC = {
+              name: 'Thầy Cú Mèo',
+              role: 'Cố vấn học tập AI, Đố vui dân gian & Đố mẹo thông thái',
+              emoji: '🦉'
+            };
+            this.openNPCModal();
+          } else {
+            // Student clicked from across the room: walk character smoothly right up to the Teacher!
+            this.pendingNPCTalk = true;
+            this.clickTarget = new THREE.Vector3(-1.8, 0, -3.2);
+            if (this.world) this.world.showClickTarget(-1.8, -3.2);
+            if (this.myPlayer.isSitting) {
+              this.myPlayer.isSitting = false;
+              this.myPlayer.sitY = 0;
+            }
+            this.showToast('Đang bước tới chỗ Thầy Cú Mèo... 🦉🚶');
+          }
           return;
         }
       }
@@ -2329,25 +2584,62 @@ class CozyGame {
       });
     }
 
-    // NPC Tabs: Quiz vs Mentor
+    // NPC Tabs: Quiz vs DTU vs Mentor
     const tabQuiz = document.getElementById('npc-tab-quiz');
+    const tabDtu = document.getElementById('npc-tab-dtu');
     const tabMentor = document.getElementById('npc-tab-mentor');
     const quizView = document.getElementById('npc-quiz-view');
+    const dtuView = document.getElementById('npc-dtu-view');
     const mentorView = document.getElementById('npc-mentor-view');
 
-    if (tabQuiz && tabMentor) {
-      tabQuiz.addEventListener('click', () => {
-        tabQuiz.classList.add('active');
-        tabMentor.classList.remove('active');
-        if (quizView) quizView.style.display = 'block';
-        if (mentorView) mentorView.style.display = 'none';
-      });
+    const switchNPCTab = (activeTab) => {
+      [tabQuiz, tabDtu, tabMentor].forEach(t => t && t.classList.remove('active'));
+      if (quizView) quizView.style.display = 'none';
+      if (dtuView) dtuView.style.display = 'none';
+      if (mentorView) mentorView.style.display = 'none';
 
-      tabMentor.addEventListener('click', () => {
-        tabMentor.classList.add('active');
-        tabQuiz.classList.remove('active');
-        if (quizView) quizView.style.display = 'none';
+      if (activeTab === 'quiz') {
+        tabQuiz?.classList.add('active');
+        if (quizView) quizView.style.display = 'block';
+      } else if (activeTab === 'dtu') {
+        tabDtu?.classList.add('active');
+        if (dtuView) dtuView.style.display = 'block';
+        this.renderDTUSection(this.currentDTUSubTab || 'tong_quan');
+      } else if (activeTab === 'mentor') {
+        tabMentor?.classList.add('active');
         if (mentorView) mentorView.style.display = 'block';
+      }
+    };
+
+    if (tabQuiz) tabQuiz.addEventListener('click', () => switchNPCTab('quiz'));
+    if (tabDtu) tabDtu.addEventListener('click', () => switchNPCTab('dtu'));
+    if (tabMentor) tabMentor.addEventListener('click', () => switchNPCTab('mentor'));
+
+    // DTU Subtabs Navigation
+    document.querySelectorAll('.dtu-sub-tab').forEach((subBtn) => {
+      subBtn.addEventListener('click', () => {
+        document.querySelectorAll('.dtu-sub-tab').forEach(b => b.classList.remove('active'));
+        subBtn.classList.add('active');
+        const sub = subBtn.getAttribute('data-sub') || 'tong_quan';
+        this.renderDTUSection(sub);
+      });
+    });
+
+    // DTU Quick Action: Launch DTU Quiz
+    const dtuQuizLaunchBtn = document.getElementById('dtu-quiz-launch-btn');
+    if (dtuQuizLaunchBtn) {
+      dtuQuizLaunchBtn.addEventListener('click', () => {
+        switchNPCTab('quiz');
+        document.querySelectorAll('.quiz-cat-pill').forEach(p => {
+          if (p.getAttribute('data-cat') === 'tri_thuc') {
+            p.classList.add('active');
+          } else {
+            p.classList.remove('active');
+          }
+        });
+        this.currentQuizCategory = 'tri_thuc';
+        this.fetchNewQuizQuestion();
+        this.showToast('🎯 Bắt đầu thử thách Đố Vui Duy Tân (+15⭐ Trí Tuệ)!');
       });
     }
 
@@ -2371,6 +2663,29 @@ class CozyGame {
         e.preventDefault();
         const msg = mentorInput.value.trim();
         if (msg) this.sendMentorMessage(msg);
+      });
+    }
+
+    // Clear Advisor Chat Button
+    const clearChatBtn = document.getElementById('clear-mentor-chat-btn');
+    if (clearChatBtn) {
+      clearChatBtn.addEventListener('click', () => {
+        this.mentorChatHistory = [];
+        const chatList = document.getElementById('mentor-chat-list');
+        if (chatList) {
+          chatList.innerHTML = `
+            <div class="mentor-msg-item ai">
+              <div class="mentor-msg-header">
+                <span class="mentor-msg-avatar">🦉</span>
+                <strong class="mentor-msg-author">Thầy Cú Mèo (Cố Vấn Học Đường DTU)</strong>
+              </div>
+              <div class="mentor-msg-body">
+                Chào em! Cuộc trò chuyện đã được làm mới. Hôm nay có chuyện gì muốn tâm sự hay cần Thầy gỡ rối không nè? Cứ thoải mái chia sẻ nhé! 😊🌿
+              </div>
+            </div>
+          `;
+        }
+        this.showToast('✨ Đã làm mới cuộc trò chuyện với Thầy Cú Mèo!');
       });
     }
 
@@ -2979,8 +3294,8 @@ class CozyGame {
       return true;
     }
 
-    // 5. Professor Owl Podium: center (-4.5, -5.2)
-    if (Math.hypot(x - (-4.5), z - (-5.2)) < 0.85 + pr) {
+    // 5. Professor Owl Podium: center (-2.6, -3.8)
+    if (Math.hypot(x - (-2.6), z - (-3.8)) < 0.65 + pr) {
       return true;
     }
 
@@ -3148,7 +3463,10 @@ class CozyGame {
           this.myPlayer.group.position.z = res.z;
           moved = true;
         } else if (this.clickTarget) {
-          this.clickTarget = null;
+          const distToTarget = Math.hypot(this.clickTarget.x - curX, this.clickTarget.z - curZ);
+          if (distToTarget < 0.6) {
+            this.clickTarget = null;
+          }
         }
       } else {
         const newX = curX + moveX;
@@ -3257,11 +3575,19 @@ class CozyGame {
       for (const npc of this.world.npcs) {
         if (npc.room !== this.currentRoom) continue;
         const dist = Math.hypot(curX - npc.x, curZ - npc.z);
-        if (dist < 2.8) {
+        if (dist < 3.6) {
           foundNPC = npc;
           break;
         }
       }
+    }
+
+    if (this.pendingNPCTalk && foundNPC) {
+      this.pendingNPCTalk = false;
+      this.clickTarget = null;
+      if (this.myPlayer) this.myPlayer.isMoving = false;
+      this.nearNPC = foundNPC;
+      this.openNPCModal();
     }
 
     if (foundNPC !== this.nearNPC) {
