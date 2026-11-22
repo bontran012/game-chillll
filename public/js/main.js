@@ -1170,7 +1170,7 @@ class CozyGame {
       const data = await res.json();
       if (data.success && data.quiz) {
         if (sourceTag) {
-          sourceTag.textContent = data.hasAI ? '🤖 Gemini Live AI' : '⚡ 50+ Dân Gian & Đố Mẹo';
+          sourceTag.textContent = '✨ Trí Tuệ Thầy Cú Mèo';
         }
         this.renderQuizQuestion(data.quiz);
       }
@@ -2363,94 +2363,6 @@ class CozyGame {
       aiGenQuizBtn.addEventListener('click', () => this.fetchNewQuizQuestion());
     }
 
-    // Gemini AI API Key Modal
-    const npcApiKeyBtn = document.getElementById('npc-api-key-btn');
-    const aiKeyModal = document.getElementById('ai-key-modal');
-    const closeAiKeyBtn = document.getElementById('close-ai-key-btn');
-    const saveAiKeyBtn = document.getElementById('save-ai-key-btn');
-    const clearAiKeyBtn = document.getElementById('clear-ai-key-btn');
-    const geminiKeyInput = document.getElementById('gemini-key-input');
-    const aiKeyStatus = document.getElementById('ai-key-status');
-
-    if (npcApiKeyBtn && aiKeyModal) {
-      npcApiKeyBtn.addEventListener('click', async () => {
-        aiKeyModal.style.display = 'flex';
-        try {
-          const res = await fetch('/api/ai-config');
-          const data = await res.json();
-          if (aiKeyStatus) {
-            aiKeyStatus.style.display = 'block';
-            aiKeyStatus.textContent = data.hasKey
-              ? '✅ Google Gemini AI đang được kích hoạt!'
-              : `⚡ Đang sử dụng kho ${data.totalRiddles || '50+'} câu đố dân gian & đố mẹo Việt Nam.`;
-          }
-        } catch (e) {}
-      });
-    }
-
-    if (closeAiKeyBtn && aiKeyModal) {
-      closeAiKeyBtn.addEventListener('click', () => {
-        aiKeyModal.style.display = 'none';
-      });
-      aiKeyModal.addEventListener('click', (e) => {
-        if (e.target === aiKeyModal) {
-          aiKeyModal.style.display = 'none';
-        }
-      });
-    }
-
-    if (saveAiKeyBtn) {
-      saveAiKeyBtn.addEventListener('click', async () => {
-        const key = geminiKeyInput ? geminiKeyInput.value.trim() : '';
-        if (!key) {
-          this.showToast('Vui lòng dán Gemini API Key hợp lệ!');
-          return;
-        }
-        try {
-          const res = await fetch('/api/ai-config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ apiKey: key })
-          });
-          const data = await res.json();
-          if (data.success) {
-            this.showToast('🚀 Đã kích hoạt Google Gemini AI thành công!');
-            if (aiKeyStatus) {
-              aiKeyStatus.style.display = 'block';
-              aiKeyStatus.textContent = '✅ Google Gemini AI đã kết nối thành công!';
-            }
-            const sourceTag = document.getElementById('quiz-source-tag');
-            if (sourceTag) sourceTag.textContent = '🤖 Gemini Live AI';
-            setTimeout(() => {
-              if (aiKeyModal) aiKeyModal.style.display = 'none';
-            }, 1000);
-          }
-        } catch (e) {
-          this.showToast('Lỗi khi lưu API Key');
-        }
-      });
-    }
-
-    if (clearAiKeyBtn) {
-      clearAiKeyBtn.addEventListener('click', async () => {
-        try {
-          await fetch('/api/ai-config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ apiKey: '' })
-          });
-          if (geminiKeyInput) geminiKeyInput.value = '';
-          if (aiKeyStatus) {
-            aiKeyStatus.style.display = 'block';
-            aiKeyStatus.textContent = '⚡ Đã chuyển về kho câu đố dân gian & đố mẹo mặc định.';
-          }
-          const sourceTag = document.getElementById('quiz-source-tag');
-          if (sourceTag) sourceTag.textContent = '⚡ 50+ Dân Gian & Đố Mẹo';
-          this.showToast('Đã chuyển về kho câu đố mặc định');
-        } catch (e) {}
-      });
-    }
-
     // 8. Fish Basket Modal Toggle
     const fishBasketBadge = document.getElementById('fish-basket-badge');
     const fishBasketModal = document.getElementById('fish-basket-modal');
@@ -2742,12 +2654,10 @@ class CozyGame {
 
     // Hide 3D TV element when any UI modal or dialogue is open so it never occludes UI
     const npcModal = document.getElementById('npc-modal');
-    const aiKeyModal = document.getElementById('ai-key-modal');
     const tvModal = document.getElementById('smart-tv-modal');
     const profileModal = document.getElementById('profile-modal');
     if (
       (npcModal && npcModal.style.display !== 'none' && npcModal.style.display !== '') ||
-      (aiKeyModal && aiKeyModal.style.display !== 'none' && aiKeyModal.style.display !== '') ||
       (tvModal && tvModal.style.display !== 'none' && tvModal.style.display !== '') ||
       (profileModal && profileModal.style.display !== 'none' && profileModal.style.display !== '')
     ) {

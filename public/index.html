@@ -547,10 +547,7 @@
             <p id="npc-role-subtitle" style="font-size: 11px; color: #636e72; margin: 2px 0 0 0;">Cố vấn học tập AI, Đố vui dân gian & Đố mẹo thông thái</p>
           </div>
         </div>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <button id="npc-api-key-btn" class="icon-small-btn" title="Cấu hình Google Gemini AI API Key">⚙️</button>
-          <button id="close-npc-btn" class="icon-small-btn" title="Đóng hội thoại">✕</button>
-        </div>
+        <button id="close-npc-btn" class="icon-small-btn" title="Đóng hội thoại">✕</button>
       </div>
 
       <!-- Navigation Tabs: Quiz vs Mentor -->
@@ -573,7 +570,7 @@
         <div class="quiz-question-box">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <span id="quiz-category-tag" class="quiz-category-tag">🎋 Câu Đố Dân Gian</span>
-            <span id="quiz-source-tag" class="quiz-source-tag">⚡ 50+ Câu Đố & AI</span>
+            <span id="quiz-source-tag" class="quiz-source-tag">✨ Trí Tuệ Thầy Cú Mèo</span>
           </div>
           <p id="quiz-question-text" class="quiz-question-text">Đang nạp câu đố từ Trí tuệ AI...</p>
         </div>
@@ -613,30 +610,6 @@
           <button type="submit" class="submit-btn" style="width: auto; padding: 0 16px; margin: 0;">Gửi 💬</button>
         </form>
       </div>
-    </div>
-  </div>
-
-  <!-- ==============================================
-       GEMINI AI API KEY CONFIG MODAL
-  ============================================== -->
-  <div id="ai-key-modal" style="display: none;">
-    <div class="modal-box glass-panel" style="width: 420px; max-width: 90vw; padding: 22px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 22px;">🤖</span>
-          <h3 style="margin: 0; font-size: 16px; color: #17252a; font-weight: 800;">Cấu Hình Google Gemini AI</h3>
-        </div>
-        <button id="close-ai-key-btn" class="icon-small-btn">✕</button>
-      </div>
-      <p style="font-size: 12px; color: #636e72; line-height: 1.5; margin-bottom: 14px;">
-        Cozy Campus đã tích hợp sẵn <strong>kho 50+ câu đố dân gian, đố mẹo & toán học</strong> chơi mượt mà không cần key. Nếu bạn muốn Thầy Cú Mèo kết nối trực tiếp với Google Gemini để sáng tạo câu đố mới lạ vô tận, bạn có thể dán API Key vào đây:
-      </p>
-      <input type="password" id="gemini-key-input" class="text-input" placeholder="Dán Gemini API Key (AIzaSy...)" style="margin-bottom: 12px; font-family: monospace; font-size: 13px;">
-      <div style="display: flex; gap: 8px;">
-        <button id="save-ai-key-btn" class="submit-btn" style="flex: 1; padding: 9px;">Lưu & Kích Hoạt 🚀</button>
-        <button id="clear-ai-key-btn" class="secondary-btn" style="padding: 9px;">Dùng Mặc Định</button>
-      </div>
-      <p id="ai-key-status" style="font-size: 11px; margin-top: 10px; color: #2b7a78; text-align: center; display: none; font-weight: 700;"></p>
     </div>
   </div>
 

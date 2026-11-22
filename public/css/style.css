@@ -1610,19 +1610,6 @@ body, html {
   animation: fadeIn 0.25s ease;
 }
 
-#ai-key-modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(23, 37, 42, 0.75);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10000;
-  transform: translateZ(10000px);
-  animation: fadeIn 0.25s ease;
-}
-
 .npc-modal-box {
   width: 460px;
   max-width: 92vw;
