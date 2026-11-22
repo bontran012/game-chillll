@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: game-chill-hub
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: SUPABASE_URL
+        value: https://tujiaitsqgobcerzjaqp.supabase.co
+      - key: SUPABASE_ANON_KEY
+        value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1amlhaXRzcWdvYmNlcnpqYXFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNDEwMjYsImV4cCI6MjExMDgxNzAyNn0.fBeQXXFPfOqLVOGmYMOnzdneRzV7G6m8K4TaWylDlYU
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
