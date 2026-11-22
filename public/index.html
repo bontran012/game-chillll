@@ -24,20 +24,9 @@
   <!-- 3D Canvas Viewport -->
   <div id="canvas-container"></div>
 
-  <!-- Background Synced YouTube Audio Player (Zero DOM footprint) -->
-  <div id="tv-audio-container" style="position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0.001; pointer-events: none; left: -9999px; top: -9999px;">
-    <iframe id="tv-audio-iframe" src="" allow="autoplay"></iframe>
-  </div>
-
-  <!-- IMAX Cinema Mode Theater Screen (Centered, Clean, Full YouTube Controls) -->
-  <div id="tv-cinema-modal" class="tv-cinema-modal" style="display: none;">
-    <div class="tv-cinema-header">
-      <span id="tv-cinema-title" class="tv-cinema-title">🎬 RẠP CHIẾU PHIM IMAX • ĐẠI HỌC DUY TÂN</span>
-      <button type="button" id="exit-cinema-btn" class="cinema-exit-btn">✕ Thoát Rạp Chiếu (WASD)</button>
-    </div>
-    <div class="tv-cinema-screen-wrap">
-      <iframe id="tv-cinema-iframe" src="" title="IMAX Cinema Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-    </div>
+  <!-- In-Scene 3D TV Screen Container (Rendered directly onto the 3D TV wall mesh) -->
+  <div id="tv-world-container" style="display: none; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: auto; overflow: hidden; border-radius: 4px; box-shadow: 0 0 20px rgba(0, 0, 0, 0.9);">
+    <iframe id="tv-world-iframe" src="" title="3D TV In-World Screen" style="width: 100%; height: 100%; border: 0; display: block;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
   </div>
 
   <!-- Notification Toast -->
@@ -655,7 +644,6 @@
           </div>
         </div>
         <div style="display: flex; gap: 8px; align-items: center;">
-          <button id="tv-cinema-cam-btn" class="icon-small-btn" title="🎬 Góc nhìn Rạp chiếu: Tự động đưa góc nhìn lại gần TV">🎬</button>
           <button id="close-tv-btn" class="icon-small-btn" title="Đóng bảng điều khiển TV">✕</button>
         </div>
       </div>
@@ -672,7 +660,7 @@
         </div>
 
         <div class="tv-preset-chips">
-          <button type="button" class="tv-chip active" data-vid="5qap5aO4i9A" data-title="Lofi Girl 24/7 - Beats to relax/study to">☕ Lofi Girl 24/7</button>
+          <button type="button" class="tv-chip active" data-vid="jfKfPfyJRdk" data-title="Lofi Girl 24/7 - Beats to relax/study to">☕ Lofi Girl 24/7</button>
           <button type="button" class="tv-chip" data-vid="mPZkdNFkNps" data-title="Tiếng Mưa Rơi Thư Viện (Deep Study Focus)">🌧️ Mưa Thư Viện</button>
           <button type="button" class="tv-chip" data-vid="q2lyc25VAR8" data-title="Ghibli Studio Chill Piano Music">🌸 Ghibli Piano</button>
           <button type="button" class="tv-chip" data-vid="21X5lGlDOfg" data-title="NASA Earth Live Stream from Space">🌍 NASA Live Earth</button>
@@ -680,7 +668,7 @@
         </div>
 
         <div class="tv-remote-footer-hints">
-          <span>💡 <em>Mẹo:</em> Video đang chiếu trực tiếp trên màn hình TV 3D trên tường. Bấm <strong>🎬</strong> để ngồi ngắm rạp chiếu, hoặc kéo chuột phải để xoay góc nhìn tự do!</span>
+          <span>💡 <em>Mẹo:</em> Video đang phát trực tiếp trên màn hình Smart TV 3D trên tường phòng học. Bạn có thể kéo chuột phải để xoay góc nhìn thoải mái!</span>
         </div>
 
         <button type="button" id="tv-remote-stop-btn" class="guest-btn" style="margin-top: 10px; width: 100%;">✕ Tắt / Dừng phát TV</button>
@@ -689,6 +677,6 @@
   </div>
 
   <!-- Main Game Script (ES Module) -->
-  <script type="module" src="js/main.js?v=2.6"></script>
+  <script type="module" src="js/main.js?v=2.9"></script>
 </body>
 </html>

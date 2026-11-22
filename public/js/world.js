@@ -1380,13 +1380,23 @@ export class CozyWorld {
       this.tvVideoId = videoId;
       if (!this.tvThumbnails) this.tvThumbnails = {};
       if (!this.tvThumbnails[videoId]) {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          this.tvThumbnails[videoId] = img;
-          this.updateStudyTV(0.016);
+        const loadThumb = (url, fallbackUrl) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            if (img.naturalWidth > 120) {
+              this.tvThumbnails[videoId] = img;
+              this.updateStudyTV(0.016);
+            } else if (fallbackUrl) {
+              loadThumb(fallbackUrl, null);
+            }
+          };
+          img.onerror = () => {
+            if (fallbackUrl) loadThumb(fallbackUrl, null);
+          };
+          img.src = url;
         };
-        img.src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+        loadThumb(`https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`, `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`);
       }
     } else {
       this.tvVideoId = null;
@@ -1420,34 +1430,12 @@ export class CozyWorld {
     const hasThumb = thumbImg && thumbImg.complete && thumbImg.naturalWidth > 0;
 
     if (hasThumb) {
-      // 1. High-Resolution Video Artwork / Thumbnail directly on 3D TV mesh
-      ctx.drawImage(thumbImg, 0, 0, w, h);
-
-      // Cinematic Vignette overlay
-      const vignette = ctx.createLinearGradient(0, 0, 0, h);
-      vignette.addColorStop(0, 'rgba(10, 15, 25, 0.7)');
-      vignette.addColorStop(0.2, 'rgba(0, 0, 0, 0.08)');
-      vignette.addColorStop(0.72, 'rgba(0, 0, 0, 0.35)');
-      vignette.addColorStop(1, 'rgba(10, 15, 25, 0.95)');
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, w, h);
-
-      // Live Cinema Badge
-      ctx.fillStyle = 'rgba(255, 65, 108, 0.92)';
-      ctx.fillRect(24, 20, 480, 42);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText('🔴 LIVE | ĐANG CHIẾU TRÊN SMART TV 3D', 40, 47);
-
-      // Pulsing Equalizer Bars at bottom
-      for (let b = 0; b < 28; b++) {
-        const barH = 12 + Math.abs(Math.sin(time * 5 + b * 0.4)) * 60 + Math.cos(time * 3 + b * 0.7) * 22;
-        const bx = 40 + b * 16;
-        const by = h - 68 - barH;
-        ctx.fillStyle = `hsl(${(b * 12 + time * 45) % 360}, 90%, 65%)`;
-        ctx.fillRect(bx, by, 10, barH);
+      // 1. High-Resolution Video Artwork directly on 3D TV mesh - 100% clean, no clutter, no fake equalizer or live badge
+      if (thumbImg.naturalWidth === 480 && thumbImg.naturalHeight === 360) {
+        // Crop 4:3 letterbox bars (45px top & bottom) so 16:9 fills the entire TV screen edge-to-edge
+        ctx.drawImage(thumbImg, 0, 45, 480, 270, 0, 0, w, h);
+      } else {
+        ctx.drawImage(thumbImg, 0, 0, thumbImg.naturalWidth, thumbImg.naturalHeight, 0, 0, w, h);
       }
 
       if (this.studyTVLight) this.studyTVLight.color.setHex(0x00f2fe);
@@ -1508,13 +1496,6 @@ export class CozyWorld {
       ctx.arc(168, h - 145 + Math.sin(time * 10) * 2, 8, 0, Math.PI * 2);
       ctx.fill();
 
-      // Channel Watermark Banner
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(20, 20, 480, 44);
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('🔴 LIVE | 🌧️ THƯ VIỆN ĐÊM MƯA & LÒ SƯỞI', 36, 49);
-
       if (this.studyTVLight) this.studyTVLight.color.setHex(0xff793f);
 
     } else if (channel === 'ghibli') {
@@ -1561,13 +1542,6 @@ export class CozyWorld {
         ctx.ellipse(px, py, 9, 5, Math.sin(time * 2 + p), 0, Math.PI * 2);
         ctx.fill();
       }
-
-      // Channel Watermark Banner
-      ctx.fillStyle = 'rgba(33, 147, 176, 0.85)';
-      ctx.fillRect(20, 20, 480, 44);
-      ctx.fillStyle = '#feca57';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('🔴 LIVE | 🌸 GHIBLI STUDIO CHILL PIANO', 36, 49);
 
       if (this.studyTVLight) this.studyTVLight.color.setHex(0xff9ff3);
 
@@ -1650,13 +1624,6 @@ export class CozyWorld {
       ctx.font = '14px monospace';
       ctx.fillText(`ORBIT: 408 KM | VEL: 27,600 KM/H | T+${Math.floor(time * 10)}`, earthX - 160, h - 35);
 
-      // Channel Watermark Banner
-      ctx.fillStyle = 'rgba(5, 7, 14, 0.85)';
-      ctx.fillRect(20, 20, 480, 44);
-      ctx.fillStyle = '#00f2fe';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('🔴 LIVE | 🌍 NASA EARTH LIVE ORBIT', 36, 49);
-
       if (this.studyTVLight) this.studyTVLight.color.setHex(0x00d2d3);
 
     } else if (channel === 'synthwave') {
@@ -1710,13 +1677,6 @@ export class CozyWorld {
           ctx.stroke();
         }
       }
-
-      // Channel Watermark Banner
-      ctx.fillStyle = 'rgba(15, 12, 41, 0.85)';
-      ctx.fillRect(20, 20, 480, 44);
-      ctx.fillStyle = '#ff007f';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('🔴 LIVE | 💻 RETRO SYNTHWAVE & CODE VIBES', 36, 49);
 
       if (this.studyTVLight) this.studyTVLight.color.setHex(0xff007f);
 
@@ -1787,31 +1747,6 @@ export class CozyWorld {
       ctx.textBaseline = 'middle';
       ctx.fillText('▶', 2, 0);
       ctx.restore();
-
-      // Pulsing Equalizer Bars (Left & Right)
-      const numBars = 24;
-      for (let i = 0; i < numBars; i++) {
-        const barH = 20 + Math.abs(Math.sin(time * 6 + i * 0.35)) * 90 + Math.cos(time * 4 + i * 0.7) * 35;
-        // Left equalizer
-        const lx = 70 + i * 14;
-        const ly = h - 90 - barH;
-        ctx.fillStyle = `hsl(${(i * 10 + time * 40) % 360}, 90%, 65%)`;
-        ctx.fillRect(lx, ly, 10, barH);
-
-        // Right equalizer
-        const rx = w - 70 - (numBars - i) * 14;
-        const ry = h - 90 - barH;
-        ctx.fillRect(rx, ry, 10, barH);
-      }
-
-      // Header Tag
-      ctx.fillStyle = 'rgba(255, 65, 108, 0.88)';
-      ctx.fillRect(20, 20, 560, 44);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 19px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText('🔴 LIVE WATCH TOGETHER • SMART CINEMA 3D', 36, 49);
 
       if (this.studyTVLight) this.studyTVLight.color.setHex(0xff416c);
 
@@ -1928,39 +1863,25 @@ export class CozyWorld {
       ctx.font = 'bold 18px monospace';
       ctx.fillText(timeStr, 172, 407);
 
-      // Bottom Audio Equalizer Bars
-      for (let b = 0; b < 32; b++) {
-        const barH = 15 + Math.abs(Math.sin(time * 5 + b * 0.4)) * 48 + Math.cos(time * 3 + b * 0.8) * 18;
-        const bx = 300 + b * 14;
-        const by = h - 60 - barH;
-        ctx.fillStyle = `hsl(${(b * 9 + time * 30) % 360}, 85%, 65%)`;
-        ctx.fillRect(bx, by, 9, barH);
-      }
-
-      // Channel Watermark Banner
-      ctx.fillStyle = 'rgba(30, 27, 75, 0.85)';
-      ctx.fillRect(20, 20, 520, 44);
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('🔴 LIVE | ☕ COZY CAMPUS LOFI GIRL 24/7', 36, 49);
-
       if (this.studyTVLight) this.studyTVLight.color.setHex(0x00f2fe);
     }
 
-    // Bottom Video Info Bar (Current Video Title & Sender)
-    ctx.fillStyle = 'rgba(10, 13, 20, 0.92)';
-    ctx.fillRect(0, h - 50, w, 50);
+    // Bottom Video Info Bar (Current Video Title & Sender) - Only when no artwork is active
+    if (!hasThumb) {
+      ctx.fillStyle = 'rgba(10, 13, 20, 0.92)';
+      ctx.fillRect(0, h - 50, w, 50);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.textAlign = 'left';
-    const titleText = this.tvTitle || 'Cozy Campus Smart Cinema';
-    ctx.fillText(`▶ Đang chiếu: ${titleText}`, 24, h - 18);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'left';
+      const titleText = this.tvTitle || 'Cozy Campus Smart Cinema';
+      ctx.fillText(`▶ Đang chiếu: ${titleText}`, 24, h - 18);
 
-    ctx.fillStyle = '#00f2fe';
-    ctx.font = '15px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(`Người chọn: ${this.tvSender || 'Hệ thống'} • [T] Đổi Kênh`, w - 24, h - 18);
+      ctx.fillStyle = '#00f2fe';
+      ctx.font = '15px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`Người chọn: ${this.tvSender || 'Hệ thống'} • [T] Đổi Kênh`, w - 24, h - 18);
+    }
 
     this.studyTVTexture.needsUpdate = true;
   }

@@ -839,13 +839,21 @@ class CozyGame {
       fishBasketBadge.style.display = (roomName === 'island') ? 'inline-flex' : 'none';
     }
 
-    // Toggle In-World TV Audio (Only in study room)
-    const audioIframe = document.getElementById('tv-audio-iframe');
+    // Toggle In-World 3D TV Screen (Only in study room)
+    const tvContainer = document.getElementById('tv-world-container');
+    const tvIframe = document.getElementById('tv-world-iframe');
     if (roomName !== 'study') {
       this.exitCinemaCamera();
-      if (audioIframe) audioIframe.src = '';
-    } else if (this.currentTVVideoId && audioIframe && !audioIframe.src) {
-      audioIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=0&playsinline=1&enablejsapi=1`;
+      if (tvContainer) tvContainer.style.display = 'none';
+      if (tvIframe) tvIframe.src = '';
+    } else if (this.currentTVVideoId && tvIframe) {
+      if (!tvIframe.src || !tvIframe.src.includes(this.currentTVVideoId)) {
+        tvIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+      }
+      if (tvContainer) {
+        tvContainer.style.display = 'block';
+        this.updateTVScreenProjection();
+      }
     }
 
     // Highlight active dropdown option
@@ -2260,63 +2268,32 @@ class CozyGame {
   }
 
   setCinemaCamera() {
-    this.isCinemaMode = true;
-    const cinemaModal = document.getElementById('tv-cinema-modal');
-    if (cinemaModal) cinemaModal.style.display = 'flex';
-    const cinemaIframe = document.getElementById('tv-cinema-iframe');
-    const vid = this.currentTVVideoId || '5qap5aO4i9A';
-    if (cinemaIframe) {
-      cinemaIframe.src = `https://www.youtube.com/embed/${vid}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
-    }
-    // Mute background audio player to prevent audio doubling
-    const audioIframe = document.getElementById('tv-audio-iframe');
-    if (audioIframe) audioIframe.src = '';
-
     if (this.controls && this.camera) {
+      this.isCinemaMode = true;
       this.controls.target.set(0, 3.3, -7.75);
-      this.camera.position.set(0, 3.3, -2.5);
+      this.camera.position.set(0, 3.3, -1.8);
       this.controls.update();
-      this.showToast('🎬 Đã vào Rạp chiếu phim IMAX! (Bấm Thoát hoặc di chuyển để quay lại)', 4000);
+      this.showToast('🎬 Đã chuyển góc nhìn thẳng vào TV 3D! (Di chuyển WASD để quay lại)', 3500);
       this.closeSmartTV();
+      this.updateTVScreenProjection();
     }
   }
 
   exitCinemaCamera() {
     if (!this.isCinemaMode) return;
     this.isCinemaMode = false;
-    const cinemaModal = document.getElementById('tv-cinema-modal');
-    if (cinemaModal) cinemaModal.style.display = 'none';
-    const cinemaIframe = document.getElementById('tv-cinema-iframe');
-    if (cinemaIframe) cinemaIframe.src = '';
-
-    // Restore background audio player if video is still active
-    if (this.currentTVVideoId && this.currentRoom === 'study') {
-      const audioIframe = document.getElementById('tv-audio-iframe');
-      if (audioIframe) {
-        audioIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=0&playsinline=1&enablejsapi=1`;
-      }
-    }
     this.cameraFollowPlayer(true);
+    this.updateTVScreenProjection();
   }
 
   setupSmartTV() {
     const closeTvBtn = document.getElementById('close-tv-btn');
-    const cinemaCamBtn = document.getElementById('tv-cinema-cam-btn');
-    const exitCinemaBtn = document.getElementById('exit-cinema-btn');
     const stopTvBtn = document.getElementById('tv-remote-stop-btn');
     const tvForm = document.getElementById('tv-url-form');
     const tvInput = document.getElementById('tv-url-input');
 
     if (closeTvBtn) {
       closeTvBtn.addEventListener('click', () => this.closeSmartTV());
-    }
-
-    if (cinemaCamBtn) {
-      cinemaCamBtn.addEventListener('click', () => this.setCinemaCamera());
-    }
-
-    if (exitCinemaBtn) {
-      exitCinemaBtn.addEventListener('click', () => this.exitCinemaCamera());
     }
 
     if (stopTvBtn) {
@@ -2404,23 +2381,18 @@ class CozyGame {
       subtitle.innerText = `Đang chiếu trên TV 3D: ${title} • Người chọn: ${this.currentTVSender}`;
     }
 
-    const cinemaTitle = document.getElementById('tv-cinema-title');
-    if (cinemaTitle) {
-      cinemaTitle.innerText = `🎬 Rạp Chiếu Phim IMAX • ${title}`;
+    // In-Scene 3D TV Screen (Real video stream playing directly on TV wall mesh)
+    const tvIframe = document.getElementById('tv-world-iframe');
+    const tvContainer = document.getElementById('tv-world-container');
+    if (tvIframe) {
+      const targetSrc = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+      if (!tvIframe.src || !tvIframe.src.includes(videoId)) {
+        tvIframe.src = targetSrc;
+      }
     }
-
-    // If Cinema Mode is active, update the theater player
-    if (this.isCinemaMode) {
-      const cinemaIframe = document.getElementById('tv-cinema-iframe');
-      if (cinemaIframe) {
-        cinemaIframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
-      }
-    } else {
-      // Room background synchronized YouTube audio player
-      const audioIframe = document.getElementById('tv-audio-iframe');
-      if (audioIframe && this.currentRoom === 'study') {
-        audioIframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=0&playsinline=1&enablejsapi=1`;
-      }
+    if (tvContainer && this.currentRoom === 'study') {
+      tvContainer.style.display = 'block';
+      this.updateTVScreenProjection();
     }
 
     // Stop procedural radio so it doesn't clash with the YouTube video audio
@@ -2449,16 +2421,92 @@ class CozyGame {
 
   stopTVVideo() {
     this.currentTVVideoId = null;
-    const audioIframe = document.getElementById('tv-audio-iframe');
-    if (audioIframe) audioIframe.src = '';
-    const cinemaIframe = document.getElementById('tv-cinema-iframe');
-    if (cinemaIframe) cinemaIframe.src = '';
+    const tvIframe = document.getElementById('tv-world-iframe');
+    if (tvIframe) tvIframe.src = '';
+    const tvContainer = document.getElementById('tv-world-container');
+    if (tvContainer) tvContainer.style.display = 'none';
     this.exitCinemaCamera();
     if (this.world && this.world.setStudyTVChannel) {
       this.world.setStudyTVChannel('lofi', 'Màn hình chờ TV 3D (Đang tắt)', 'Hệ thống', null);
     }
     this.closeSmartTV();
     this.showToast('📺 Đã tắt phát video trên TV 3D!', 2500);
+  }
+
+  updateTVScreenProjection() {
+    const container = document.getElementById('tv-world-container');
+    if (!container) return;
+
+    if (this.currentRoom !== 'study' || !this.currentTVVideoId || !this.camera || !this.world || !this.world.studyTVScreenMesh) {
+      container.style.display = 'none';
+      return;
+    }
+
+    const mesh = this.world.studyTVScreenMesh;
+    mesh.updateMatrixWorld(true);
+
+    const tvWorldPos = mesh.localToWorld(new THREE.Vector3(0, 0, 0.05));
+    const camToTV = tvWorldPos.clone().sub(this.camera.position);
+    // TV normal in world coordinates is (0, 0, 1) because it's on back wall facing +z
+    const tvNormal = new THREE.Vector3(0, 0, 1);
+    if (camToTV.dot(tvNormal) > 0) {
+      // Camera is behind the TV wall looking away
+      container.style.display = 'none';
+      return;
+    }
+
+    const pCenter = tvWorldPos.clone().project(this.camera);
+    const pTL = mesh.localToWorld(new THREE.Vector3(-3.2, 1.8, 0.05)).project(this.camera);
+    const pTR = mesh.localToWorld(new THREE.Vector3(3.2, 1.8, 0.05)).project(this.camera);
+    const pBL = mesh.localToWorld(new THREE.Vector3(-3.2, -1.8, 0.05)).project(this.camera);
+    const pBR = mesh.localToWorld(new THREE.Vector3(3.2, -1.8, 0.05)).project(this.camera);
+
+    if (pCenter.z >= 1.0 || pTL.z >= 1.0 || pTR.z >= 1.0 || pBL.z >= 1.0 || pBR.z >= 1.0) {
+      container.style.display = 'none';
+      return;
+    }
+
+    const xTL = (pTL.x * 0.5 + 0.5) * window.innerWidth;
+    const yTL = (-pTL.y * 0.5 + 0.5) * window.innerHeight;
+
+    const xTR = (pTR.x * 0.5 + 0.5) * window.innerWidth;
+    const yTR = (-pTR.y * 0.5 + 0.5) * window.innerHeight;
+
+    const xBL = (pBL.x * 0.5 + 0.5) * window.innerWidth;
+    const yBL = (-pBL.y * 0.5 + 0.5) * window.innerHeight;
+
+    const xBR = (pBR.x * 0.5 + 0.5) * window.innerWidth;
+    const yBR = (-pBR.y * 0.5 + 0.5) * window.innerHeight;
+
+    const minX = Math.min(xTL, xTR, xBL, xBR);
+    const maxX = Math.max(xTL, xTR, xBL, xBR);
+    const minY = Math.min(yTL, yTR, yBL, yBR);
+    const maxY = Math.max(yTL, yTR, yBL, yBR);
+
+    const screenW = maxX - minX;
+    const screenH = maxY - minY;
+
+    if (maxX < 0 || minX > window.innerWidth || maxY < 0 || minY > window.innerHeight || screenW < 40 || screenH < 25) {
+      container.style.display = 'none';
+      return;
+    }
+
+    // Direct pixel positioning - NO CSS scale transform, NO matrix3d!
+    // This completely eliminates the Chromium Out-Of-Process Iframe (OOPIF) unscaled compositor bug.
+    const W = Math.round(screenW);
+    const H = Math.round(screenH);
+    const left = Math.round(minX);
+    const top = Math.round(minY);
+
+    container.style.display = 'block';
+    container.style.position = 'fixed';
+    container.style.opacity = '1';
+    container.style.pointerEvents = 'auto';
+    container.style.left = `${left}px`;
+    container.style.top = `${top}px`;
+    container.style.width = `${W}px`;
+    container.style.height = `${H}px`;
+    container.style.transform = 'none';
   }
 
   renderFishBasketModal() {
@@ -2839,6 +2887,7 @@ class CozyGame {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.updateTVScreenProjection();
   }
 
   animate() {
@@ -2973,6 +3022,9 @@ class CozyGame {
     if (this.currentRoom === 'island') {
       this.drawMiniMap();
     }
+
+    // Update In-Scene 3D TV Screen (Mathematically tracked to TV wall mesh)
+    this.updateTVScreenProjection();
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
