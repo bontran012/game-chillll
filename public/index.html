@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Đảo Bình Yên 3D (Cozy Island) - Cùng Bạn Bè Thư Giãn</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
-  <link rel="stylesheet" href="css/style.css?v=2.3">
+  <link rel="stylesheet" href="css/style.css?v=2.6">
   
   <!-- Socket.io Client -->
   <script src="/socket.io/socket.io.js"></script>
@@ -23,6 +23,13 @@
 <body>
   <!-- 3D Canvas Viewport -->
   <div id="canvas-container"></div>
+
+  <!-- Hidden Background Audio Bridge for Smart TV (Zero Floating Visual Box) -->
+  <iframe id="youtube-audio-bridge"
+    style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;"
+    allow="autoplay"
+    src="">
+  </iframe>
 
   <!-- Notification Toast -->
   <div id="toast"></div>
@@ -58,12 +65,7 @@
           <input type="password" id="login-password" class="text-input" placeholder="Nhập mật khẩu..." required autocomplete="current-password">
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="login-room">Mã phòng muốn vào</label>
-          <input type="text" id="login-room" class="text-input" placeholder="chill-hub" value="chill-hub" maxlength="20">
-        </div>
-
-        <button type="submit" class="submit-btn">Đăng nhập & Vào đảo 🏝️</button>
+        <button type="submit" class="submit-btn">Đăng nhập tài khoản 🔑</button>
       </form>
 
       <!-- ================= 2. FORM ĐĂNG KÝ ================= -->
@@ -167,12 +169,7 @@
           </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="reg-room">Mã phòng muốn vào</label>
-          <input type="text" id="reg-room" class="text-input" placeholder="chill-hub" value="chill-hub" maxlength="20">
-        </div>
-
-        <button type="submit" class="submit-btn">Đăng ký & Tham gia ✨</button>
+        <button type="submit" class="submit-btn">Tạo tài khoản & Tiếp tục ✨</button>
       </form>
 
       <!-- Guest Option -->
@@ -182,6 +179,86 @@
       <button id="guest-play-btn" type="button" class="guest-btn">
         Chơi nhanh chế độ Khách (Guest) 🐾
       </button>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       METAVERSE ROOM LOBBY (SẢNH CHỌN PHÒNG & TẠO PHÒNG)
+  ============================================== -->
+  <div id="room-lobby-modal" style="display: none;">
+    <div class="modal-box glass-panel lobby-modal-box">
+      <!-- User Greeting Bar -->
+      <div class="lobby-user-header">
+        <div id="lobby-avatar-circle" class="avatar-circle-preview" style="background-color: #ffaaa5;">
+          <span id="lobby-avatar-emoji">🌿</span>
+        </div>
+        <div class="lobby-user-info">
+          <div class="lobby-badge-role">✨ Metaverse Lobby • Sảnh Chờ</div>
+          <h2 id="lobby-welcome-text" class="lobby-welcome-title">Chào mừng bạn! 👋</h2>
+        </div>
+        <button type="button" id="lobby-logout-btn" class="icon-small-btn" title="Đổi tài khoản khác">↩️</button>
+      </div>
+
+      <div class="lobby-divider"></div>
+
+      <!-- Section 1: Public Metaverse Spaces -->
+      <div class="lobby-section-header">
+        <span class="lobby-section-title">🌐 Chọn không gian muốn vào:</span>
+        <span class="lobby-section-sub">Không gian chung gặp gỡ bạn bè</span>
+      </div>
+
+      <div class="lobby-spaces-grid">
+        <div class="lobby-space-card" data-room="island">
+          <div class="lobby-card-badge">Phổ biến</div>
+          <div class="lobby-card-icon">🏝️</div>
+          <div class="lobby-card-body">
+            <h3 class="lobby-card-title">Đảo Sinh Thái Chill</h3>
+            <p class="lobby-card-desc">Câu cá thư giãn, mở rương kho báu, bơi lội, trò chuyện cùng thú cưng</p>
+          </div>
+          <button type="button" class="lobby-card-btn">Vào Đảo ❯</button>
+        </div>
+
+        <div class="lobby-space-card" data-room="study">
+          <div class="lobby-card-badge study-badge">Tập trung</div>
+          <div class="lobby-card-icon">📚</div>
+          <div class="lobby-card-body">
+            <h3 class="lobby-card-title">Phòng Học 3D (8 Chỗ)</h3>
+            <p class="lobby-card-desc">Smart TV YouTube cùng xem, đồng hồ Pomodoro, Cú Mèo Cố vấn AI</p>
+          </div>
+          <button type="button" class="lobby-card-btn">Vào Học ❯</button>
+        </div>
+
+        <div class="lobby-space-card" data-room="lounge">
+          <div class="lobby-card-badge lounge-badge">Giải trí</div>
+          <div class="lobby-card-icon">🎮</div>
+          <div class="lobby-card-body">
+            <h3 class="lobby-card-title">Game Lounge</h3>
+            <p class="lobby-card-desc">Bàn Bida 3D, máy Arcade, Sân khấu Đố Vui trắc nghiệm AI</p>
+          </div>
+          <button type="button" class="lobby-card-btn">Vào Chơi ❯</button>
+        </div>
+      </div>
+
+      <div class="lobby-divider" style="margin-top: 14px;"></div>
+
+      <!-- Section 2: Private Custom Room with Friends -->
+      <div class="lobby-section-header" style="margin-top: 10px;">
+        <span class="lobby-section-title">🔑 Hoặc tạo / vào phòng riêng cùng bạn bè:</span>
+      </div>
+
+      <div class="lobby-custom-room-row">
+        <div class="lobby-input-wrap">
+          <span class="lobby-input-icon">🏷️</span>
+          <input type="text" id="lobby-room-code-input" class="text-input" placeholder="Nhập mã phòng bạn bè (ví dụ: team-lop-10, chill-99...)" maxlength="24">
+        </div>
+        <button type="button" id="lobby-join-code-btn" class="submit-btn lobby-join-btn">Vào phòng 🚀</button>
+      </div>
+
+      <div class="lobby-quick-actions">
+        <button type="button" id="lobby-create-random-btn" class="guest-btn lobby-random-btn">
+          🎲 Tạo phòng riêng ngẫu nhiên
+        </button>
+      </div>
     </div>
   </div>
 
@@ -314,12 +391,21 @@
         </div>
 
         <span id="player-count-text" class="player-count">👥 1 online</span>
-        <button id="fish-basket-badge" class="btn-pill fish-basket-badge" title="Bấm để mở Giỏ cá & Bộ sưu tập Thủy Cung">
+        <button id="fish-basket-badge" class="btn-pill fish-basket-badge" style="display: none;" title="Bấm để mở Giỏ cá & Bộ sưu tập Thủy Cung">
           🎒 <span id="fish-count-text">0</span> cá
         </button>
         <button id="share-btn" class="btn-pill" title="Sao chép link mời bạn bè">
           🔗 <span id="share-btn-text">Mời bạn</span>
         </button>
+      </div>
+
+      <!-- Center: Compact Inline Pomodoro Pill (Active in Study Room) -->
+      <div id="pomodoro-bar" class="pomo-pill glass-panel" style="display: none;">
+        <span class="pomo-pill-icon">🍅</span>
+        <span class="pomo-pill-label" id="pomo-mode-label">Tập trung:</span>
+        <span class="pomo-timer" id="pomo-time-display">25:00</span>
+        <button type="button" id="pomo-toggle-btn" class="pomo-pill-btn" title="Bắt đầu / Tạm dừng Pomodoro">Bắt đầu ⏱️</button>
+        <button type="button" id="pomo-reset-btn" class="pomo-pill-reset" title="Đặt lại 25 phút">🔄</button>
       </div>
 
       <!-- Right: Voice Chat, Radio Player & User Badge -->
@@ -372,17 +458,6 @@
       </div>
     </div>
 
-    <!-- Pomodoro Focus Bar (Visible in Study Room or when Active) -->
-    <div id="pomodoro-bar" class="pomodoro-panel glass-panel" style="display: none;">
-      <div class="pomo-icon-pulse">🍅</div>
-      <div class="pomo-info">
-        <span class="pomo-mode" id="pomo-mode-label">TẬP TRUNG HỌC TẬP</span>
-        <span class="pomo-timer" id="pomo-time-display">25:00</span>
-      </div>
-      <button id="pomo-toggle-btn" class="btn-pill pomo-btn">Bắt đầu ⏱️</button>
-      <button id="pomo-reset-btn" class="icon-small-btn" title="Đặt lại đồng hồ">🔄</button>
-    </div>
-
     <!-- Friendly Dismissable Control Hint -->
     <div id="hint-pill" class="hint-badge">
       <span>🍃 <strong>Đi lại:</strong> Click chuột hoặc <strong>WASD</strong> | <strong>Xoay góc nhìn:</strong> Kéo chuột phải | <strong>Phân khu:</strong> Chọn ở góc trên</span>
@@ -421,16 +496,22 @@
       </form>
     </div>
 
-    <!-- Center Bottom: Quick Emotes Dock -->
-    <div class="bottom-bar glass-panel">
-      <button class="emote-btn" data-emote="❤️" title="Thả tim [1]"><span class="emote-key">1</span>❤️</button>
-      <button class="emote-btn" data-emote="👋" title="Vẫy tay [2]"><span class="emote-key">2</span>👋</button>
-      <button class="emote-btn" data-emote="☕" title="Uống trà [3]"><span class="emote-key">3</span>☕</button>
-      <button class="emote-btn" data-emote="💤" title="Ngủ khò [4]"><span class="emote-key">4</span>💤</button>
-      <button class="emote-btn" data-emote="🎵" title="Nghe nhạc [5]"><span class="emote-key">5</span>🎵</button>
-      <button class="emote-btn" data-emote="🌸" title="Tặng hoa [6]"><span class="emote-key">6</span>🌸</button>
-      <button class="emote-btn" data-emote="⭐" title="Ngôi sao">⭐</button>
-      <button class="emote-btn" data-emote="🐱" title="Mèo cưng">🐱</button>
+    <!-- Center Bottom: Quick Emotes Launcher (Collapsible) -->
+    <div class="emote-launcher">
+      <div id="emote-drawer" class="emote-drawer glass-panel" style="display: none;">
+        <button class="emote-btn" data-emote="❤️" title="Thả tim [1]"><span class="emote-key">1</span>❤️</button>
+        <button class="emote-btn" data-emote="👋" title="Vẫy tay [2]"><span class="emote-key">2</span>👋</button>
+        <button class="emote-btn" data-emote="☕" title="Uống trà [3]"><span class="emote-key">3</span>☕</button>
+        <button class="emote-btn" data-emote="💤" title="Ngủ khò [4]"><span class="emote-key">4</span>💤</button>
+        <button class="emote-btn" data-emote="🎵" title="Nghe nhạc [5]"><span class="emote-key">5</span>🎵</button>
+        <button class="emote-btn" data-emote="🌸" title="Tặng hoa [6]"><span class="emote-key">6</span>🌸</button>
+        <button class="emote-btn" data-emote="⭐" title="Ngôi sao">⭐</button>
+        <button class="emote-btn" data-emote="🐱" title="Mèo cưng">🐱</button>
+      </div>
+      <button id="emote-toggle-btn" class="emote-toggle-pill glass-panel" title="Mở danh sách biểu cảm (Phím 1-6)">
+        <span class="emote-pill-emoji">😊</span>
+        <span class="emote-pill-text">Biểu cảm</span>
+      </button>
     </div>
 
     <!-- Right Bottom: Action Buttons -->
@@ -550,7 +631,55 @@
     </div>
   </div>
 
+  <!-- ==============================================
+       SMART TV REMOTE CONTROL (ĐIỀU KHIỂN RẠP CHIẾU 3D)
+  ============================================== -->
+  <div id="tv-modal" style="display: none;">
+    <div class="modal-box glass-panel tv-remote-box">
+      <!-- Remote Header -->
+      <div class="tv-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span class="tv-modal-icon">📺</span>
+          <div>
+            <h2 class="tv-modal-title">Điều Khiển Smart TV 3D (Phòng Học)</h2>
+            <p id="tv-status-subtitle" class="tv-modal-desc">Đang phát trực tiếp trên màn hình TV 3D trên tường phòng học</p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="tv-cinema-cam-btn" class="icon-small-btn" title="🎬 Góc nhìn Rạp chiếu: Tự động đưa góc nhìn lại gần TV">🎬</button>
+          <button id="close-tv-btn" class="icon-small-btn" title="Đóng bảng điều khiển TV">✕</button>
+        </div>
+      </div>
+
+      <!-- Controls: URL input & 1-Click Channels -->
+      <div class="tv-controls-container">
+        <form id="tv-url-form" class="tv-url-form">
+          <input type="text" id="tv-url-input" class="text-input tv-input" placeholder="Dán link YouTube bất kỳ (youtu.be/... hoặc youtube.com/watch?v=...)" autocomplete="off">
+          <button type="submit" class="submit-btn tv-play-btn">Chiếu Lên TV 🚀</button>
+        </form>
+
+        <div class="tv-channels-label">
+          <span>⚡ Chọn kênh nhanh phát đồng bộ cả phòng:</span>
+        </div>
+
+        <div class="tv-preset-chips">
+          <button type="button" class="tv-chip active" data-vid="jfKfPfyJRdk" data-title="Lofi Girl 24/7 - Beats to relax/study to">☕ Lofi Girl 24/7</button>
+          <button type="button" class="tv-chip" data-vid="mPZkdNFkNps" data-title="Tiếng Mưa Rơi Thư Viện (Deep Study Focus)">🌧️ Mưa Thư Viện</button>
+          <button type="button" class="tv-chip" data-vid="DXUAyRRkI6k" data-title="Ghibli Studio Chill Piano Music">🌸 Ghibli Piano</button>
+          <button type="button" class="tv-chip" data-vid="21X5lGlDOfg" data-title="NASA Earth Live Stream from Space">🌍 NASA Live Earth</button>
+          <button type="button" class="tv-chip" data-vid="4xDzrJKXOOY" data-title="Synthwave Chill Beats for Coding">💻 Nhạc Code Synthwave</button>
+        </div>
+
+        <div class="tv-remote-footer-hints">
+          <span>💡 <em>Mẹo:</em> Video đang chiếu trực tiếp trên màn hình TV 3D trên tường. Bấm <strong>🎬</strong> để ngồi ngắm rạp chiếu, hoặc kéo chuột phải để xoay góc nhìn tự do!</span>
+        </div>
+
+        <button type="button" id="tv-remote-stop-btn" class="guest-btn" style="margin-top: 10px; width: 100%;">✕ Tắt / Dừng phát TV</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Game Script (ES Module) -->
-  <script type="module" src="js/main.js?v=2.3"></script>
+  <script type="module" src="js/main.js?v=2.6"></script>
 </body>
 </html>

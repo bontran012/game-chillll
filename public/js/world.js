@@ -973,51 +973,54 @@ export class CozyWorld {
     rightWainscot.position.set(10.98, 0.7, 0);
     this.studyRoomGroup.add(rightWainscot);
 
-    // 3. Large Academic Whiteboard on Back Wall (8.8m x 3.6m)
+    // 3. Ultra-Wide Smart TV & Interactive Cinema Screen on Back Wall (6.8m x 4.0m, 16:9 standard)
     const boardGroup = new THREE.Group();
-    boardGroup.position.set(0, 3.2, -7.75);
+    boardGroup.position.set(0, 3.3, -7.75);
 
-    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(8.8, 3.6, 0.08), wainscotMat);
+    // Modern Metallic Titanium TV Bezel
+    const tvBezelMat = new THREE.MeshToonMaterial({ color: 0x11161d, roughness: 0.3 });
+    const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.0, 0.22), tvBezelMat);
     boardGroup.add(boardFrame);
 
-    // High-res Whiteboard canvas texture
-    const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 1024, 512);
+    // Slim Inner Cyan/Neon Trim
+    const trimMat = new THREE.MeshBasicMaterial({ color: 0x00f2fe });
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.7, 0.23), trimMat);
+    boardGroup.add(trim);
 
-    ctx.fillStyle = '#2b7a78';
-    ctx.fillRect(0, 0, 1024, 85);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('🎓 ĐẠI HỌC DUY TÂN • PHÒNG HỌC NHÓM 3D (8 CHỖ NGỒI)', 40, 56);
+    // Ambient LED Backlight behind TV
+    const tvBacklight = new THREE.PointLight(0x00f2fe, 1.6, 9.0);
+    tvBacklight.position.set(0, 0, 0.5);
+    boardGroup.add(tvBacklight);
+    this.studyTVLight = tvBacklight;
 
-    ctx.fillStyle = '#17252a';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('🎯 QUY TRÌNH HỌC TẬP POMODORO: 25P TẬP TRUNG + 5P NGHỈ', 40, 145);
-    ctx.font = '22px sans-serif';
-    ctx.fillStyle = '#4a5568';
-    ctx.fillText('✓ Bước 1: Ngồi vào bàn học (Phím E), thống nhất mục tiêu cùng cả nhóm', 40, 195);
-    ctx.fillText('✓ Bước 2: Bật đồng hồ Pomodoro Focus (Thanh đếm trên đỉnh), học 25 phút', 40, 240);
-    ctx.fillText('✓ Bước 3: Nghỉ ngắn 5 phút, bật Mic trao đổi bài vở hoặc nghe Lofi Radio', 40, 285);
+    // High-res Dynamic Smart TV Canvas Texture (16:9 standard 1024x576)
+    const tvCanvas = document.createElement('canvas');
+    tvCanvas.width = 1024;
+    tvCanvas.height = 576;
+    this.studyTVCanvas = tvCanvas;
 
-    ctx.fillStyle = '#d63031';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText('💡 Kỹ thuật Feynman: Giảng lại khái niệm khó cho bạn bè để khắc sâu ghi nhớ!', 40, 360);
-    ctx.fillStyle = '#0984e3';
-    ctx.font = 'bold 23px sans-serif';
-    ctx.fillText('🦉 Bấm [E] gần Thầy Cú Mèo để AI tư vấn học đường & Thử thách câu đố!', 40, 420);
-    ctx.fillStyle = '#636e72';
-    ctx.font = 'italic 20px sans-serif';
-    ctx.fillText('📻 Bật "Lofi Radio" góc trên để bật tiếng mưa thư viện & nhạc chill tập trung.', 40, 470);
+    const tvTex = new THREE.CanvasTexture(tvCanvas);
+    tvTex.minFilter = THREE.LinearFilter;
+    tvTex.magFilter = THREE.LinearFilter;
+    this.studyTVTexture = tvTex;
 
-    const boardTex = new THREE.CanvasTexture(canvas);
-    const boardSurface = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.3, 0.09), new THREE.MeshBasicMaterial({ map: boardTex }));
-    boardSurface.position.z = 0.01;
+    const tvScreenMat = new THREE.MeshBasicMaterial({ map: tvTex, side: THREE.FrontSide });
+    const boardSurface = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.6), tvScreenMat);
+    boardSurface.position.z = 0.12;
     boardGroup.add(boardSurface);
+
+    this.studyTVGroup = boardGroup;
+    this.studyTVScreenMesh = boardSurface;
+    boardSurface.userData = { type: 'tv', label: '📺 Mở Điều Khiển Smart TV [T]' };
+
     this.studyRoomGroup.add(boardGroup);
+
+    // Initial Live TV State
+    this.tvChannel = 'lofi';
+    this.tvTitle = 'Lofi Girl 24/7 - Beats to relax/study to';
+    this.tvSender = 'Hệ thống';
+    this.tvTime = 0;
+    this.updateStudyTV(0.016);
 
     // Wall Clock above Whiteboard
     const clockGroup = new THREE.Group();
@@ -1367,6 +1370,548 @@ export class CozyWorld {
       x: x,
       z: z
     });
+  }
+
+  setStudyTVChannel(channel = 'lofi', title = '', senderName = 'Hệ thống') {
+    this.tvChannel = channel;
+    if (title) this.tvTitle = title;
+    if (senderName) this.tvSender = senderName;
+    this.updateStudyTV(0.016);
+  }
+
+  updateStudyTVScreen(title = 'Lofi Girl 24/7 - Beats to relax/study to', senderName = 'Hệ thống') {
+    this.tvTitle = title;
+    this.tvSender = senderName;
+    this.updateStudyTV(0.016);
+  }
+
+  updateStudyTV(delta) {
+    if (!this.studyTVCanvas || !this.studyTVTexture) return;
+    this.tvTime = (this.tvTime || 0) + delta;
+    const time = this.tvTime;
+
+    // Throttle rendering to ~30 FPS for optimal performance while maintaining silky smooth motion
+    this.tvFrameSkip = (this.tvFrameSkip || 0) + delta;
+    if (this.tvFrameSkip < 0.033) return;
+    this.tvFrameSkip = 0;
+
+    const ctx = this.studyTVCanvas.getContext('2d');
+    const w = 1024, h = 576;
+    const channel = this.tvChannel || 'lofi';
+
+    ctx.clearRect(0, 0, w, h);
+
+    if (channel === 'rain') {
+      // ==========================================
+      // CHANNEL 2: 🌧️ RAINY LIBRARY & FIREPLACE
+      // ==========================================
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(0.6, '#1e293b');
+      bg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Distant arched window frame
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(80, 50, w - 160, h - 140);
+
+      // Rain streaks
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1.8;
+      for (let i = 0; i < 70; i++) {
+        const rx = ((i * 37 + time * 120) % (w - 180)) + 90;
+        const ry = ((i * 73 + time * 420) % (h - 160)) + 60;
+        const len = 16 + (i % 12);
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 4, ry + len);
+        ctx.stroke();
+      }
+
+      // Cozy glowing fireplace in the right corner
+      const fireX = w - 240, fireY = h - 120;
+      const fireGlow = ctx.createRadialGradient(fireX, fireY, 10, fireX, fireY, 140);
+      fireGlow.addColorStop(0, 'rgba(255, 107, 53, 0.8)');
+      fireGlow.addColorStop(0.5, 'rgba(255, 159, 67, 0.3)');
+      fireGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = fireGlow;
+      ctx.fillRect(fireX - 140, fireY - 140, 280, 280);
+
+      // Animated Flames
+      for (let f = 0; f < 5; f++) {
+        const flameH = 35 + Math.sin(time * 12 + f * 1.5) * 14;
+        const fx = fireX - 25 + f * 12;
+        ctx.fillStyle = f % 2 === 0 ? '#ff4757' : '#ffa502';
+        ctx.beginPath();
+        ctx.moveTo(fx - 10, fireY + 10);
+        ctx.quadraticCurveTo(fx, fireY - flameH, fx + 10, fireY + 10);
+        ctx.fill();
+      }
+
+      // Candle on study table
+      ctx.fillStyle = '#ffeaa7';
+      ctx.fillRect(160, h - 140, 16, 32);
+      ctx.fillStyle = '#ff7675';
+      ctx.beginPath();
+      ctx.arc(168, h - 145 + Math.sin(time * 10) * 2, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Channel Watermark Banner
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(20, 20, 480, 44);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('🔴 LIVE | 🌧️ THƯ VIỆN ĐÊM MƯA & LÒ SƯỞI', 36, 49);
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0xff793f);
+
+    } else if (channel === 'ghibli') {
+      // ==========================================
+      // CHANNEL 3: 🌸 GHIBLI PIANO DREAM
+      // ==========================================
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#38ef7d');
+      sky.addColorStop(0.3, '#11998e');
+      sky.addColorStop(0.7, '#6dd5ed');
+      sky.addColorStop(1, '#2193b0');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Rolling green hills
+      ctx.fillStyle = '#27ae60';
+      ctx.beginPath();
+      ctx.arc(300, h + 200, 420, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#2ecc71';
+      ctx.beginPath();
+      ctx.arc(800, h + 220, 460, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Soft drifting clouds
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      for (let c = 0; c < 3; c++) {
+        const cx = ((time * 25 + c * 340) % (w + 200)) - 100;
+        const cy = 90 + c * 50;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+        ctx.arc(cx + 35, cy - 12, 45, 0, Math.PI * 2);
+        ctx.arc(cx + 70, cy, 36, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Floating Sakura Petals
+      ctx.fillStyle = '#ff9ff3';
+      for (let p = 0; p < 35; p++) {
+        const px = ((p * 47 + time * 65 + Math.sin(time + p) * 20) % (w + 40)) - 20;
+        const py = ((p * 31 + time * 85) % (h + 40)) - 20;
+        ctx.beginPath();
+        ctx.ellipse(px, py, 9, 5, Math.sin(time * 2 + p), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Channel Watermark Banner
+      ctx.fillStyle = 'rgba(33, 147, 176, 0.85)';
+      ctx.fillRect(20, 20, 480, 44);
+      ctx.fillStyle = '#feca57';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('🔴 LIVE | 🌸 GHIBLI STUDIO CHILL PIANO', 36, 49);
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0xff9ff3);
+
+    } else if (channel === 'nasa') {
+      // ==========================================
+      // CHANNEL 4: 🌍 NASA LIVE EARTH FROM SPACE
+      // ==========================================
+      ctx.fillStyle = '#05070e';
+      ctx.fillRect(0, 0, w, h);
+
+      // Stars
+      ctx.fillStyle = '#ffffff';
+      for (let s = 0; s < 60; s++) {
+        const sx = (s * 83) % w;
+        const sy = (s * 47) % h;
+        const sz = (s % 3 === 0) ? 2 : 1;
+        const twinkle = Math.sin(time * 4 + s) > 0 ? 0.9 : 0.3;
+        ctx.globalAlpha = twinkle;
+        ctx.fillRect(sx, sy, sz, sz);
+      }
+      ctx.globalAlpha = 1.0;
+
+      // Earth Planet Sphere
+      const earthX = w / 2, earthY = h / 2 + 10;
+      const earthR = 190;
+
+      // Atmospheric Halo
+      const halo = ctx.createRadialGradient(earthX, earthY, earthR * 0.95, earthX, earthY, earthR * 1.15);
+      halo.addColorStop(0, 'rgba(0, 210, 255, 0.75)');
+      halo.addColorStop(0.6, 'rgba(0, 150, 255, 0.3)');
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(earthX, earthY, earthR * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Oceans
+      const ocean = ctx.createRadialGradient(earthX - 60, earthY - 60, 20, earthX, earthY, earthR);
+      ocean.addColorStop(0, '#1e90ff');
+      ocean.addColorStop(0.7, '#0044aa');
+      ocean.addColorStop(1, '#001a4d');
+      ctx.fillStyle = ocean;
+      ctx.beginPath();
+      ctx.arc(earthX, earthY, earthR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating Continents & Clouds simulation
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(earthX, earthY, earthR, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#2ed573';
+      const rot = (time * 18) % 400;
+      for (let k = 0; k < 4; k++) {
+        const kx = earthX - 300 + k * 180 + rot;
+        ctx.beginPath();
+        ctx.ellipse(kx % (w + 200) - 100, earthY + 20, 70, 45, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse((kx + 80) % (w + 200) - 100, earthY - 50, 85, 38, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // White cloud swirls
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      for (let c = 0; c < 5; c++) {
+        const cx = earthX - 250 + c * 160 + (time * 24) % 400;
+        ctx.beginPath();
+        ctx.arc(cx % (w + 200) - 100, earthY - 30 + c * 25, 45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Telemetry HUD
+      ctx.strokeStyle = 'rgba(0, 242, 254, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(earthX - 40, earthY - 40, 80, 80);
+      ctx.fillStyle = '#00f2fe';
+      ctx.font = '14px monospace';
+      ctx.fillText(`ORBIT: 408 KM | VEL: 27,600 KM/H | T+${Math.floor(time * 10)}`, earthX - 160, h - 35);
+
+      // Channel Watermark Banner
+      ctx.fillStyle = 'rgba(5, 7, 14, 0.85)';
+      ctx.fillRect(20, 20, 480, 44);
+      ctx.fillStyle = '#00f2fe';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('🔴 LIVE | 🌍 NASA EARTH LIVE ORBIT', 36, 49);
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0x00d2d3);
+
+    } else if (channel === 'synthwave') {
+      // ==========================================
+      // CHANNEL 5: 💻 RETRO SYNTHWAVE CODE
+      // ==========================================
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+      sky.addColorStop(0, '#0f0c29');
+      sky.addColorStop(0.5, '#302b63');
+      sky.addColorStop(1, '#ff007f');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h * 0.65);
+
+      // Huge Neon Sun
+      const sunY = h * 0.65;
+      const sunGrad = ctx.createLinearGradient(w / 2, sunY - 140, w / 2, sunY);
+      sunGrad.addColorStop(0, '#fffa65');
+      sunGrad.addColorStop(0.6, '#ff4757');
+      sunGrad.addColorStop(1, '#ff007f');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(w / 2, sunY, 110, Math.PI, 0, false);
+      ctx.fill();
+
+      // Sun scanlines
+      ctx.fillStyle = '#302b63';
+      for (let s = 0; s < 6; s++) {
+        ctx.fillRect(w / 2 - 120, sunY - 90 + s * 14, 240, 3 + s * 0.8);
+      }
+
+      // Moving 3D Grid Floor
+      ctx.fillStyle = '#0a0518';
+      ctx.fillRect(0, h * 0.65, w, h * 0.35);
+
+      ctx.strokeStyle = '#00f2fe';
+      ctx.lineWidth = 1.5;
+      const horizonY = h * 0.65;
+      for (let x = -w * 0.5; x < w * 1.5; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(w / 2, horizonY);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      const gridOffset = (time * 120) % 36;
+      for (let y = 0; y < h * 0.35; y += 18) {
+        const curY = horizonY + Math.pow((y + gridOffset) / (h * 0.35), 2.0) * (h * 0.35);
+        if (curY <= h) {
+          ctx.beginPath();
+          ctx.moveTo(0, curY);
+          ctx.lineTo(w, curY);
+          ctx.stroke();
+        }
+      }
+
+      // Channel Watermark Banner
+      ctx.fillStyle = 'rgba(15, 12, 41, 0.85)';
+      ctx.fillRect(20, 20, 480, 44);
+      ctx.fillStyle = '#ff007f';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('🔴 LIVE | 💻 RETRO SYNTHWAVE & CODE VIBES', 36, 49);
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0xff007f);
+
+    } else if (channel === 'custom') {
+      // ==========================================
+      // CHANNEL 6: 🎬 CUSTOM YOUTUBE LIVE VISUALIZER
+      // ==========================================
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#0a0a14');
+      bg.addColorStop(0.5, '#121324');
+      bg.addColorStop(1, '#05050a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle cyber grid
+      ctx.strokeStyle = 'rgba(0, 242, 254, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 40) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 40) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // Center Vinyl Disc / Visualizer Ring
+      const cx = w / 2, cy = h / 2 - 30;
+      const pulse = Math.sin(time * 4) * 8;
+
+      // Outer glow
+      const discGlow = ctx.createRadialGradient(cx, cy, 30, cx, cy, 180 + pulse);
+      discGlow.addColorStop(0, 'rgba(255, 65, 108, 0.35)');
+      discGlow.addColorStop(0.6, 'rgba(0, 242, 254, 0.15)');
+      discGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = discGlow;
+      ctx.fillRect(cx - 220, cy - 220, 440, 440);
+
+      // Rotating Disc
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(time * 1.5);
+
+      // Disc body
+      ctx.fillStyle = '#1e1b2e';
+      ctx.beginPath();
+      ctx.arc(0, 0, 110, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ff416c';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Grooves
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = 1.5;
+      for (let r = 40; r < 100; r += 14) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Center label
+      ctx.fillStyle = '#ff4b2b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('▶', 2, 0);
+      ctx.restore();
+
+      // Pulsing Equalizer Bars (Left & Right)
+      const numBars = 24;
+      for (let i = 0; i < numBars; i++) {
+        const barH = 20 + Math.abs(Math.sin(time * 6 + i * 0.35)) * 90 + Math.cos(time * 4 + i * 0.7) * 35;
+        // Left equalizer
+        const lx = 70 + i * 14;
+        const ly = h - 90 - barH;
+        ctx.fillStyle = `hsl(${(i * 10 + time * 40) % 360}, 90%, 65%)`;
+        ctx.fillRect(lx, ly, 10, barH);
+
+        // Right equalizer
+        const rx = w - 70 - (numBars - i) * 14;
+        const ry = h - 90 - barH;
+        ctx.fillRect(rx, ry, 10, barH);
+      }
+
+      // Header Tag
+      ctx.fillStyle = 'rgba(255, 65, 108, 0.88)';
+      ctx.fillRect(20, 20, 560, 44);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 19px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText('🔴 LIVE WATCH TOGETHER • SMART CINEMA 3D', 36, 49);
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0xff416c);
+
+    } else {
+      // ==========================================
+      // CHANNEL 1 (DEFAULT): ☕ LOFI GIRL STUDY BEATS
+      // ==========================================
+      const roomBg = ctx.createLinearGradient(0, 0, w, h);
+      roomBg.addColorStop(0, '#1e1b4b');
+      roomBg.addColorStop(0.5, '#312e81');
+      roomBg.addColorStop(1, '#0f172a');
+      ctx.fillStyle = roomBg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Window to city night
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(80, 40, 420, 320);
+
+      // City building silhouettes
+      ctx.fillStyle = '#020617';
+      const bldgs = [[90, 140, 50, 180], [150, 90, 60, 230], [220, 160, 45, 160], [275, 70, 70, 250], [355, 120, 55, 200], [420, 80, 70, 240]];
+      bldgs.forEach(([bx, by, bw, bh]) => {
+        ctx.fillRect(bx, by, bw, bh);
+        // Twinkling windows
+        ctx.fillStyle = '#fef08a';
+        for (let wy = by + 14; wy < by + bh - 20; wy += 22) {
+          for (let wx = bx + 8; wx < bx + bw - 10; wx += 16) {
+            if ((wx + wy + Math.floor(time * 2)) % 5 === 0) {
+              ctx.fillRect(wx, wy, 8, 12);
+            }
+          }
+        }
+        ctx.fillStyle = '#020617';
+      });
+
+      // Window frame
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(80, 40, 420, 320);
+      ctx.beginPath();
+      ctx.moveTo(80, 200); ctx.lineTo(500, 200);
+      ctx.moveTo(290, 40); ctx.lineTo(290, 360);
+      ctx.stroke();
+
+      // Warm desk lamp glow
+      const lampGlow = ctx.createRadialGradient(720, 180, 10, 720, 260, 260);
+      lampGlow.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+      lampGlow.addColorStop(0.5, 'rgba(253, 224, 71, 0.25)');
+      lampGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = lampGlow;
+      ctx.fillRect(450, 60, 500, 420);
+
+      // Wooden Desk
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(40, 360, w - 80, 160);
+
+      // Animated Lofi Character
+      const headBob = Math.sin(time * 3.5) * 5;
+      const charX = 720, charY = 320 + headBob;
+
+      // Body
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.ellipse(charX, charY + 50, 42, 60, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(charX, charY, 32, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Headphones
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(charX, charY - 6, 36, Math.PI * 0.9, Math.PI * 0.1, false);
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(charX - 32, charY, 14, 0, Math.PI * 2);
+      ctx.arc(charX + 32, charY, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Writing Arm
+      ctx.fillStyle = '#fef08a';
+      const armBob = Math.cos(time * 4) * 8;
+      ctx.fillRect(charX - 40 + armBob, charY + 70, 45, 12);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(charX - 52 + armBob, charY + 70, 14, 4);
+
+      // Coffee Mug with Steam
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(560, 375, 30, 36);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(563, 377, 24, 6);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      const steamY1 = 365 - (time * 30) % 50;
+      const steamY2 = 365 - ((time + 0.8) * 30) % 50;
+      ctx.moveTo(570 + Math.sin(time * 3) * 6, steamY1);
+      ctx.quadraticCurveTo(578, steamY1 - 15, 572, steamY1 - 30);
+      ctx.moveTo(580 + Math.sin(time * 3 + 1) * 6, steamY2);
+      ctx.quadraticCurveTo(586, steamY2 - 15, 582, steamY2 - 30);
+      ctx.stroke();
+
+      // Digital Clock
+      const now = new Date();
+      const timeStr = now.toTimeString().substring(0, 8);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(160, 385, 110, 32);
+      ctx.fillStyle = '#4ade80';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(timeStr, 172, 407);
+
+      // Bottom Audio Equalizer Bars
+      for (let b = 0; b < 32; b++) {
+        const barH = 15 + Math.abs(Math.sin(time * 5 + b * 0.4)) * 48 + Math.cos(time * 3 + b * 0.8) * 18;
+        const bx = 300 + b * 14;
+        const by = h - 60 - barH;
+        ctx.fillStyle = `hsl(${(b * 9 + time * 30) % 360}, 85%, 65%)`;
+        ctx.fillRect(bx, by, 9, barH);
+      }
+
+      // Channel Watermark Banner
+      ctx.fillStyle = 'rgba(30, 27, 75, 0.85)';
+      ctx.fillRect(20, 20, 520, 44);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('🔴 LIVE | ☕ COZY CAMPUS LOFI GIRL 24/7', 36, 49);
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0x00f2fe);
+    }
+
+    // Bottom Video Info Bar (Current Video Title & Sender)
+    ctx.fillStyle = 'rgba(10, 13, 20, 0.92)';
+    ctx.fillRect(0, h - 50, w, 50);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'left';
+    const titleText = this.tvTitle || 'Cozy Campus Smart Cinema';
+    ctx.fillText(`▶ Đang chiếu: ${titleText}`, 24, h - 18);
+
+    ctx.fillStyle = '#00f2fe';
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Người chọn: ${this.tvSender || 'Hệ thống'} • [T] Đổi Kênh`, w - 24, h - 18);
+
+    this.studyTVTexture.needsUpdate = true;
   }
 
   buildGameLounge() {
@@ -1769,13 +2314,15 @@ export class CozyWorld {
     }
 
     // 10. Multi-Room & NPC Procedural Animations
-    if (this.currentRoom === 'study') {
+    if (this.currentRoom === 'study' || (this.studyRoomGroup && this.studyRoomGroup.visible)) {
       if (this.studyPomodoroMesh) {
         this.studyPomodoroMesh.rotation.y += delta * 0.4;
       }
       if (this.owlNPCGroup) {
         this.owlNPCGroup.rotation.y = Math.sin(this.animTime * 1.2) * 0.15;
       }
+      // Update in-world 3D TV Screen Live Projection
+      this.updateStudyTV(delta);
     } else if (this.currentRoom === 'lounge') {
       if (this.mushroomNPCGroup) {
         this.mushroomNPCGroup.position.y = Math.sin(this.animTime * 2.8) * 0.05;

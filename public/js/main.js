@@ -216,10 +216,6 @@ class CozyGame {
 
     const urlParams = new URLSearchParams(window.location.search);
     const roomParam = urlParams.get('room');
-    if (roomParam) {
-      document.getElementById('login-room').value = roomParam;
-      document.getElementById('reg-room').value = roomParam;
-    }
 
     const savedUserStr = localStorage.getItem('cozy_user');
     if (savedUserStr) {
@@ -236,7 +232,6 @@ class CozyGame {
       clearAlert();
       const username = document.getElementById('login-username').value.trim();
       const password = document.getElementById('login-password').value;
-      const room = document.getElementById('login-room').value.trim() || 'chill-hub';
 
       try {
         const res = await fetch('/api/login', {
@@ -252,12 +247,11 @@ class CozyGame {
 
         this.currentUser = data.user;
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
-        this.enterGame({
+        this.openRoomLobby({
           username: data.user.username,
           name: data.user.displayName,
           color: data.user.color,
-          accessory: data.user.accessory,
-          room: room
+          accessory: data.user.accessory
         });
       } catch (err) {
         showAlert('Lỗi kết nối máy chủ: ' + err.message, 'error');
@@ -272,7 +266,6 @@ class CozyGame {
       const displayName = document.getElementById('reg-display-name').value.trim();
       const color = document.querySelector('input[name="reg-color"]:checked')?.value || '#ffaaa5';
       const accessory = document.querySelector('input[name="reg-accessory"]:checked')?.value || 'sprout';
-      const room = document.getElementById('reg-room').value.trim() || 'chill-hub';
 
       try {
         const res = await fetch('/api/register', {
@@ -288,12 +281,11 @@ class CozyGame {
 
         this.currentUser = data.user;
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
-        this.enterGame({
+        this.openRoomLobby({
           username: data.user.username,
           name: data.user.displayName,
           color: data.user.color,
-          accessory: data.user.accessory,
-          room: room
+          accessory: data.user.accessory
         });
       } catch (err) {
         showAlert('Lỗi kết nối máy chủ: ' + err.message, 'error');
@@ -305,15 +297,13 @@ class CozyGame {
       guestBtn.addEventListener('click', () => {
         const cuteNames = ['Bé Mèo', 'Gấu Bông', 'Bắp Cải', 'Bơ Sáp', 'Hạt Dẻ', 'Mây Trắng', 'Khoai Tây', 'Bánh Bao'];
         const randomName = cuteNames[Math.floor(Math.random() * cuteNames.length)];
-        const room = document.getElementById('login-room').value.trim() || 'chill-hub';
 
         this.currentUser = null;
-        this.enterGame({
+        this.openRoomLobby({
           username: null,
           name: randomName,
           color: '#ffaaa5',
-          accessory: 'sprout',
-          room: room
+          accessory: 'sprout'
         });
       });
     }
@@ -321,8 +311,97 @@ class CozyGame {
     this.setupProfileModal();
   }
 
+  // ==============================================
+  // STEP 2: METAVERSE ROOM LOBBY (SẢNH CHỌN PHÒNG)
+  // ==============================================
+  openRoomLobby(config) {
+    this.pendingUserConfig = config;
+    const authModal = document.getElementById('auth-modal');
+    const lobbyModal = document.getElementById('room-lobby-modal');
+    if (authModal) authModal.style.display = 'none';
+    if (!lobbyModal) {
+      this.enterGame({ ...config, room: 'island' });
+      return;
+    }
+
+    lobbyModal.style.display = 'flex';
+
+    // Update avatar circle & welcome text
+    const avatarCircle = document.getElementById('lobby-avatar-circle');
+    const avatarEmoji = document.getElementById('lobby-avatar-emoji');
+    const welcomeText = document.getElementById('lobby-welcome-text');
+
+    if (avatarCircle) avatarCircle.style.backgroundColor = config.color || '#ffaaa5';
+    if (avatarEmoji) avatarEmoji.textContent = getAccessoryEmoji(config.accessory || 'sprout');
+    if (welcomeText) welcomeText.textContent = `Chào mừng ${config.name}! 👋`;
+
+    // Pre-fill room code from URL query (?room=xyz) if present
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomParam = urlParams.get('room');
+    const roomInput = document.getElementById('lobby-room-code-input');
+    if (roomParam && roomInput) {
+      roomInput.value = roomParam;
+    }
+
+    // Attach Lobby events once
+    if (!this._lobbyEventsBound) {
+      this._lobbyEventsBound = true;
+
+      // 1. Choose standard metaverse space (Island, Study Room, Game Lounge)
+      document.querySelectorAll('.lobby-space-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const room = card.getAttribute('data-room') || 'island';
+          this.enterGame({ ...this.pendingUserConfig, room });
+        });
+      });
+
+      // 2. Join custom room via code
+      const joinBtn = document.getElementById('lobby-join-code-btn');
+      if (joinBtn) {
+        joinBtn.addEventListener('click', () => {
+          const inputEl = document.getElementById('lobby-room-code-input');
+          const code = (inputEl?.value || '').trim().toLowerCase();
+          const targetRoom = code || 'chill-hub';
+          this.enterGame({ ...this.pendingUserConfig, room: targetRoom });
+        });
+      }
+
+      const codeInput = document.getElementById('lobby-room-code-input');
+      if (codeInput) {
+        codeInput.addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const code = codeInput.value.trim().toLowerCase();
+            this.enterGame({ ...this.pendingUserConfig, room: code || 'chill-hub' });
+          }
+        });
+      }
+
+      // 3. Create random room
+      const randBtn = document.getElementById('lobby-create-random-btn');
+      if (randBtn) {
+        randBtn.addEventListener('click', () => {
+          const randCode = 'chill-' + Math.floor(1000 + Math.random() * 9000);
+          this.enterGame({ ...this.pendingUserConfig, room: randCode });
+        });
+      }
+
+      // 4. Back / Logout button in lobby
+      const logoutBtn = document.getElementById('lobby-logout-btn');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+          lobbyModal.style.display = 'none';
+          if (authModal) authModal.style.display = 'flex';
+        });
+      }
+    }
+  }
+
   enterGame(config) {
-    document.getElementById('auth-modal').style.display = 'none';
+    const authModal = document.getElementById('auth-modal');
+    if (authModal) authModal.style.display = 'none';
+    const lobbyModal = document.getElementById('room-lobby-modal');
+    if (lobbyModal) lobbyModal.style.display = 'none';
     document.getElementById('game-ui').style.display = 'block';
 
     const fishCountEl = document.getElementById('fish-count-text');
@@ -332,8 +411,20 @@ class CozyGame {
     this.connectSocket(config);
     cozyAudio.init();
 
-    // Default to island room on startup
-    this.switchRoom('island', false);
+    // Route to appropriate 3D space
+    const targetRoom = (config.room || 'island').trim().toLowerCase();
+    if (targetRoom === 'study' || targetRoom === 'lounge') {
+      this.switchRoom(targetRoom, false);
+    } else {
+      // Default to island for 'island' or private rooms
+      this.switchRoom('island', false);
+      if (targetRoom !== 'island') {
+        const titleEl = document.getElementById('current-room-title');
+        const iconEl = document.getElementById('current-room-icon');
+        if (titleEl) titleEl.textContent = `Phòng riêng: ${targetRoom}`;
+        if (iconEl) iconEl.textContent = '🔑';
+      }
+    }
   }
 
   updateUserBadgeUI(name, color, accessory) {
@@ -633,6 +724,11 @@ class CozyGame {
       this.updatePomodoroDisplay();
     });
 
+    // Smart TV Watch Together Video Synchronization
+    this.socket.on('tv-video-sync', (data) => {
+      this.handleTVSync(data);
+    });
+
     this.socket.on('player-left', (data) => {
       const p = this.remotePlayers.get(data.id);
       if (p) {
@@ -729,12 +825,18 @@ class CozyGame {
 
     // Toggle Pomodoro timer bar (primarily used in Study Room)
     if (pomodoroBar) {
-      pomodoroBar.style.display = (roomName === 'study') ? 'flex' : 'none';
+      pomodoroBar.style.display = (roomName === 'study' || this.isPomoRunning) ? 'inline-flex' : 'none';
     }
 
     // Toggle Minimap (outdoor island only)
     if (minimap) {
       minimap.style.display = (roomName === 'island') ? 'block' : 'none';
+    }
+
+    // Toggle Fish Basket Badge (Only available on outdoor Island)
+    const fishBasketBadge = document.getElementById('fish-basket-badge');
+    if (fishBasketBadge) {
+      fishBasketBadge.style.display = (roomName === 'island') ? 'inline-flex' : 'none';
     }
 
     // Highlight active dropdown option
@@ -963,7 +1065,7 @@ class CozyGame {
 
     if (timeDisplay) timeDisplay.textContent = str;
     if (modeLabel) {
-      modeLabel.textContent = (this.pomoMode === 'WORK') ? 'TẬP TRUNG HỌC TẬP' : 'GIẢI LAO THƯ THÁI';
+      modeLabel.textContent = (this.pomoMode === 'WORK') ? 'Tập trung:' : 'Giải lao:';
     }
     if (toggleBtn) {
       toggleBtn.textContent = (this.pomoState === 'RUNNING') ? 'Tạm dừng ⏸️' : 'Bắt đầu ⏱️';
@@ -1177,8 +1279,13 @@ class CozyGame {
           e.preventDefault();
           this.triggerJump();
           break;
+        case 'KeyT':
+          this.toggleSmartTV();
+          break;
         case 'KeyE':
-          if (this.nearNPC) {
+          if (this.nearTV) {
+            this.toggleSmartTV();
+          } else if (this.nearNPC) {
             this.openNPCModal();
           } else {
             this.toggleSit();
@@ -1221,6 +1328,14 @@ class CozyGame {
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) {
         isDragging = true;
       }
+      if (this.currentRoom === 'study' && this.world) {
+        const mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+        const mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+        this.raycaster.setFromCamera({ x: mouseX, y: mouseY }, this.camera);
+        const tvTargets = (this.world.studyTVGroup ? this.world.studyTVGroup.children : [this.world.studyTVScreenMesh]).filter(Boolean);
+        const hits = this.raycaster.intersectObjects(tvTargets, true);
+        this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
+      }
     });
 
     this.renderer.domElement.addEventListener('pointerup', (e) => {
@@ -1239,6 +1354,16 @@ class CozyGame {
     this.mouse.y = -(clientY / window.innerHeight) * 2 + 1;
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
+
+    // Check if clicked directly on 3D Smart TV
+    if (this.currentRoom === 'study' && this.world) {
+      const tvTargets = (this.world.studyTVGroup ? this.world.studyTVGroup.children : [this.world.studyTVScreenMesh]).filter(Boolean);
+      const tvHits = this.raycaster.intersectObjects(tvTargets, true);
+      if (tvHits.length > 0) {
+        this.toggleSmartTV();
+        return;
+      }
+    }
 
     let targets = [];
     if (this.currentRoom === 'island') {
@@ -2031,11 +2156,29 @@ class CozyGame {
       });
     }
 
-    // 9. Quick Emotes Dock
+    // 9. Quick Emotes Collapsible Drawer
+    const emoteToggleBtn = document.getElementById('emote-toggle-btn');
+    const emoteDrawer = document.getElementById('emote-drawer');
+    if (emoteToggleBtn && emoteDrawer) {
+      emoteToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = emoteDrawer.style.display !== 'none';
+        emoteDrawer.style.display = isOpen ? 'none' : 'flex';
+        cozyAudio.playEmote();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!emoteDrawer.contains(e.target) && e.target !== emoteToggleBtn) {
+          emoteDrawer.style.display = 'none';
+        }
+      });
+    }
+
     document.querySelectorAll('.emote-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const emote = btn.getAttribute('data-emote');
         this.sendEmote(emote);
+        if (emoteDrawer) emoteDrawer.style.display = 'none';
       });
     });
 
@@ -2102,6 +2245,164 @@ class CozyGame {
         }
       });
     }
+
+    // 14. Smart TV & Watch Together Controls
+    this.setupSmartTV();
+  }
+
+  setCinemaCamera() {
+    this.isCinemaMode = true;
+    if (this.controls && this.camera) {
+      this.controls.target.set(0, 3.3, -7.75);
+      this.camera.position.set(0, 2.7, -1.0);
+      this.controls.update();
+      this.showToast('🎬 Đã chuyển sang Góc nhìn Rạp chiếu TV! (Di chuyển để thoát)', 3500);
+      this.closeSmartTV();
+    }
+  }
+
+  setupSmartTV() {
+    const closeTvBtn = document.getElementById('close-tv-btn');
+    const cinemaCamBtn = document.getElementById('tv-cinema-cam-btn');
+    const stopTvBtn = document.getElementById('tv-remote-stop-btn');
+    const tvForm = document.getElementById('tv-url-form');
+    const tvInput = document.getElementById('tv-url-input');
+
+    if (closeTvBtn) {
+      closeTvBtn.addEventListener('click', () => this.closeSmartTV());
+    }
+
+    if (cinemaCamBtn) {
+      cinemaCamBtn.addEventListener('click', () => this.setCinemaCamera());
+    }
+
+    if (stopTvBtn) {
+      stopTvBtn.addEventListener('click', () => this.stopTVVideo());
+    }
+
+    if (tvForm && tvInput) {
+      tvForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = tvInput.value.trim();
+        const videoId = this.extractYouTubeId(url);
+        if (!videoId) {
+          this.showToast('⚠️ Link YouTube không hợp lệ! Vui lòng kiểm tra lại.', 3000);
+          return;
+        }
+        tvInput.value = '';
+        this.changeTVVideo(videoId, 'Video người dùng chia sẻ');
+        this.closeSmartTV();
+      });
+    }
+
+    // Preset Channel Chips
+    document.querySelectorAll('.tv-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.tv-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        const videoId = chip.getAttribute('data-vid');
+        const title = chip.getAttribute('data-title') || chip.innerText.trim();
+        this.changeTVVideo(videoId, title);
+        this.closeSmartTV();
+      });
+    });
+  }
+
+  extractYouTubeId(url) {
+    if (!url) return null;
+    const trimmed = url.trim();
+    if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+    const regExp = /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|live\/|shorts\/|watch\?v=|watch\?.+&v=))([\w-]{11})/;
+    const match = trimmed.match(regExp);
+    if (match && match[1]) return match[1];
+    const secondaryMatch = trimmed.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+    return secondaryMatch ? secondaryMatch[1] : null;
+  }
+
+  toggleSmartTV() {
+    const tvModal = document.getElementById('tv-modal');
+    if (!tvModal) return;
+    if (tvModal.style.display === 'none') {
+      tvModal.style.display = 'flex';
+      cozyAudio.playEmote();
+    } else {
+      tvModal.style.display = 'none';
+    }
+  }
+
+  closeSmartTV() {
+    const tvModal = document.getElementById('tv-modal');
+    if (tvModal) {
+      tvModal.style.display = 'none';
+    }
+  }
+
+  changeTVVideo(videoId, title) {
+    if (!videoId) return;
+    if (this.socket) {
+      this.socket.emit('tv-change-video', { videoId, title });
+    }
+    this.updateTVPlayer(videoId, title, this.myPlayer ? this.myPlayer.name : 'Bạn');
+    this.showToast(`🚀 Đang chiếu lên TV 3D: ${title}`, 3500);
+  }
+
+  handleTVSync(data) {
+    if (!data || !data.videoId) return;
+    this.updateTVPlayer(data.videoId, data.title, data.senderName);
+  }
+
+  updateTVPlayer(videoId, title, senderName) {
+    this.currentTVVideoId = videoId;
+    this.currentTVTitle = title;
+    this.currentTVSender = senderName || 'Hệ thống';
+
+    const subtitle = document.getElementById('tv-status-subtitle');
+    if (subtitle) {
+      subtitle.innerText = `Đang chiếu trên TV 3D: ${title} • Người chọn: ${this.currentTVSender}`;
+    }
+
+    // Audio bridge iframe (seamless zero-clutter audio playback)
+    const audioBridge = document.getElementById('youtube-audio-bridge');
+    if (audioBridge) {
+      const targetSrc = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=0&enablejsapi=1&playsinline=1&rel=0`;
+      if (!audioBridge.src || !audioBridge.src.includes(videoId)) {
+        audioBridge.src = targetSrc;
+      }
+    }
+
+    // Stop procedural radio so it doesn't clash with the YouTube video audio
+    if (window.cozyAudio && window.cozyAudio.stopRadio) {
+      window.cozyAudio.stopRadio();
+    }
+
+    // Map videoId to procedural channel on 3D TV mesh
+    let channel = 'lofi';
+    if (videoId === 'mPZkdNFkNps' || (title && title.includes('Mưa'))) {
+      channel = 'rain';
+    } else if (videoId === 'DXUAyRRkI6k' || (title && title.includes('Ghibli'))) {
+      channel = 'ghibli';
+    } else if (videoId === '21X5lGlDOfg' || (title && (title.includes('NASA') || title.includes('Space')))) {
+      channel = 'nasa';
+    } else if (videoId === '4xDzrJKXOOY' || (title && (title.includes('Synthwave') || title.includes('Code')))) {
+      channel = 'synthwave';
+    } else if (videoId) {
+      channel = 'custom';
+    }
+
+    if (this.world && this.world.setStudyTVChannel) {
+      this.world.setStudyTVChannel(channel, title, this.currentTVSender);
+    }
+  }
+
+  stopTVVideo() {
+    this.currentTVVideoId = null;
+    const audioBridge = document.getElementById('youtube-audio-bridge');
+    if (audioBridge) audioBridge.src = '';
+    if (this.world && this.world.setStudyTVChannel) {
+      this.world.setStudyTVChannel('lofi', 'Màn hình chờ TV 3D (Đang tắt)', 'Hệ thống');
+    }
+    this.closeSmartTV();
+    this.showToast('📺 Đã tắt phát video trên TV 3D!', 2500);
   }
 
   renderFishBasketModal() {
@@ -2408,6 +2709,20 @@ class CozyGame {
       }
     }
 
+    // 5.5 Proximity to 3D Smart TV in Study Room & Lounge
+    const canUseTV = (this.currentRoom === 'study' || this.currentRoom === 'lounge');
+    const nearTV = (this.currentRoom === 'study' && Math.hypot(curX, curZ - (-7.0)) < 4.8);
+    this.nearTV = nearTV;
+    const tvBtn = document.getElementById('tv-btn');
+    if (tvBtn) {
+      tvBtn.style.display = canUseTV ? 'flex' : 'none';
+      if (nearTV) {
+        tvBtn.innerHTML = '📺 Xem TV [E/T]';
+      } else {
+        tvBtn.innerHTML = '📺 Smart TV [T]';
+      }
+    }
+
     // 6. Camera Tracking
     this.cameraFollowPlayer();
 
@@ -2442,6 +2757,13 @@ class CozyGame {
 
   cameraFollowPlayer(snap = false) {
     if (!this.myPlayer) return;
+    if (this.isCinemaMode) {
+      if (this.myPlayer.isMoving) {
+        this.isCinemaMode = false;
+      } else {
+        return;
+      }
+    }
     const target = this.myPlayer.group.position;
     if (snap) {
       this.controls.target.copy(target);

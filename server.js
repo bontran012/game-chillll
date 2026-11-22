@@ -176,6 +176,14 @@ function getLocalIP() {
 // players[socket.id] = { id, username, name, color, accessory, room, x, y, z, rotation, isMoving, isSitting }
 const players = {};
 
+// In-memory shared Smart TV state per room
+const roomTVState = {
+  study: { videoId: 'jfKfPfyJRdk', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' },
+  lounge: { videoId: 'DXUAyRRkI6k', title: 'Ghibli Studio Chill Piano Music', senderName: 'Hệ thống' },
+  island: { videoId: 'mPZkdNFkNps', title: 'Tiếng Mưa Rơi Thư Viện (Deep Study Focus)', senderName: 'Hệ thống' },
+  'chill-hub': { videoId: 'jfKfPfyJRdk', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' }
+};
+
 io.on('connection', (socket) => {
   let currentRoom = null;
 
@@ -245,6 +253,9 @@ io.on('connection', (socket) => {
       self: players[socket.id],
       players: roomPlayers
     });
+
+    // Sync TV state in room
+    socket.emit('tv-video-sync', roomTVState[room] || roomTVState.study);
 
     // Notify others in room
     socket.to(room).emit('player-joined', players[socket.id]);
@@ -377,6 +388,9 @@ io.on('connection', (socket) => {
       players: roomPlayers
     });
 
+    // Sync TV state in new room
+    socket.emit('tv-video-sync', roomTVState[newRoom] || roomTVState.study);
+
     socket.to(newRoom).emit('player-joined', players[socket.id]);
     console.log(`[~] ${players[socket.id].name} đã chuyển phòng: "${oldRoom}" -> "${newRoom}"`);
   });
@@ -407,6 +421,27 @@ io.on('connection', (socket) => {
       duration: data.duration || (25 * 60),
       timestamp: Date.now(),
       senderName: players[socket.id].name
+    });
+  });
+
+  // Shared Smart TV Watch Together Video Sync
+  socket.on('tv-change-video', (data) => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    const videoId = (data.videoId || 'jfKfPfyJRdk').trim();
+    const title = (data.title || 'Video YouTube').trim();
+    roomTVState[room] = {
+      videoId,
+      title,
+      senderName: players[socket.id].name,
+      updatedAt: Date.now()
+    };
+    io.to(room).emit('tv-video-sync', roomTVState[room]);
+    io.to(room).emit('player-chatted', {
+      id: 'system',
+      name: '📺 Smart TV',
+      message: `${players[socket.id].name} đã chuyển kênh: "${title}"!`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     });
   });
 

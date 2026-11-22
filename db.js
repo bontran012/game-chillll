@@ -20,7 +20,7 @@ const DB_FILE = path.join(__dirname, 'users.db.json');
 
 // Supabase Cloud Client
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://tujiaitsqgobcerzjaqp.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1amlhaXRzcWdvYmNlcnpqYXFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNDEwMjYsImV4cCI6MjExMDgxNzAyNn0.fBeQXXFPfOqLVOGmYMOnzdneRzV7G6m8K4TaWylDlYU';
 
 let supabase = null;
 let supabaseEnabled = false;
@@ -72,6 +72,15 @@ function hashPassword(password, salt) {
   return crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
 }
 
+// Helper: wrap promise with fast timeout (fallback to local cache if cloud hangs)
+async function withTimeout(promise, ms = 2500) {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Cloud DB Timeout')), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Register a new user (Writes to Supabase + Local Backup Cache)
  */
@@ -111,22 +120,16 @@ export async function registerUser({ username, password, displayName, color, acc
     last_login: new Date().toISOString()
   };
 
-  // 2. Try saving to Supabase Cloud
+  // 2. Try saving to Supabase Cloud with fast timeout
   if (supabaseEnabled && supabase) {
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .insert([newUserRecord])
-        .select()
-        .single();
-
-      if (error) {
-        console.warn('[Supabase] Lỗi insert vào Supabase (chuyển fallback local):', error.message);
-      } else {
-        console.log(`[Supabase] Đăng ký thành công người dùng mới [${cleanUsername}] trên Cloud Database!`);
-      }
+      await withTimeout(
+        supabase.from('users').insert([newUserRecord]).select().single(),
+        2500
+      );
+      console.log(`[Supabase] Đăng ký thành công người dùng mới [${cleanUsername}] trên Cloud Database!`);
     } catch (sbErr) {
-      console.warn('[Supabase] Exception ghi cloud:', sbErr.message);
+      console.warn('[Supabase] Ghi cloud chậm/lỗi, dùng fallback local:', sbErr.message);
     }
   }
 
@@ -166,30 +169,33 @@ export async function loginUser({ username, password }) {
 
   let user = null;
 
-  // 1. Try fetching from Supabase
+  // 1. Try fetching from Supabase with fast timeout
   if (supabaseEnabled && supabase) {
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('*')
-        .eq('username', cleanUsername)
-        .maybeSingle();
+      const res = await withTimeout(
+        supabase
+          .from('users')
+          .select('*')
+          .eq('username', cleanUsername)
+          .maybeSingle(),
+        2500
+      );
 
-      if (!error && data) {
+      if (res && !res.error && res.data) {
         user = {
-          username: data.username,
-          passwordHash: data.password_hash,
-          salt: data.salt,
-          displayName: data.display_name,
-          color: data.color,
-          accessory: data.accessory,
-          lastRoom: data.last_room,
-          fishCount: data.fish_count || 0,
-          quizScore: data.quiz_score || 0
+          username: res.data.username,
+          passwordHash: res.data.password_hash,
+          salt: res.data.salt,
+          displayName: res.data.display_name,
+          color: res.data.color,
+          accessory: res.data.accessory,
+          lastRoom: res.data.last_room,
+          fishCount: res.data.fish_count || 0,
+          quizScore: res.data.quiz_score || 0
         };
       }
     } catch (sbErr) {
-      console.warn('[Supabase] Lỗi đọc cloud login:', sbErr.message);
+      console.warn('[Supabase] Đọc cloud chậm/lỗi, dùng fallback local cache:', sbErr.message);
     }
   }
 
@@ -207,15 +213,15 @@ export async function loginUser({ username, password }) {
     throw new Error('Tài khoản hoặc mật khẩu không chính xác');
   }
 
-  // Update last login
+  // Update last login (fire and forget to cloud)
   const now = new Date().toISOString();
   if (supabaseEnabled && supabase) {
-    try {
-      await supabase
-        .from('users')
-        .update({ last_login: now })
-        .eq('username', cleanUsername);
-    } catch (_) {}
+    supabase
+      .from('users')
+      .update({ last_login: now })
+      .eq('username', cleanUsername)
+      .then(() => {})
+      .catch(() => {});
   }
 
   if (localUsers[cleanUsername]) {
@@ -302,28 +308,31 @@ export async function getUserByUsername(username) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername) return null;
 
-  // 1. Try Supabase
+  // 1. Try Supabase with fast timeout
   if (supabaseEnabled && supabase) {
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('username, display_name, color, accessory, last_room, fish_count, quiz_score')
-        .eq('username', cleanUsername)
-        .maybeSingle();
+      const res = await withTimeout(
+        supabase
+          .from('users')
+          .select('username, display_name, color, accessory, last_room, fish_count, quiz_score')
+          .eq('username', cleanUsername)
+          .maybeSingle(),
+        2500
+      );
 
-      if (!error && data) {
+      if (res && !res.error && res.data) {
         return {
-          username: data.username,
-          displayName: data.display_name,
-          color: data.color,
-          accessory: data.accessory,
-          lastRoom: data.last_room,
-          fishCount: data.fish_count || 0,
-          quizScore: data.quiz_score || 0
+          username: res.data.username,
+          displayName: res.data.display_name,
+          color: res.data.color,
+          accessory: res.data.accessory,
+          lastRoom: res.data.last_room,
+          fishCount: res.data.fish_count || 0,
+          quizScore: res.data.quiz_score || 0
         };
       }
     } catch (e) {
-      // Ignore cloud error and fall to local
+      // Fast fallback to local cache
     }
   }
 
