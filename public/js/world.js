@@ -1487,6 +1487,13 @@ export class CozyWorld {
     aura.position.set(0, 1.8, 0);
     npcGroup.add(aura);
 
+    // Tag NPC meshes for direct 3D click interaction
+    const npcUserData = { type: 'npc', id: 'owl', name: 'Thầy Cú Mèo' };
+    podium.userData = npcUserData;
+    owlBody.userData = npcUserData;
+    capTop.userData = npcUserData;
+    this.studyNPCMeshes = [podium, owlBody, capTop];
+
     this.owlNPCGroup = npcGroup;
     this.studyRoomGroup.add(npcGroup);
 

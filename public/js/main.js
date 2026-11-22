@@ -1112,7 +1112,7 @@ class CozyGame {
 
     const npc = this.nearNPC || {
       name: 'Thầy Cú Mèo',
-      role: 'Trợ lý AI đồng hành học tập & sáng tạo câu đố sinh viên Duy Tân',
+      role: 'Cố vấn học tập AI, Đố vui dân gian & Đố mẹo thông thái',
       emoji: '🦉'
     };
 
@@ -1130,7 +1130,17 @@ class CozyGame {
     }
 
     const scoreDisplay = document.getElementById('quiz-score-display');
-    if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm Trí Tuệ: ${this.wisdomScore}`;
+    if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm: ${this.wisdomScore || 0}`;
+
+    const streakDisplay = document.getElementById('quiz-streak-display');
+    if (streakDisplay) {
+      if (this.quizStreak && this.quizStreak >= 2) {
+        streakDisplay.style.display = 'inline-block';
+        streakDisplay.textContent = `🔥 Chuỗi: ${this.quizStreak}`;
+      } else {
+        streakDisplay.style.display = 'none';
+      }
+    }
 
     modal.style.display = 'flex';
   }
@@ -1138,6 +1148,7 @@ class CozyGame {
   async fetchNewQuizQuestion() {
     const questionText = document.getElementById('quiz-question-text');
     const catTag = document.getElementById('quiz-category-tag');
+    const sourceTag = document.getElementById('quiz-source-tag');
     const optionsContainer = document.getElementById('quiz-options-container');
     const feedbackBox = document.getElementById('quiz-feedback-box');
     const nextBtn = document.getElementById('next-quiz-btn');
@@ -1151,20 +1162,25 @@ class CozyGame {
       const res = await fetch('/api/ai-mentor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'quiz' })
+        body: JSON.stringify({
+          type: 'quiz',
+          category: this.currentQuizCategory || 'all'
+        })
       });
       const data = await res.json();
       if (data.success && data.quiz) {
+        if (sourceTag) {
+          sourceTag.textContent = data.hasAI ? '🤖 Gemini Live AI' : '⚡ 50+ Dân Gian & Đố Mẹo';
+        }
         this.renderQuizQuestion(data.quiz);
       }
     } catch (err) {
-      if (questionText) questionText.textContent = 'Đại học Duy Tân được thành lập vào năm nào?';
       this.renderQuizQuestion({
-        category: '🎓 Lịch sử DTU',
-        question: 'Đại học Duy Tân - Đại học Tư thục đầu tiên của miền Trung được thành lập vào năm nào?',
-        options: ['1994', '1995', '2000', '2004'],
+        category: '🎋 Câu Đố Dân Gian',
+        question: 'Thân em xưa ở bụi tre,\nMùa đông xếp lại mùa hè mở ra?\n(Là cái gì?)',
+        options: ['A. Chiếc quạt nan', 'B. Chiếc chiếu trúc', 'C. Đôi đũa tre', 'D. Cây gậy tre'],
         answer: 0,
-        explanation: 'Đại học Duy Tân được thành lập ngày 11/11/1994, là trường đại học tư thục đầu tiên tại miền Trung Việt Nam!'
+        explanation: 'Chiếc quạt nan / quạt giấy truyền thống: mùa hè mở ra quạt mát, mùa đông xếp lại cất đi!'
       });
     }
   }
@@ -1176,15 +1192,15 @@ class CozyGame {
     const optionsContainer = document.getElementById('quiz-options-container');
 
     if (catTag) catTag.textContent = quiz.category;
-    if (questionText) questionText.textContent = quiz.question;
+    if (questionText) questionText.innerHTML = this.escapeHTML(quiz.question).replace(/\n/g, '<br>');
     if (!optionsContainer) return;
 
     optionsContainer.innerHTML = '';
     quiz.options.forEach((opt, idx) => {
       const cleanOpt = String(opt).replace(/^[A-D]\.\s*/, '');
       const btn = document.createElement('button');
-      btn.className = 'quiz-option-btn';
-      btn.innerHTML = `<span class="opt-prefix">${String.fromCharCode(65 + idx)}.</span> <span>${cleanOpt}</span>`;
+      btn.className = 'quiz-opt-btn';
+      btn.innerHTML = `<span class="opt-prefix" style="color: #2b7a78; font-weight: 800; margin-right: 6px;">${String.fromCharCode(65 + idx)}.</span> <span>${cleanOpt}</span>`;
       btn.addEventListener('click', () => this.handleQuizAnswer(idx, btn));
       optionsContainer.appendChild(btn);
     });
@@ -1194,7 +1210,8 @@ class CozyGame {
     if (!this.currentQuiz) return;
     const feedbackBox = document.getElementById('quiz-feedback-box');
     const nextBtn = document.getElementById('next-quiz-btn');
-    const allBtns = document.querySelectorAll('.quiz-option-btn');
+    const streakDisplay = document.getElementById('quiz-streak-display');
+    const allBtns = document.querySelectorAll('.quiz-opt-btn');
     allBtns.forEach(b => b.disabled = true);
 
     const isCorrect = selectedIdx === this.currentQuiz.answer;
@@ -1202,29 +1219,44 @@ class CozyGame {
     if (isCorrect) {
       clickedBtn.classList.add('correct');
       cozyAudio.playQuizSuccess();
-      this.wisdomScore += 10;
+      this.wisdomScore = (this.wisdomScore || 0) + 10;
+      this.quizStreak = (this.quizStreak || 0) + 1;
       try {
         localStorage.setItem('cozy_wisdom_score', this.wisdomScore.toString());
       } catch (e) {}
 
       const scoreDisplay = document.getElementById('quiz-score-display');
-      if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm Trí Tuệ: ${this.wisdomScore}`;
+      if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm: ${this.wisdomScore}`;
+
+      if (streakDisplay) {
+        streakDisplay.style.display = 'inline-block';
+        streakDisplay.textContent = `🔥 Chuỗi: ${this.quizStreak}`;
+      }
 
       if (feedbackBox) {
         feedbackBox.className = 'quiz-feedback-box success-msg';
-        feedbackBox.innerHTML = `<strong>🎉 Chính xác! (+10 Điểm Trí Tuệ)</strong><p>${this.currentQuiz.explanation}</p>`;
+        feedbackBox.style.background = '#e8f8f5';
+        feedbackBox.style.color = '#00796b';
+        feedbackBox.style.border = '1px solid #a3e4d7';
+        feedbackBox.innerHTML = `<strong>🎉 Chính xác! (+10 Điểm Trí Tuệ)</strong><p style="margin: 4px 0 0 0;">${this.currentQuiz.explanation}</p>`;
         feedbackBox.style.display = 'block';
       }
-      this.showToast('Chúc mừng! Bạn đã trả lời chính xác câu đố AI! ⭐');
+      this.showToast('Chúc mừng! Bạn đã giải chính xác câu đố! ⭐');
     } else {
       clickedBtn.classList.add('wrong');
       cozyAudio.playQuizWrong();
+      this.quizStreak = 0;
+      if (streakDisplay) streakDisplay.style.display = 'none';
+
       // Highlight correct answer
       allBtns[this.currentQuiz.answer]?.classList.add('correct');
 
       if (feedbackBox) {
         feedbackBox.className = 'quiz-feedback-box error-msg';
-        feedbackBox.innerHTML = `<strong>Chưa chính xác rồi!</strong><p>${this.currentQuiz.explanation}</p>`;
+        feedbackBox.style.background = '#ffeaa7';
+        feedbackBox.style.color = '#d63031';
+        feedbackBox.style.border = '1px solid #fab1a0';
+        feedbackBox.innerHTML = `<strong>Chưa chính xác rồi!</strong><p style="margin: 4px 0 0 0;">${this.currentQuiz.explanation}</p>`;
         feedbackBox.style.display = 'block';
       }
     }
@@ -1257,22 +1289,41 @@ class CozyGame {
       const res = await fetch('/api/ai-mentor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'mentor', prompt: userMsg })
+        body: JSON.stringify({
+          message: userMsg,
+          username: this.myUsername || 'bon',
+          category: this.currentQuizCategory || 'all'
+        })
       });
       const data = await res.json();
       chatList.removeChild(typingDiv);
 
       const aiDiv = document.createElement('div');
       aiDiv.className = 'mentor-msg-item ai';
-      aiDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>${this.escapeHTML(data.reply || 'Thầy luôn ở đây đồng hành cùng các bạn sinh viên!')}</p>`;
+      const formattedReply = this.escapeHTML(data.reply || 'Thầy luôn ở đây đồng hành cùng các bạn sinh viên!')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/\n/g, '<br>');
+      aiDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>${formattedReply}</p>`;
       chatList.appendChild(aiDiv);
       chatList.scrollTop = chatList.scrollHeight;
+
+      if (data.wisdomAward) {
+        this.wisdomScore = (this.wisdomScore || 0) + data.wisdomAward;
+        try {
+          localStorage.setItem('cozy_wisdom_score', this.wisdomScore.toString());
+        } catch (e) {}
+        const scoreDisplay = document.getElementById('quiz-score-display');
+        if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm: ${this.wisdomScore}`;
+        cozyAudio.playQuizSuccess();
+        this.showToast(`🎉 Thầy Cú Mèo thưởng cho bạn +${data.wisdomAward} Điểm Trí Tuệ! ⭐`);
+      }
     } catch (err) {
       chatList.removeChild(typingDiv);
-      const aiDiv = document.createElement('div');
-      aiDiv.className = 'mentor-msg-item ai';
-      aiDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>Hãy giữ tinh thần thoải mái, uống một ngụm nước ấm và chia nhỏ công việc ra nhé! Thầy tin bạn làm được! 🌿</p>`;
-      chatList.appendChild(aiDiv);
+      const errDiv = document.createElement('div');
+      errDiv.className = 'mentor-msg-item ai';
+      errDiv.innerHTML = `<strong>🦉 Thầy Cú Mèo:</strong><p>Thầy đang chỉnh lại kính một chút, em hỏi lại nhé! 🌿</p>`;
+      chatList.appendChild(errDiv);
       chatList.scrollTop = chatList.scrollHeight;
     }
   }
@@ -1388,7 +1439,8 @@ class CozyGame {
         const interactables = [
           ...(this.world.studyTVGroup ? this.world.studyTVGroup.children : [this.world.studyTVScreenMesh]),
           ...(this.world.studyTVRemoteGroup ? this.world.studyTVRemoteGroup.children : [this.world.studyTVRemoteMesh]),
-          ...(this.world.studyChairs || [])
+          ...(this.world.studyChairs || []),
+          ...(this.world.studyNPCMeshes || [])
         ].filter(Boolean);
         const hits = this.raycaster.intersectObjects(interactables, true);
         this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
@@ -1412,7 +1464,7 @@ class CozyGame {
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
 
-    // In Study Room: Check interactive 3D TV Remote, 3D TV Screen, and all study chairs
+    // In Study Room: Check interactive 3D TV Remote, 3D TV Screen, all study chairs, and Teacher NPC
     if (this.currentRoom === 'study' && this.world) {
       // 1. Click 3D Remote on Table A
       const remoteTargets = (this.world.studyTVRemoteGroup ? this.world.studyTVRemoteGroup.children : [this.world.studyTVRemoteMesh]).filter(Boolean);
@@ -1444,6 +1496,20 @@ class CozyGame {
             this.sitAtSpot(hitObj.userData.spot);
             return;
           }
+        }
+      }
+
+      // 4. Click directly on Teacher NPC (Thầy Cú Mèo)
+      if (this.world.studyNPCMeshes && this.world.studyNPCMeshes.length > 0) {
+        const npcHits = this.raycaster.intersectObjects(this.world.studyNPCMeshes, true);
+        if (npcHits.length > 0) {
+          this.nearNPC = {
+            name: 'Thầy Cú Mèo',
+            role: 'Cố vấn học tập AI, Đố vui dân gian & Đố mẹo thông thái',
+            emoji: '🦉'
+          };
+          this.openNPCModal();
+          return;
         }
       }
     }
@@ -2229,6 +2295,11 @@ class CozyGame {
       closeNpcBtn.addEventListener('click', () => {
         npcModal.style.display = 'none';
       });
+      npcModal.addEventListener('click', (e) => {
+        if (e.target === npcModal) {
+          npcModal.style.display = 'none';
+        }
+      });
     }
 
     // NPC Tabs: Quiz vs Mentor
@@ -2273,6 +2344,110 @@ class CozyGame {
         e.preventDefault();
         const msg = mentorInput.value.trim();
         if (msg) this.sendMentorMessage(msg);
+      });
+    }
+
+    // Category Filter Pills
+    document.querySelectorAll('.quiz-cat-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        document.querySelectorAll('.quiz-cat-pill').forEach((p) => p.classList.remove('active'));
+        pill.classList.add('active');
+        this.currentQuizCategory = pill.getAttribute('data-cat') || 'all';
+        this.fetchNewQuizQuestion();
+      });
+    });
+
+    // Re-generate / Next Quiz Button
+    const aiGenQuizBtn = document.getElementById('ai-generate-quiz-btn');
+    if (aiGenQuizBtn) {
+      aiGenQuizBtn.addEventListener('click', () => this.fetchNewQuizQuestion());
+    }
+
+    // Gemini AI API Key Modal
+    const npcApiKeyBtn = document.getElementById('npc-api-key-btn');
+    const aiKeyModal = document.getElementById('ai-key-modal');
+    const closeAiKeyBtn = document.getElementById('close-ai-key-btn');
+    const saveAiKeyBtn = document.getElementById('save-ai-key-btn');
+    const clearAiKeyBtn = document.getElementById('clear-ai-key-btn');
+    const geminiKeyInput = document.getElementById('gemini-key-input');
+    const aiKeyStatus = document.getElementById('ai-key-status');
+
+    if (npcApiKeyBtn && aiKeyModal) {
+      npcApiKeyBtn.addEventListener('click', async () => {
+        aiKeyModal.style.display = 'flex';
+        try {
+          const res = await fetch('/api/ai-config');
+          const data = await res.json();
+          if (aiKeyStatus) {
+            aiKeyStatus.style.display = 'block';
+            aiKeyStatus.textContent = data.hasKey
+              ? '✅ Google Gemini AI đang được kích hoạt!'
+              : `⚡ Đang sử dụng kho ${data.totalRiddles || '50+'} câu đố dân gian & đố mẹo Việt Nam.`;
+          }
+        } catch (e) {}
+      });
+    }
+
+    if (closeAiKeyBtn && aiKeyModal) {
+      closeAiKeyBtn.addEventListener('click', () => {
+        aiKeyModal.style.display = 'none';
+      });
+      aiKeyModal.addEventListener('click', (e) => {
+        if (e.target === aiKeyModal) {
+          aiKeyModal.style.display = 'none';
+        }
+      });
+    }
+
+    if (saveAiKeyBtn) {
+      saveAiKeyBtn.addEventListener('click', async () => {
+        const key = geminiKeyInput ? geminiKeyInput.value.trim() : '';
+        if (!key) {
+          this.showToast('Vui lòng dán Gemini API Key hợp lệ!');
+          return;
+        }
+        try {
+          const res = await fetch('/api/ai-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ apiKey: key })
+          });
+          const data = await res.json();
+          if (data.success) {
+            this.showToast('🚀 Đã kích hoạt Google Gemini AI thành công!');
+            if (aiKeyStatus) {
+              aiKeyStatus.style.display = 'block';
+              aiKeyStatus.textContent = '✅ Google Gemini AI đã kết nối thành công!';
+            }
+            const sourceTag = document.getElementById('quiz-source-tag');
+            if (sourceTag) sourceTag.textContent = '🤖 Gemini Live AI';
+            setTimeout(() => {
+              if (aiKeyModal) aiKeyModal.style.display = 'none';
+            }, 1000);
+          }
+        } catch (e) {
+          this.showToast('Lỗi khi lưu API Key');
+        }
+      });
+    }
+
+    if (clearAiKeyBtn) {
+      clearAiKeyBtn.addEventListener('click', async () => {
+        try {
+          await fetch('/api/ai-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ apiKey: '' })
+          });
+          if (geminiKeyInput) geminiKeyInput.value = '';
+          if (aiKeyStatus) {
+            aiKeyStatus.style.display = 'block';
+            aiKeyStatus.textContent = '⚡ Đã chuyển về kho câu đố dân gian & đố mẹo mặc định.';
+          }
+          const sourceTag = document.getElementById('quiz-source-tag');
+          if (sourceTag) sourceTag.textContent = '⚡ 50+ Dân Gian & Đố Mẹo';
+          this.showToast('Đã chuyển về kho câu đố mặc định');
+        } catch (e) {}
       });
     }
 
@@ -2562,6 +2737,21 @@ class CozyGame {
       if (this.world && this.world.studyTVScreenMesh) {
         this.world.studyTVScreenMesh.visible = (this.currentRoom === 'study' && !this.currentTVVideoId);
       }
+      return;
+    }
+
+    // Hide 3D TV element when any UI modal or dialogue is open so it never occludes UI
+    const npcModal = document.getElementById('npc-modal');
+    const aiKeyModal = document.getElementById('ai-key-modal');
+    const tvModal = document.getElementById('smart-tv-modal');
+    const profileModal = document.getElementById('profile-modal');
+    if (
+      (npcModal && npcModal.style.display !== 'none' && npcModal.style.display !== '') ||
+      (aiKeyModal && aiKeyModal.style.display !== 'none' && aiKeyModal.style.display !== '') ||
+      (tvModal && tvModal.style.display !== 'none' && tvModal.style.display !== '') ||
+      (profileModal && profileModal.style.display !== 'none' && profileModal.style.display !== '')
+    ) {
+      container.style.display = 'none';
       return;
     }
 

@@ -544,10 +544,13 @@
           <div id="npc-avatar-circle" class="npc-avatar-badge">🦉</div>
           <div>
             <h2 id="npc-name-title" style="font-size: 18px; color: #17252a; margin: 0; font-weight: 800;">Thầy Cú Mèo (AI Study Mentor)</h2>
-            <p id="npc-role-subtitle" style="font-size: 11px; color: #636e72; margin: 2px 0 0 0;">Trợ lý AI đồng hành học tập & sáng tạo câu đố sinh viên Duy Tân</p>
+            <p id="npc-role-subtitle" style="font-size: 11px; color: #636e72; margin: 2px 0 0 0;">Cố vấn học tập AI, Đố vui dân gian & Đố mẹo thông thái</p>
           </div>
         </div>
-        <button id="close-npc-btn" class="icon-small-btn" title="Đóng hội thoại">✕</button>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button id="npc-api-key-btn" class="icon-small-btn" title="Cấu hình Google Gemini AI API Key">⚙️</button>
+          <button id="close-npc-btn" class="icon-small-btn" title="Đóng hội thoại">✕</button>
+        </div>
       </div>
 
       <!-- Navigation Tabs: Quiz vs Mentor -->
@@ -558,8 +561,20 @@
 
       <!-- View 1: AI Riddle & Quiz Game -->
       <div id="npc-quiz-view" class="npc-tab-content">
+        <!-- Category Filters -->
+        <div class="quiz-category-filters">
+          <button class="quiz-cat-pill active" data-cat="all">🎲 Tất Cả</button>
+          <button class="quiz-cat-pill" data-cat="dan_gian">🎋 Dân Gian</button>
+          <button class="quiz-cat-pill" data-cat="do_meo">🧠 Đố Mẹo</button>
+          <button class="quiz-cat-pill" data-cat="toan_hoc">🔢 Toán Học</button>
+          <button class="quiz-cat-pill" data-cat="tri_thuc">🎓 Học Đường</button>
+        </div>
+
         <div class="quiz-question-box">
-          <span id="quiz-category-tag" class="quiz-category-tag">🎓 Trí tuệ Duy Tân</span>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span id="quiz-category-tag" class="quiz-category-tag">🎋 Câu Đố Dân Gian</span>
+            <span id="quiz-source-tag" class="quiz-source-tag">⚡ 50+ Câu Đố & AI</span>
+          </div>
           <p id="quiz-question-text" class="quiz-question-text">Đang nạp câu đố từ Trí tuệ AI...</p>
         </div>
         <div id="quiz-options-container" class="quiz-options-grid">
@@ -567,8 +582,14 @@
         </div>
         <div id="quiz-feedback-box" class="quiz-feedback-box" style="display: none;"></div>
         <div class="quiz-footer-row">
-          <span id="quiz-score-display" class="quiz-score-badge">⭐ Điểm Trí Tuệ: 0</span>
-          <button id="next-quiz-btn" class="submit-btn" style="width: auto; padding: 7px 18px; margin: 0; display: none;">Câu tiếp theo ❯</button>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span id="quiz-score-display" class="quiz-score-badge">⭐ Điểm: 0</span>
+            <span id="quiz-streak-display" class="quiz-streak-badge" style="display: none;">🔥 Chuỗi: 0</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button id="ai-generate-quiz-btn" class="action-btn" style="padding: 6px 12px; font-size: 12px; background: #e0f2f1; color: #00796b;" title="Tìm / Đổi câu đố mới">🔄 Đổi Câu Đố</button>
+            <button id="next-quiz-btn" class="submit-btn" style="width: auto; padding: 7px 18px; margin: 0; display: none;">Câu tiếp theo ❯</button>
+          </div>
         </div>
       </div>
 
@@ -577,20 +598,45 @@
         <div id="mentor-chat-list" class="mentor-chat-history">
           <div class="mentor-msg-item ai">
             <strong>🦉 Thầy Cú Mèo:</strong>
-            <p>Chào bạn nhỏ! Thầy là Trợ lý AI đồng hành học tập của sinh viên Duy Tân. Bạn có câu hỏi nào về bài vở, mẹo thi cử hay cần giải tỏa áp lực học đường không? Cứ thoải mái tâm sự nhé! 🌿</p>
+            <p>Chào bạn nhỏ! Thầy là Trợ lý AI đồng hành học tập của sinh viên Duy Tân. Em có thể tâm sự chuyện học tập, hoặc bấm phím tắt bên dưới để <strong>Thầy đố em một câu dân gian / đố mẹo / toán học</strong> nhé! 🌿</p>
           </div>
         </div>
         <div class="mentor-chips-row">
+          <button class="mentor-chip-btn riddle-chip" data-prompt="Thầy đố em một câu dân gian đi ạ!">🎋 Đố Dân Gian</button>
+          <button class="mentor-chip-btn riddle-chip" data-prompt="Thầy đố mẹo hại não em đi ạ!">🧠 Đố Mẹo Hại Não</button>
+          <button class="mentor-chip-btn riddle-chip" data-prompt="Thầy đố em câu toán học logic đi ạ!">🔢 Đố Toán Logic</button>
           <button class="mentor-chip-btn" data-prompt="Mẹo ôn thi hiệu quả nhất cho sinh viên?">📚 Mẹo ôn thi</button>
-          <button class="mentor-chip-btn" data-prompt="Làm sao để vượt qua áp lực deadline dồn dập?">🍃 Vượt qua deadline</button>
-          <button class="mentor-chip-btn" data-prompt="Thầy tặng em một bài thơ thư giãn đầu óc nhé!">🌸 Thơ thư giãn</button>
-          <button class="mentor-chip-btn" data-prompt="Phương pháp học tập Pomodoro là gì?">🍅 Phương pháp Pomodoro</button>
+          <button class="mentor-chip-btn" data-prompt="Thầy cho em xin một gợi ý câu đố với!">💡 Xin gợi ý</button>
         </div>
         <form id="mentor-form" class="mentor-input-form">
-          <input type="text" id="mentor-msg-input" class="text-input" placeholder="Hỏi Thầy Cú Mèo bất kỳ điều gì..." autocomplete="off">
+          <input type="text" id="mentor-msg-input" class="text-input" placeholder="Gõ câu trả lời đố vui hoặc hỏi Thầy bất kỳ điều gì..." autocomplete="off">
           <button type="submit" class="submit-btn" style="width: auto; padding: 0 16px; margin: 0;">Gửi 💬</button>
         </form>
       </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       GEMINI AI API KEY CONFIG MODAL
+  ============================================== -->
+  <div id="ai-key-modal" style="display: none;">
+    <div class="modal-box glass-panel" style="width: 420px; max-width: 90vw; padding: 22px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 22px;">🤖</span>
+          <h3 style="margin: 0; font-size: 16px; color: #17252a; font-weight: 800;">Cấu Hình Google Gemini AI</h3>
+        </div>
+        <button id="close-ai-key-btn" class="icon-small-btn">✕</button>
+      </div>
+      <p style="font-size: 12px; color: #636e72; line-height: 1.5; margin-bottom: 14px;">
+        Cozy Campus đã tích hợp sẵn <strong>kho 50+ câu đố dân gian, đố mẹo & toán học</strong> chơi mượt mà không cần key. Nếu bạn muốn Thầy Cú Mèo kết nối trực tiếp với Google Gemini để sáng tạo câu đố mới lạ vô tận, bạn có thể dán API Key vào đây:
+      </p>
+      <input type="password" id="gemini-key-input" class="text-input" placeholder="Dán Gemini API Key (AIzaSy...)" style="margin-bottom: 12px; font-family: monospace; font-size: 13px;">
+      <div style="display: flex; gap: 8px;">
+        <button id="save-ai-key-btn" class="submit-btn" style="flex: 1; padding: 9px;">Lưu & Kích Hoạt 🚀</button>
+        <button id="clear-ai-key-btn" class="secondary-btn" style="padding: 9px;">Dùng Mặc Định</button>
+      </div>
+      <p id="ai-key-status" style="font-size: 11px; margin-top: 10px; color: #2b7a78; text-align: center; display: none; font-weight: 700;"></p>
     </div>
   </div>
 

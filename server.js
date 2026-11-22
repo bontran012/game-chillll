@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -5,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
 import { registerUser, loginUser, updateUserProfile, getUserByUsername } from './db.js';
+import { RIDDLE_BANK, getRandomRiddle, checkRiddleAnswer } from './riddles.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,67 +80,201 @@ app.get('/api/me/:username', async (req, res) => {
 });
 
 // ==========================================
-// AI STUDY MENTOR & QUIZ GENERATOR API
+// AI STUDY MENTOR & DYNAMIC RIDDLE GENERATOR
 // ==========================================
-const QUIZ_BANK = [
-  {
-    category: "🎓 Trí tuệ Duy Tân",
-    question: "Đại học Duy Tân (DTU) được thành lập vào năm nào và là trường ĐH tư thục đầu tiên tại miền Trung?",
-    options: ["A. Năm 1994", "B. Năm 1997", "C. Năm 2000", "D. Năm 2004"],
-    answer: 0,
-    explanation: "Đại học Duy Tân được thành lập ngày 11/11/1994 theo Quyết định của Thủ tướng Chính phủ, là trường đại học ngoài công lập đầu tiên của miền Trung!"
-  },
-  {
-    category: "💻 Công nghệ & Khoa học máy tính",
-    question: "Giao thức WebSocket (Socket.IO) ưu việt hơn HTTP truyền thống trong ứng dụng thời gian thực ở điểm nào?",
-    options: [
-      "A. Giữ kết nối hai chiều (Full-duplex) liên tục",
-      "B. Chỉ gửi được dữ liệu một chiều từ máy khách",
-      "C. Không cần địa chỉ IP máy chủ",
-      "D. Tự động mã hóa tệp hình ảnh thành video"
-    ],
-    answer: 0,
-    explanation: "WebSocket duy trì một kênh kết nối hai chiều liên tục (Full-duplex) giữa Client và Server với độ trễ cực thấp, rất lý tưởng cho game nhiều người chơi!"
-  },
-  {
-    category: "📖 Phương pháp Học tập",
-    question: "Kỹ thuật Pomodoro chuẩn khuyến nghị chu kỳ học tập tập trung kéo dài bao nhiêu phút trước khi nghỉ ngắn?",
-    options: ["A. 15 phút", "B. 25 phút", "C. 45 phút", "D. 60 phút"],
-    answer: 1,
-    explanation: "Kỹ thuật Pomodoro tiêu chuẩn gồm 25 phút tập trung cao độ (1 Pomodoro), sau đó nghỉ giải lao 5 phút để não bộ tái tạo năng lượng!"
-  },
-  {
-    category: "🌿 Đố vui Thư giãn",
-    question: "Trong thế giới đồ họa 3D Three.js của Cozy Campus, đối tượng nào quyết định góc nhìn và khung hình của bạn?",
-    options: ["A. PerspectiveCamera", "B. AmbientLight", "C. BoxGeometry", "D. MeshStandardMaterial"],
-    answer: 0,
-    explanation: "PerspectiveCamera (Camera phối cảnh) mô phỏng mắt nhìn của con người trong không gian 3 chiều, quyết định toàn bộ góc trông của màn hình!"
-  },
-  {
-    category: "💡 Tâm lý & Đời sống Sinh viên",
-    question: "Khi đối mặt với deadline dồn dập trong kỳ thi, bước đầu tiên hiệu quả nhất để giải tỏa áp lực là gì?",
-    options: [
-      "A. Thức trắng đêm uống nước tăng lực",
-      "B. Chia nhỏ nhiệm vụ (Ma trận Eisenhower) và ngủ đủ giấc",
-      "C. Bỏ qua hoàn toàn bài tập khó",
-      "D. Lướt mạng xã hội liên tục 4 tiếng"
-    ],
-    answer: 1,
-    explanation: "Chia nhỏ nhiệm vụ theo mức độ khẩn cấp/quan trọng và duy trì giấc ngủ 6-7 tiếng giúp não bộ minh mẫn, tăng gấp đôi hiệu suất giải quyết bài tập!"
-  }
-];
+let customGeminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
 
-app.post('/api/ai-mentor', (req, res) => {
+// Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
+const activeRiddles = new Map();
+
+// Helper to call Google Gemini API
+async function callGeminiAPI(prompt, systemInstruction = '') {
+  if (!customGeminiKey) return null;
   try {
-    const { message, type } = req.body;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${customGeminiKey}`;
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.8,
+        maxOutputTokens: 1000
+      }
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      console.warn('[Gemini API Warning]', res.status);
+      return null;
+    }
+    const data = await res.json();
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || null;
+  } catch (err) {
+    console.warn('[Gemini API Error]', err.message);
+    return null;
+  }
+}
 
+// Generate riddle via Gemini AI or fallback to curated riddle bank
+async function generateAIRiddle(category = 'all') {
+  if (customGeminiKey) {
+    try {
+      let catDesc = "câu đố dân gian Việt Nam độc đáo, câu đố mẹo chơi chữ hài hước, hoặc câu đố toán học vui logic";
+      if (category === 'dan_gian') catDesc = "câu đố dân gian Việt Nam truyền thống bằng thơ lục bát mộc mạc";
+      else if (category === 'do_meo') catDesc = "câu đố mẹo, tình huống bẫy hài hước, chơi chữ thông minh";
+      else if (category === 'toan_hoc') catDesc = "câu đố toán học vui, bẫy logic số học thú vị";
+      else if (category === 'tri_thuc') catDesc = "câu đố tri thức bách khoa, học tập hoặc công nghệ thú vị cho sinh viên";
+
+      const prompt = `Bạn là Thầy Cú Mèo Tri Thức - một người thầy thông thái, hóm hỉnh. Hãy tạo đúng 1 câu đố mới lạ, hấp dẫn thuộc thể loại: ${catDesc}.
+Bắt buộc trả về đúng cấu trúc JSON sau (không dùng markdown code block, chỉ trả về JSON thuần):
+{
+  "category": "🎋 Câu Đố Dân Gian",
+  "catKey": "${category === 'all' ? 'dan_gian' : category}",
+  "question": "Nội dung câu đố...",
+  "options": ["A. Lựa chọn 1", "B. Lựa chọn 2", "C. Lựa chọn 3", "D. Lựa chọn 4"],
+  "answer": 0,
+  "acceptedAnswers": ["từ khóa 1", "từ khóa 2"],
+  "explanation": "Lời giải thích hài hước, thông thái của Thầy Cú Mèo",
+  "hint": "Gợi ý ngắn gọn giúp người chơi"
+}`;
+
+      const aiText = await callGeminiAPI(prompt, "Bạn là Thầy Cú Mèo Tri Thức của Cozy Campus. Bạn chỉ trả lời bằng cú pháp JSON hợp lệ.");
+      if (aiText) {
+        const cleaned = aiText.replace(/```json/gi, '').replace(/```/g, '').trim();
+        const parsed = JSON.parse(cleaned);
+        if (parsed.question && Array.isArray(parsed.options) && typeof parsed.answer === 'number') {
+          return { ...parsed, isGeneratedByAI: true };
+        }
+      }
+    } catch (e) {
+      console.warn('[AI Riddle Parse Error]', e.message);
+    }
+  }
+
+  // Fallback to rich curated local bank (50+ high quality Vietnamese riddles)
+  const localRiddle = getRandomRiddle(category);
+  return { ...localRiddle, isGeneratedByAI: false };
+}
+
+// API to check or set Gemini API Key dynamically
+app.get('/api/ai-config', (req, res) => {
+  res.json({
+    hasKey: Boolean(customGeminiKey),
+    model: 'gemini-1.5-flash',
+    totalRiddles: RIDDLE_BANK.length
+  });
+});
+
+app.post('/api/ai-config', (req, res) => {
+  const { apiKey } = req.body;
+  if (typeof apiKey === 'string') {
+    customGeminiKey = apiKey.trim();
+  }
+  res.json({ success: true, hasKey: Boolean(customGeminiKey) });
+});
+
+app.post('/api/ai-mentor', async (req, res) => {
+  try {
+    const { message, type, category = 'all', username = 'guest', action } = req.body;
+
+    // 1. Multiple-choice Quiz request
     if (type === 'quiz') {
-      const randomQuiz = QUIZ_BANK[Math.floor(Math.random() * QUIZ_BANK.length)];
-      return res.json({ success: true, quiz: randomQuiz });
+      const quiz = await generateAIRiddle(category);
+      return res.json({ success: true, quiz, hasAI: Boolean(customGeminiKey) });
     }
 
-    // AI Study Mentor conversational responses
-    const userText = (message || '').toLowerCase();
+    // 2. Chat communication with Thầy Cú Mèo
+    const rawMsg = (message || '').trim();
+    const userText = rawMsg.toLowerCase();
+    const userKey = username || 'guest';
+
+    // A. Check if student is explicitly asking for a riddle
+    const isAskingRiddle = action === 'ask_riddle' ||
+      userText.includes('đố') ||
+      userText.includes('câu đố') ||
+      userText.includes('riddle');
+
+    if (isAskingRiddle) {
+      let reqCat = category || 'all';
+      if (userText.includes('dân gian') || userText.includes('dan gian')) reqCat = 'dan_gian';
+      else if (userText.includes('mẹo') || userText.includes('meo')) reqCat = 'do_meo';
+      else if (userText.includes('toán') || userText.includes('toan')) reqCat = 'toan_hoc';
+      else if (userText.includes('học đường') || userText.includes('duy tân')) reqCat = 'tri_thuc';
+
+      const riddle = await generateAIRiddle(reqCat);
+      activeRiddles.set(userKey, { riddle, attempts: 0, startTime: Date.now() });
+
+      const reply = `🦉 Ha ha, được lắm trò ơi! Thầy có một câu đố **${riddle.category}** này thử thách em nhé:\n\n✨ *"${riddle.question}"*\n\n💡 *Trò thử gõ đáp án xem nào, xem trí tuệ có qua mắt được Thầy Cú Mèo không nhé!*`;
+      return res.json({ success: true, reply, isRiddle: true, category: riddle.category });
+    }
+
+    // B. Check if student has an ongoing riddle to answer
+    if (activeRiddles.has(userKey)) {
+      const session = activeRiddles.get(userKey);
+      const curRiddle = session.riddle;
+
+      // Check if student asks for a hint
+      if (userText.includes('gợi ý') || userText.includes('hint') || userText.includes('chỉ em với')) {
+        return res.json({
+          success: true,
+          reply: `🦉 Thầy mách nhỏ gợi ý nè: *${curRiddle.hint || 'Hãy liên tưởng đến những sự vật quen thuộc quanh ta nhé!'}*\n\nNghĩ thêm một chút rồi gõ đáp án lại cho Thầy xem nhé! 😉`
+        });
+      }
+
+      // Check if student gives up
+      if (userText.includes('chịu') || userText.includes('bỏ cuộc') || userText.includes('thôi thầy') || userText.includes('đáp án là gì')) {
+        activeRiddles.delete(userKey);
+        const ansText = curRiddle.acceptedAnswers?.[0] || curRiddle.options?.[curRiddle.answer] || 'Đáp án bất ngờ';
+        return res.json({
+          success: true,
+          reply: `🦉 He he, không sao cả! Câu đố này mẹo ghê lắm, đáp án đúng là: **${ansText}**!\n\n💡 *${curRiddle.explanation}*\n\nĐừng nản nhé, cứ nhắn *"Thầy đố tiếp đi"* để thử sức câu khác nha! 🌿`
+        });
+      }
+
+      // Evaluate student's riddle answer
+      const evalResult = checkRiddleAnswer(curRiddle, rawMsg);
+
+      if (evalResult.isCorrect) {
+        activeRiddles.delete(userKey);
+        const ansText = curRiddle.acceptedAnswers?.[0] || evalResult.matched || 'Đáp án chính xác';
+        const reply = `🎉 **CHÍNH XÁC!** Trò giỏi quá, đỉnh chóp luôn! 🌟\n\nĐáp án chính là: **${ansText}**!\n💡 *${curRiddle.explanation}*\n\nThầy thưởng nóng cho trò **+15 Điểm Trí Tuệ** ⭐! Muốn giải đố tiếp thì cứ bảo Thầy nhé! 🦉`;
+        return res.json({ success: true, reply, isCorrect: true, wisdomAward: 15 });
+      } else {
+        session.attempts = (session.attempts || 0) + 1;
+        if (session.attempts === 1) {
+          return res.json({
+            success: true,
+            reply: `🦉 Chưa chính xác rồi trò ơi! Thử lại xem nào!\n\n💡 *Gợi ý: ${curRiddle.hint || 'Nghĩ theo hướng ngược lại hoặc nghĩa bóng nhé!'}* 😉`,
+            isCorrect: false
+          });
+        } else {
+          activeRiddles.delete(userKey);
+          const ansText = curRiddle.acceptedAnswers?.[0] || curRiddle.options?.[curRiddle.answer] || '';
+          return res.json({
+            success: true,
+            reply: `🦉 Tiếc quá, vẫn chưa đúng rồi! Đáp án đúng chính là: **${ansText}**!\n\n💡 *${curRiddle.explanation}*\n\nThất bại là mẹ thành công, cứ bảo *"Thầy đố tiếp đi"* để gỡ điểm nhé! 🌿`,
+            isCorrect: false
+          });
+        }
+      }
+    }
+
+    // C. General conversation with Thầy Cú Mèo
+    if (customGeminiKey) {
+      const aiReply = await callGeminiAPI(
+        `Sinh viên nói: "${rawMsg}". Hãy trả lời với tư cách Thầy Cú Mèo Tri Thức - một người thầy thông thái, ấm áp, hóm hỉnh. Nếu sinh viên hỏi về học tập, deadline, thi cử, hãy khuyên nhủ ân cần và dí dỏm (dưới 120 từ). Dùng emoji phù hợp.`,
+        "Bạn là Thầy Cú Mèo Tri Thức, trợ lý AI học đường của trường Đại học Duy Tân và Cozy Campus 3D."
+      );
+      if (aiReply) {
+        return res.json({ success: true, reply: aiReply });
+      }
+    }
+
+    // Fallback heuristic conversational responses
     let reply = "Thầy Cú Mèo rất vui được trò chuyện cùng bạn! Bạn hãy giữ tâm thế thư thái, chia nhỏ các mục tiêu bài học và nhớ duy trì việc học nhóm đều đặn nhé! 🌿";
 
     if (userText.includes('deadline') || userText.includes('áp lực') || userText.includes('stress')) {
@@ -150,7 +286,7 @@ app.post('/api/ai-mentor', (req, res) => {
     } else if (userText.includes('pomodoro') || userText.includes('tập trung')) {
       reply = "🍅 Phương pháp Pomodoro: 25 phút dồn 100% sự tập trung vào một nhiệm vụ duy nhất, sau đó thưởng cho bản thân 5 phút đứng dậy vươn vai uống nước. Thử ngay tính năng Đồng hồ Pomodoro trong phòng học 3D nhé!";
     } else if (userText.includes('chào') || userText.includes('hello')) {
-      reply = "Chào bạn nhỏ thân mến! Chúc bạn có một buổi học tập và thư giãn thật nhiều niềm vui và cảm hứng tại Cozy Campus 3D!";
+      reply = "Chào bạn nhỏ thân mến! Chúc bạn có một buổi học tập và thư giãn thật nhiều niềm vui và cảm hứng tại Cozy Campus 3D! Bạn có muốn thử sức với một câu đố dân gian hay đố mẹo không? 🦉";
     }
 
     res.json({ success: true, reply });

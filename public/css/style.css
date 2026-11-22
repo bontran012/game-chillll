@@ -1605,7 +1605,21 @@ body, html {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 250;
+  z-index: 9999;
+  transform: translateZ(9999px);
+  animation: fadeIn 0.25s ease;
+}
+
+#ai-key-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 37, 42, 0.75);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  transform: translateZ(10000px);
   animation: fadeIn 0.25s ease;
 }
 
@@ -1671,6 +1685,72 @@ body, html {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Quiz Category Filter Tabs */
+.quiz-category-filters {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.quiz-category-filters::-webkit-scrollbar {
+  display: none;
+}
+.quiz-cat-pill {
+  padding: 5px 11px;
+  border-radius: 20px;
+  border: 1.5px solid #dcdde1;
+  background: white;
+  color: #57606f;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+.quiz-cat-pill:hover {
+  background: #f1f2f6;
+  border-color: #2b7a78;
+  transform: translateY(-1px);
+}
+.quiz-cat-pill.active {
+  background: #2b7a78;
+  color: white;
+  border-color: #2b7a78;
+  box-shadow: 0 2px 8px rgba(43, 122, 120, 0.3);
+}
+
+.quiz-source-tag {
+  display: inline-block;
+  background: #fff3cd;
+  color: #856404;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.quiz-streak-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: #e74c3c;
+  background: #fde8e8;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+
+.mentor-chip-btn.riddle-chip {
+  background: #fff8e7;
+  border-color: #ffd166;
+  color: #b7791f;
+  font-weight: 800;
+}
+.mentor-chip-btn.riddle-chip:hover {
+  background: #ffd166;
+  color: #2d3436;
+  transform: translateY(-1px);
 }
 
 /* Quiz View */
