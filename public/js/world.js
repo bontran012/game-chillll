@@ -1284,8 +1284,8 @@ export class CozyWorld {
       this.studyRoomGroup.add(plantGroup);
     });
 
-    // 8. NPC Thầy Cú Mèo Tri Thức (Professor Owl) 🦉 at center podium
-    this.buildProfessorOwlNPC(0, -5.6);
+    // 8. NPC Thầy Cú Mèo Tri Thức (Professor Owl) 🦉 at side podium
+    this.buildProfessorOwlNPC(-4.5, -5.2);
   }
 
   buildProfessorOwlNPC(x, z) {

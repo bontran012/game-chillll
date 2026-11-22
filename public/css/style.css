@@ -384,6 +384,71 @@ body, html {
   transform: scale(0.95);
 }
 
+/* ==============================================
+   IN-WORLD 3D TV LIVE SCREEN OVERLAY & CINEMA MODE
+============================================== */
+.tv-screen-container {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 25px rgba(0, 0, 0, 0.85);
+  border: none;
+  z-index: 6;
+  transition: box-shadow 0.25s ease, border-radius 0.25s ease;
+}
+
+.tv-screen-container iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+.tv-cinema-exit-bar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  border-radius: 9999px;
+  background: rgba(10, 15, 25, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid #00f2fe;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.8), 0 0 20px rgba(0, 242, 254, 0.3);
+  z-index: 100;
+  pointer-events: auto;
+  animation: slideUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.cinema-exit-text {
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cinema-exit-btn {
+  background: #ff4757;
+  color: #fff;
+  border: none;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cinema-exit-btn:hover {
+  background: #ff6b81;
+  transform: scale(1.05);
+}
+
 /* Right Bottom: Action Buttons (Jump / Sit / Fish) */
 .action-controls {
   position: absolute;

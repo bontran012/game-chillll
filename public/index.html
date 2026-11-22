@@ -24,12 +24,22 @@
   <!-- 3D Canvas Viewport -->
   <div id="canvas-container"></div>
 
-  <!-- Hidden Background Audio Bridge for Smart TV (Zero Floating Visual Box) -->
-  <iframe id="youtube-audio-bridge"
-    style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;"
-    allow="autoplay"
-    src="">
-  </iframe>
+  <!-- In-World Smart TV Screen Live Player (Glued to Study Room 3D Wall) -->
+  <div id="tv-screen-container" class="tv-screen-container" style="display: none;">
+    <iframe id="tv-screen-iframe"
+      src=""
+      title="Cozy Campus Smart TV"
+      frameborder="0"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+      allowfullscreen>
+    </iframe>
+  </div>
+
+  <!-- Cinema Mode Floating Floating Exit Bar (Always on Top) -->
+  <div id="tv-cinema-exit-bar" class="tv-cinema-exit-bar" style="display: none;">
+    <span class="cinema-exit-text">🎬 Rạp chiếu IMAX • Bấm nút hoặc nhấn phím di chuyển (WASD) để quay lại phòng học</span>
+    <button id="exit-cinema-btn" class="cinema-exit-btn">✕ Thoát Rạp Chiếu</button>
+  </div>
 
   <!-- Notification Toast -->
   <div id="toast"></div>
