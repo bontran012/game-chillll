@@ -1,5 +1,6 @@
 import * as THREE from '/three/build/three.module.js';
 import { OrbitControls } from '/three/examples/jsm/controls/OrbitControls.js';
+import { CSS3DRenderer, CSS3DObject } from '/three/examples/jsm/renderers/CSS3DRenderer.js';
 import { CozyCharacter } from './character.js';
 import { CozyWorld } from './world.js';
 import { cozyAudio } from './audio.js';
@@ -133,13 +134,56 @@ class CozyGame {
     );
     this.camera.position.set(0, 11, 18);
 
-    // 3. Renderer
+    // 3. WebGL Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
+
+    // 3.1 CSS3D Renderer (True 3D perspective projection for in-world 3D TV Screen)
+    this.cssScene = new THREE.Scene();
+    this.cssRenderer = new CSS3DRenderer();
+    this.cssRenderer.setSize(window.innerWidth, window.innerHeight);
+    this.cssRenderer.domElement.id = 'css3d-container';
+    this.cssRenderer.domElement.style.position = 'absolute';
+    this.cssRenderer.domElement.style.top = '0';
+    this.cssRenderer.domElement.style.left = '0';
+    this.cssRenderer.domElement.style.width = '100%';
+    this.cssRenderer.domElement.style.height = '100%';
+    this.cssRenderer.domElement.style.pointerEvents = 'none';
+    this.container.appendChild(this.cssRenderer.domElement);
+
+    // 3.2 In-World 3D TV Screen Object (Physical 3D Object pinned on the back wall of Study Room)
+    const tvScreenWrapper = document.createElement('div');
+    tvScreenWrapper.id = 'tv-css3d-screen';
+    tvScreenWrapper.style.width = '1280px';
+    tvScreenWrapper.style.height = '720px';
+    tvScreenWrapper.style.background = '#050508';
+    tvScreenWrapper.style.pointerEvents = 'auto';
+    tvScreenWrapper.style.borderRadius = '4px';
+    tvScreenWrapper.style.overflow = 'hidden';
+
+    const tvIframe = document.createElement('iframe');
+    tvIframe.id = 'tv-css3d-iframe';
+    tvIframe.style.width = '100%';
+    tvIframe.style.height = '100%';
+    tvIframe.style.border = '0';
+    tvIframe.style.display = 'block';
+    tvIframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    tvIframe.allowFullscreen = true;
+    tvScreenWrapper.appendChild(tvIframe);
+
+    this.tvCSS3DObject = new CSS3DObject(tvScreenWrapper);
+    // 1280px * 0.005 = 6.4m, 720px * 0.005 = 3.6m (Exact match with WebGL TV screen mesh)
+    this.tvCSS3DObject.scale.set(0.005, 0.005, 0.005);
+    // Exact position of TV screen on the back wall in Study Room: (0, 3.3, -7.625)
+    this.tvCSS3DObject.position.set(0, 3.3, -7.625);
+    this.tvCSS3DObject.visible = false;
+    this.cssScene.add(this.tvCSS3DObject);
+    this.tvCSS3DIframe = tvIframe;
+    this.tvCSS3DWrapper = tvScreenWrapper;
 
     // 4. Orbit Controls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -840,22 +884,19 @@ class CozyGame {
     }
 
     // Toggle In-World 3D TV Screen (Only in study room)
-    const tvContainer = document.getElementById('tv-world-container');
-    const tvIframe = document.getElementById('tv-world-iframe');
     if (roomName !== 'study') {
       this.exitCinemaCamera();
-      if (tvContainer) tvContainer.style.display = 'none';
-      if (tvIframe) tvIframe.src = '';
+      if (this.tvCSS3DIframe) this.tvCSS3DIframe.src = '';
+      if (this.tvCSS3DObject) this.tvCSS3DObject.visible = false;
       if (this.world && this.world.studyTVScreenMesh) {
         this.world.studyTVScreenMesh.visible = true;
       }
-    } else if (this.currentTVVideoId && tvIframe) {
-      if (!tvIframe.src || !tvIframe.src.includes(this.currentTVVideoId)) {
-        tvIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+    } else if (this.currentTVVideoId && this.tvCSS3DIframe) {
+      if (!this.tvCSS3DIframe.src || !this.tvCSS3DIframe.src.includes(this.currentTVVideoId)) {
+        this.tvCSS3DIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
       }
-      if (tvContainer) {
-        tvContainer.style.display = 'block';
-        this.updateTVScreenProjection();
+      if (this.tvCSS3DObject) {
+        this.tvCSS3DObject.visible = true;
       }
       if (this.world && this.world.studyTVScreenMesh) {
         this.world.studyTVScreenMesh.visible = false;
@@ -1341,6 +1382,18 @@ class CozyGame {
 
     let isDragging = false;
     let downPos = { x: 0, y: 0 };
+
+    // Allow seamless right-click camera rotation even when cursor starts over 3D TV screen
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && this.tvCSS3DWrapper) {
+        this.tvCSS3DWrapper.style.pointerEvents = 'none';
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2 && this.tvCSS3DWrapper) {
+        this.tvCSS3DWrapper.style.pointerEvents = 'auto';
+      }
+    });
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => {
       downPos = { x: e.clientX, y: e.clientY };
@@ -2281,7 +2334,6 @@ class CozyGame {
       this.controls.update();
       this.showToast('🎬 Đã chuyển góc nhìn thẳng vào TV 3D! (Di chuyển WASD để quay lại)', 3500);
       this.closeSmartTV();
-      this.updateTVScreenProjection();
     }
   }
 
@@ -2289,7 +2341,6 @@ class CozyGame {
     if (!this.isCinemaMode) return;
     this.isCinemaMode = false;
     this.cameraFollowPlayer(true);
-    this.updateTVScreenProjection();
   }
 
   setupSmartTV() {
@@ -2387,19 +2438,16 @@ class CozyGame {
       subtitle.innerText = `Đang chiếu trên TV 3D: ${title} • Người chọn: ${this.currentTVSender}`;
     }
 
-    // In-Scene 3D TV Screen (Real video stream playing directly on TV wall mesh)
-    const tvIframe = document.getElementById('tv-world-iframe');
-    const tvContainer = document.getElementById('tv-world-container');
-    if (tvIframe) {
+    // In-Scene 3D TV Screen (Rendered in true 3D perspective pinned directly to TV mesh on the wall)
+    if (this.tvCSS3DIframe) {
       const targetSrc = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
-      if (!tvIframe.src || !tvIframe.src.includes(videoId)) {
-        tvIframe.src = targetSrc;
+      if (!this.tvCSS3DIframe.src || !this.tvCSS3DIframe.src.includes(videoId)) {
+        this.tvCSS3DIframe.src = targetSrc;
       }
     }
-    if (tvContainer && this.currentRoom === 'study') {
-      tvContainer.style.display = 'block';
-      this.updateTVScreenProjection();
-      // Hide WebGL screen mesh so there are STRICTLY NO TWO SCREENS!
+    if (this.tvCSS3DObject && this.currentRoom === 'study') {
+      this.tvCSS3DObject.visible = true;
+      // Strictly hide WebGL screen mesh so there is NEVER two screens
       if (this.world && this.world.studyTVScreenMesh) {
         this.world.studyTVScreenMesh.visible = false;
       }
@@ -2413,10 +2461,8 @@ class CozyGame {
 
   stopTVVideo() {
     this.currentTVVideoId = null;
-    const tvIframe = document.getElementById('tv-world-iframe');
-    if (tvIframe) tvIframe.src = '';
-    const tvContainer = document.getElementById('tv-world-container');
-    if (tvContainer) tvContainer.style.display = 'none';
+    if (this.tvCSS3DIframe) this.tvCSS3DIframe.src = '';
+    if (this.tvCSS3DObject) this.tvCSS3DObject.visible = false;
     this.exitCinemaCamera();
     if (this.world && this.world.studyTVScreenMesh) {
       this.world.studyTVScreenMesh.visible = true;
@@ -2426,88 +2472,6 @@ class CozyGame {
     }
     this.closeSmartTV();
     this.showToast('📺 Đã tắt phát video trên TV 3D!', 2500);
-  }
-
-  updateTVScreenProjection() {
-    const container = document.getElementById('tv-world-container');
-    if (!container) return;
-
-    if (this.currentRoom !== 'study' || !this.currentTVVideoId || !this.camera || !this.world || !this.world.studyTVScreenMesh) {
-      container.style.display = 'none';
-      if (this.world && this.world.studyTVScreenMesh) this.world.studyTVScreenMesh.visible = true;
-      return;
-    }
-
-    const mesh = this.world.studyTVScreenMesh;
-    mesh.updateMatrixWorld(true);
-
-    // TV Center in world space (boardGroup is at 0, 3.3, -7.75)
-    const tvWorldPos = mesh.localToWorld(new THREE.Vector3(0, 0, 0.05));
-    const camToTV = tvWorldPos.clone().sub(this.camera.position);
-    // Back wall normal facing +z into the room
-    const tvNormal = new THREE.Vector3(0, 0, 1);
-
-    // Culling: If camera is behind the TV wall or at a steep side angle
-    if (camToTV.dot(tvNormal) >= -0.1) {
-      container.style.display = 'none';
-      return;
-    }
-
-    // Project TV center to 2D screen
-    const pCenter = tvWorldPos.clone().project(this.camera);
-    if (pCenter.z >= 1.0) {
-      container.style.display = 'none';
-      return;
-    }
-
-    // Project Left and Right midpoints to find projected TV width
-    const pLeft = mesh.localToWorld(new THREE.Vector3(-3.2, 0, 0.05)).project(this.camera);
-    const pRight = mesh.localToWorld(new THREE.Vector3(3.2, 0, 0.05)).project(this.camera);
-    if (pLeft.z >= 1.0 || pRight.z >= 1.0) {
-      container.style.display = 'none';
-      return;
-    }
-
-    const cx = (pCenter.x * 0.5 + 0.5) * window.innerWidth;
-    const cy = (-pCenter.y * 0.5 + 0.5) * window.innerHeight;
-
-    const xL = (pLeft.x * 0.5 + 0.5) * window.innerWidth;
-    const yL = (-pLeft.y * 0.5 + 0.5) * window.innerHeight;
-
-    const xR = (pRight.x * 0.5 + 0.5) * window.innerWidth;
-    const yR = (-pRight.y * 0.5 + 0.5) * window.innerHeight;
-
-    const screenW = Math.hypot(xR - xL, yR - yL);
-    if (screenW < 50) {
-      container.style.display = 'none';
-      return;
-    }
-
-    // Maintain exact 16:9 standard TV aspect ratio
-    const W = Math.round(screenW);
-    const H = Math.round(screenW * (9 / 16));
-    // Perfectly concentric on the 3D TV center (cx, cy)
-    const left = Math.round(cx - W / 2);
-    const top = Math.round(cy - H / 2);
-
-    // Offscreen culling
-    if (left + W < 0 || left > window.innerWidth || top + H < 0 || top > window.innerHeight) {
-      container.style.display = 'none';
-      return;
-    }
-
-    container.style.display = 'block';
-    container.style.position = 'fixed';
-    container.style.left = `${left}px`;
-    container.style.top = `${top}px`;
-    container.style.width = `${W}px`;
-    container.style.height = `${H}px`;
-    container.style.transform = 'none';
-    container.style.opacity = '1';
-    container.style.pointerEvents = 'auto';
-
-    // Strictly hide the WebGL screen mesh so there are NEVER two screens
-    mesh.visible = false;
   }
 
   renderFishBasketModal() {
@@ -2891,7 +2855,9 @@ class CozyGame {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.updateTVScreenProjection();
+    if (this.cssRenderer) {
+      this.cssRenderer.setSize(window.innerWidth, window.innerHeight);
+    }
   }
 
   animate() {
@@ -3027,11 +2993,32 @@ class CozyGame {
       this.drawMiniMap();
     }
 
-    // Update In-Scene 3D TV Screen (Projected directly on TV wall mesh)
-    this.updateTVScreenProjection();
-
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+
+    // Render In-Scene 3D TV Screen (CSS3DRenderer in true 3D perspective)
+    if (this.currentRoom === 'study' && this.currentTVVideoId && this.tvCSS3DObject && this.cssRenderer) {
+      const camPos = this.camera.position;
+      const tvPos = this.tvCSS3DObject.position;
+      const inFrontOfWall = (camPos.z > -7.5);
+      
+      const toTVX = tvPos.x - camPos.x;
+      const toTVY = tvPos.y - camPos.y;
+      const toTVZ = tvPos.z - camPos.z;
+      
+      const camDir = new THREE.Vector3();
+      this.camera.getWorldDirection(camDir);
+      const dot = toTVX * camDir.x + toTVY * camDir.y + toTVZ * camDir.z;
+
+      const isFacingTV = (dot > 0.1 && inFrontOfWall);
+      this.tvCSS3DObject.visible = isFacingTV;
+
+      if (isFacingTV) {
+        this.cssRenderer.render(this.cssScene, this.camera);
+      }
+    } else if (this.tvCSS3DObject && this.tvCSS3DObject.visible) {
+      this.tvCSS3DObject.visible = false;
+    }
   }
 
   drawMiniMap() {
