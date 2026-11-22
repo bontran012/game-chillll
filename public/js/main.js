@@ -839,13 +839,13 @@ class CozyGame {
       fishBasketBadge.style.display = (roomName === 'island') ? 'inline-flex' : 'none';
     }
 
-    // Toggle In-World TV Screen Container (Only in study room)
-    const tvScreen = document.getElementById('tv-screen-container');
-    if (tvScreen) {
-      tvScreen.style.display = (roomName === 'study' && this.currentTVVideoId) ? 'block' : 'none';
-      if (roomName !== 'study') {
-        this.exitCinemaCamera();
-      }
+    // Toggle In-World TV Audio (Only in study room)
+    const audioIframe = document.getElementById('tv-audio-iframe');
+    if (roomName !== 'study') {
+      this.exitCinemaCamera();
+      if (audioIframe) audioIframe.src = '';
+    } else if (this.currentTVVideoId && audioIframe && !audioIframe.src) {
+      audioIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=0&playsinline=1&enablejsapi=1`;
     }
 
     // Highlight active dropdown option
@@ -2261,25 +2261,42 @@ class CozyGame {
 
   setCinemaCamera() {
     this.isCinemaMode = true;
-    const exitBar = document.getElementById('tv-cinema-exit-bar');
-    if (exitBar) exitBar.style.display = 'flex';
+    const cinemaModal = document.getElementById('tv-cinema-modal');
+    if (cinemaModal) cinemaModal.style.display = 'flex';
+    const cinemaIframe = document.getElementById('tv-cinema-iframe');
+    const vid = this.currentTVVideoId || '5qap5aO4i9A';
+    if (cinemaIframe) {
+      cinemaIframe.src = `https://www.youtube.com/embed/${vid}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+    }
+    // Mute background audio player to prevent audio doubling
+    const audioIframe = document.getElementById('tv-audio-iframe');
+    if (audioIframe) audioIframe.src = '';
+
     if (this.controls && this.camera) {
       this.controls.target.set(0, 3.3, -7.75);
-      this.camera.position.set(0, 3.0, -1.8);
+      this.camera.position.set(0, 3.3, -2.5);
       this.controls.update();
       this.showToast('🎬 Đã vào Rạp chiếu phim IMAX! (Bấm Thoát hoặc di chuyển để quay lại)', 4000);
       this.closeSmartTV();
-      this.updateTVScreenPosition();
     }
   }
 
   exitCinemaCamera() {
     if (!this.isCinemaMode) return;
     this.isCinemaMode = false;
-    const exitBar = document.getElementById('tv-cinema-exit-bar');
-    if (exitBar) exitBar.style.display = 'none';
+    const cinemaModal = document.getElementById('tv-cinema-modal');
+    if (cinemaModal) cinemaModal.style.display = 'none';
+    const cinemaIframe = document.getElementById('tv-cinema-iframe');
+    if (cinemaIframe) cinemaIframe.src = '';
+
+    // Restore background audio player if video is still active
+    if (this.currentTVVideoId && this.currentRoom === 'study') {
+      const audioIframe = document.getElementById('tv-audio-iframe');
+      if (audioIframe) {
+        audioIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=0&playsinline=1&enablejsapi=1`;
+      }
+    }
     this.cameraFollowPlayer(true);
-    this.updateTVScreenPosition();
   }
 
   setupSmartTV() {
@@ -2387,18 +2404,23 @@ class CozyGame {
       subtitle.innerText = `Đang chiếu trên TV 3D: ${title} • Người chọn: ${this.currentTVSender}`;
     }
 
-    // In-scene TV Screen Iframe (Actual Video footage + Audio displayed directly on TV)
-    const tvScreenIframe = document.getElementById('tv-screen-iframe');
-    const tvScreenContainer = document.getElementById('tv-screen-container');
-    if (tvScreenIframe) {
-      const targetSrc = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
-      if (!tvScreenIframe.src || !tvScreenIframe.src.includes(videoId)) {
-        tvScreenIframe.src = targetSrc;
-      }
+    const cinemaTitle = document.getElementById('tv-cinema-title');
+    if (cinemaTitle) {
+      cinemaTitle.innerText = `🎬 Rạp Chiếu Phim IMAX • ${title}`;
     }
-    if (tvScreenContainer && this.currentRoom === 'study') {
-      tvScreenContainer.style.display = 'block';
-      this.updateTVScreenPosition();
+
+    // If Cinema Mode is active, update the theater player
+    if (this.isCinemaMode) {
+      const cinemaIframe = document.getElementById('tv-cinema-iframe');
+      if (cinemaIframe) {
+        cinemaIframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+      }
+    } else {
+      // Room background synchronized YouTube audio player
+      const audioIframe = document.getElementById('tv-audio-iframe');
+      if (audioIframe && this.currentRoom === 'study') {
+        audioIframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=0&playsinline=1&enablejsapi=1`;
+      }
     }
 
     // Stop procedural radio so it doesn't clash with the YouTube video audio
@@ -2410,7 +2432,7 @@ class CozyGame {
     let channel = 'lofi';
     if (videoId === 'mPZkdNFkNps' || (title && title.includes('Mưa'))) {
       channel = 'rain';
-    } else if (videoId === 'DXUAyRRkI6k' || (title && title.includes('Ghibli'))) {
+    } else if (videoId === 'q2lyc25VAR8' || (title && title.includes('Ghibli'))) {
       channel = 'ghibli';
     } else if (videoId === '21X5lGlDOfg' || (title && (title.includes('NASA') || title.includes('Space')))) {
       channel = 'nasa';
@@ -2421,86 +2443,22 @@ class CozyGame {
     }
 
     if (this.world && this.world.setStudyTVChannel) {
-      this.world.setStudyTVChannel(channel, title, this.currentTVSender);
+      this.world.setStudyTVChannel(channel, title, this.currentTVSender, videoId);
     }
   }
 
   stopTVVideo() {
     this.currentTVVideoId = null;
-    const tvScreenIframe = document.getElementById('tv-screen-iframe');
-    if (tvScreenIframe) tvScreenIframe.src = '';
-    const tvScreenContainer = document.getElementById('tv-screen-container');
-    if (tvScreenContainer) tvScreenContainer.style.display = 'none';
+    const audioIframe = document.getElementById('tv-audio-iframe');
+    if (audioIframe) audioIframe.src = '';
+    const cinemaIframe = document.getElementById('tv-cinema-iframe');
+    if (cinemaIframe) cinemaIframe.src = '';
     this.exitCinemaCamera();
     if (this.world && this.world.setStudyTVChannel) {
-      this.world.setStudyTVChannel('lofi', 'Màn hình chờ TV 3D (Đang tắt)', 'Hệ thống');
+      this.world.setStudyTVChannel('lofi', 'Màn hình chờ TV 3D (Đang tắt)', 'Hệ thống', null);
     }
     this.closeSmartTV();
     this.showToast('📺 Đã tắt phát video trên TV 3D!', 2500);
-  }
-
-  updateTVScreenPosition() {
-    const container = document.getElementById('tv-screen-container');
-    if (!container) return;
-
-    if (this.currentRoom !== 'study' || !this.currentTVVideoId || !this.camera || !this.world || !this.world.studyTVScreenMesh) {
-      container.style.display = 'none';
-      return;
-    }
-
-    // 1. Cinema Theater Mode: centered high-res IMAX screen
-    if (this.isCinemaMode) {
-      container.style.display = 'block';
-      container.style.position = 'absolute';
-      container.style.left = '50%';
-      container.style.top = '48%';
-      container.style.transform = 'translate(-50%, -50%)';
-      container.style.width = 'min(88vw, 1100px)';
-      container.style.height = 'min(49.5vw, 618px)';
-      container.style.zIndex = '50';
-      container.style.borderRadius = '12px';
-      container.style.boxShadow = '0 0 60px rgba(0, 242, 254, 0.45), 0 25px 80px rgba(0, 0, 0, 0.95)';
-      return;
-    }
-
-    // 2. Normal 3D Mode: projected from 3D TV mesh on the wall
-    const tvMesh = this.world.studyTVScreenMesh;
-    tvMesh.updateMatrixWorld(true);
-
-    const pTL = tvMesh.localToWorld(new THREE.Vector3(-3.2, 1.8, 0.02)).project(this.camera);
-    const pBR = tvMesh.localToWorld(new THREE.Vector3(3.2, -1.8, 0.02)).project(this.camera);
-
-    // Behind camera or completely off-screen check
-    if (pTL.z >= 1.0 || pBR.z >= 1.0 || pTL.x > 1.2 || pBR.x < -1.2 || pTL.y < -1.2 || pBR.y > 1.2) {
-      container.style.display = 'none';
-      return;
-    }
-
-    const x1 = ((pTL.x + 1) * 0.5) * window.innerWidth;
-    const y1 = ((-pTL.y + 1) * 0.5) * window.innerHeight;
-    const x2 = ((pBR.x + 1) * 0.5) * window.innerWidth;
-    const y2 = ((-pBR.y + 1) * 0.5) * window.innerHeight;
-
-    const left = Math.min(x1, x2);
-    const top = Math.min(y1, y2);
-    const width = Math.abs(x2 - x1);
-    const height = Math.abs(y2 - y1);
-
-    if (width < 60 || height < 35 || top < 5) {
-      container.style.display = 'none';
-      return;
-    }
-
-    container.style.display = 'block';
-    container.style.position = 'absolute';
-    container.style.transform = 'none';
-    container.style.left = `${Math.round(left)}px`;
-    container.style.top = `${Math.round(top)}px`;
-    container.style.width = `${Math.round(width)}px`;
-    container.style.height = `${Math.round(height)}px`;
-    container.style.zIndex = '6';
-    container.style.borderRadius = '4px';
-    container.style.boxShadow = '0 0 25px rgba(0, 0, 0, 0.85)';
   }
 
   renderFishBasketModal() {
@@ -3015,9 +2973,6 @@ class CozyGame {
     if (this.currentRoom === 'island') {
       this.drawMiniMap();
     }
-
-    // Update in-scene 3D TV Screen Live Projection
-    this.updateTVScreenPosition();
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

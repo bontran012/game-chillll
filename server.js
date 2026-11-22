@@ -178,10 +178,10 @@ const players = {};
 
 // In-memory shared Smart TV state per room
 const roomTVState = {
-  study: { videoId: 'jfKfPfyJRdk', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' },
-  lounge: { videoId: 'DXUAyRRkI6k', title: 'Ghibli Studio Chill Piano Music', senderName: 'Hệ thống' },
+  study: { videoId: '5qap5aO4i9A', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' },
+  lounge: { videoId: 'q2lyc25VAR8', title: 'Ghibli Studio Chill Piano Music', senderName: 'Hệ thống' },
   island: { videoId: 'mPZkdNFkNps', title: 'Tiếng Mưa Rơi Thư Viện (Deep Study Focus)', senderName: 'Hệ thống' },
-  'chill-hub': { videoId: 'jfKfPfyJRdk', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' }
+  'chill-hub': { videoId: '5qap5aO4i9A', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' }
 };
 
 io.on('connection', (socket) => {
@@ -428,7 +428,7 @@ io.on('connection', (socket) => {
   socket.on('tv-change-video', (data) => {
     if (!players[socket.id]) return;
     const room = players[socket.id].room || 'study';
-    const videoId = (data.videoId || 'jfKfPfyJRdk').trim();
+    const videoId = (data.videoId || '5qap5aO4i9A').trim();
     const title = (data.title || 'Video YouTube').trim();
     roomTVState[room] = {
       videoId,

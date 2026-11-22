@@ -24,21 +24,20 @@
   <!-- 3D Canvas Viewport -->
   <div id="canvas-container"></div>
 
-  <!-- In-World Smart TV Screen Live Player (Glued to Study Room 3D Wall) -->
-  <div id="tv-screen-container" class="tv-screen-container" style="display: none;">
-    <iframe id="tv-screen-iframe"
-      src=""
-      title="Cozy Campus Smart TV"
-      frameborder="0"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-      allowfullscreen>
-    </iframe>
+  <!-- Background Synced YouTube Audio Player (Zero DOM footprint) -->
+  <div id="tv-audio-container" style="position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0.001; pointer-events: none; left: -9999px; top: -9999px;">
+    <iframe id="tv-audio-iframe" src="" allow="autoplay"></iframe>
   </div>
 
-  <!-- Cinema Mode Floating Floating Exit Bar (Always on Top) -->
-  <div id="tv-cinema-exit-bar" class="tv-cinema-exit-bar" style="display: none;">
-    <span class="cinema-exit-text">🎬 Rạp chiếu IMAX • Bấm nút hoặc nhấn phím di chuyển (WASD) để quay lại phòng học</span>
-    <button id="exit-cinema-btn" class="cinema-exit-btn">✕ Thoát Rạp Chiếu</button>
+  <!-- IMAX Cinema Mode Theater Screen (Centered, Clean, Full YouTube Controls) -->
+  <div id="tv-cinema-modal" class="tv-cinema-modal" style="display: none;">
+    <div class="tv-cinema-header">
+      <span id="tv-cinema-title" class="tv-cinema-title">🎬 RẠP CHIẾU PHIM IMAX • ĐẠI HỌC DUY TÂN</span>
+      <button type="button" id="exit-cinema-btn" class="cinema-exit-btn">✕ Thoát Rạp Chiếu (WASD)</button>
+    </div>
+    <div class="tv-cinema-screen-wrap">
+      <iframe id="tv-cinema-iframe" src="" title="IMAX Cinema Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+    </div>
   </div>
 
   <!-- Notification Toast -->
@@ -673,9 +672,9 @@
         </div>
 
         <div class="tv-preset-chips">
-          <button type="button" class="tv-chip active" data-vid="jfKfPfyJRdk" data-title="Lofi Girl 24/7 - Beats to relax/study to">☕ Lofi Girl 24/7</button>
+          <button type="button" class="tv-chip active" data-vid="5qap5aO4i9A" data-title="Lofi Girl 24/7 - Beats to relax/study to">☕ Lofi Girl 24/7</button>
           <button type="button" class="tv-chip" data-vid="mPZkdNFkNps" data-title="Tiếng Mưa Rơi Thư Viện (Deep Study Focus)">🌧️ Mưa Thư Viện</button>
-          <button type="button" class="tv-chip" data-vid="DXUAyRRkI6k" data-title="Ghibli Studio Chill Piano Music">🌸 Ghibli Piano</button>
+          <button type="button" class="tv-chip" data-vid="q2lyc25VAR8" data-title="Ghibli Studio Chill Piano Music">🌸 Ghibli Piano</button>
           <button type="button" class="tv-chip" data-vid="21X5lGlDOfg" data-title="NASA Earth Live Stream from Space">🌍 NASA Live Earth</button>
           <button type="button" class="tv-chip" data-vid="4xDzrJKXOOY" data-title="Synthwave Chill Beats for Coding">💻 Nhạc Code Synthwave</button>
         </div>

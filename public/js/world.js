@@ -1372,10 +1372,25 @@ export class CozyWorld {
     });
   }
 
-  setStudyTVChannel(channel = 'lofi', title = '', senderName = 'Hệ thống') {
+  setStudyTVChannel(channel = 'lofi', title = '', senderName = 'Hệ thống', videoId = null) {
     this.tvChannel = channel;
     if (title) this.tvTitle = title;
     if (senderName) this.tvSender = senderName;
+    if (videoId) {
+      this.tvVideoId = videoId;
+      if (!this.tvThumbnails) this.tvThumbnails = {};
+      if (!this.tvThumbnails[videoId]) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          this.tvThumbnails[videoId] = img;
+          this.updateStudyTV(0.016);
+        };
+        img.src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+      }
+    } else {
+      this.tvVideoId = null;
+    }
     this.updateStudyTV(0.016);
   }
 
@@ -1401,7 +1416,43 @@ export class CozyWorld {
 
     ctx.clearRect(0, 0, w, h);
 
-    if (channel === 'rain') {
+    const thumbImg = (this.tvVideoId && this.tvThumbnails) ? this.tvThumbnails[this.tvVideoId] : null;
+    const hasThumb = thumbImg && thumbImg.complete && thumbImg.naturalWidth > 0;
+
+    if (hasThumb) {
+      // 1. High-Resolution Video Artwork / Thumbnail directly on 3D TV mesh
+      ctx.drawImage(thumbImg, 0, 0, w, h);
+
+      // Cinematic Vignette overlay
+      const vignette = ctx.createLinearGradient(0, 0, 0, h);
+      vignette.addColorStop(0, 'rgba(10, 15, 25, 0.7)');
+      vignette.addColorStop(0.2, 'rgba(0, 0, 0, 0.08)');
+      vignette.addColorStop(0.72, 'rgba(0, 0, 0, 0.35)');
+      vignette.addColorStop(1, 'rgba(10, 15, 25, 0.95)');
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, w, h);
+
+      // Live Cinema Badge
+      ctx.fillStyle = 'rgba(255, 65, 108, 0.92)';
+      ctx.fillRect(24, 20, 480, 42);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText('🔴 LIVE | ĐANG CHIẾU TRÊN SMART TV 3D', 40, 47);
+
+      // Pulsing Equalizer Bars at bottom
+      for (let b = 0; b < 28; b++) {
+        const barH = 12 + Math.abs(Math.sin(time * 5 + b * 0.4)) * 60 + Math.cos(time * 3 + b * 0.7) * 22;
+        const bx = 40 + b * 16;
+        const by = h - 68 - barH;
+        ctx.fillStyle = `hsl(${(b * 12 + time * 45) % 360}, 90%, 65%)`;
+        ctx.fillRect(bx, by, 10, barH);
+      }
+
+      if (this.studyTVLight) this.studyTVLight.color.setHex(0x00f2fe);
+
+    } else if (channel === 'rain') {
       // ==========================================
       // CHANNEL 2: 🌧️ RAINY LIBRARY & FIREPLACE
       // ==========================================
