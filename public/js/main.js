@@ -785,9 +785,17 @@ class CozyGame {
     }
 
     // 2. Teleport player avatar to room center/entrance
+    this.pendingSitSpot = null;
+    this.nearRemote = false;
+    this.nearChair = null;
+    const tvActionBtn = document.getElementById('tv-action-btn');
+    if (tvActionBtn) tvActionBtn.style.display = 'none';
+
     if (this.myPlayer) {
       this.clickTarget = null;
       this.myPlayer.isMoving = false;
+      this.myPlayer.isSitting = false;
+      this.myPlayer.sitY = 0;
       if (roomName === 'island') {
         this.myPlayer.group.position.set(0, 0, 3);
         this.myPlayer.group.rotation.y = 0;
@@ -800,6 +808,7 @@ class CozyGame {
       }
       this.cameraFollowPlayer(true);
       this.sendNetworkMove();
+      this.updateHUDControlsText();
     }
 
     // 3. Update visibility of remote players in current room
@@ -1277,24 +1286,28 @@ class CozyGame {
         case 'ArrowUp':
           this.keys.forward = true;
           this.clickTarget = null;
+          this.pendingSitSpot = null;
           if (this.isFishing) this.stopFishing();
           break;
         case 'KeyS':
         case 'ArrowDown':
           this.keys.backward = true;
           this.clickTarget = null;
+          this.pendingSitSpot = null;
           if (this.isFishing) this.stopFishing();
           break;
         case 'KeyA':
         case 'ArrowLeft':
           this.keys.left = true;
           this.clickTarget = null;
+          this.pendingSitSpot = null;
           if (this.isFishing) this.stopFishing();
           break;
         case 'KeyD':
         case 'ArrowRight':
           this.keys.right = true;
           this.clickTarget = null;
+          this.pendingSitSpot = null;
           if (this.isFishing) this.stopFishing();
           break;
         case 'Space':
@@ -1305,10 +1318,14 @@ class CozyGame {
           this.toggleSmartTV();
           break;
         case 'KeyE':
-          if (this.nearTV) {
+          if (this.myPlayer && this.myPlayer.isSitting) {
+            this.toggleSit();
+          } else if (this.nearRemote) {
             this.toggleSmartTV();
           } else if (this.nearNPC) {
             this.openNPCModal();
+          } else if (this.nearChair) {
+            this.sitAtSpot(this.nearChair);
           } else {
             this.toggleSit();
           }
@@ -1368,8 +1385,12 @@ class CozyGame {
         const mouseX = (e.clientX / window.innerWidth) * 2 - 1;
         const mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
         this.raycaster.setFromCamera({ x: mouseX, y: mouseY }, this.camera);
-        const tvTargets = (this.world.studyTVGroup ? this.world.studyTVGroup.children : [this.world.studyTVScreenMesh]).filter(Boolean);
-        const hits = this.raycaster.intersectObjects(tvTargets, true);
+        const interactables = [
+          ...(this.world.studyTVGroup ? this.world.studyTVGroup.children : [this.world.studyTVScreenMesh]),
+          ...(this.world.studyTVRemoteGroup ? this.world.studyTVRemoteGroup.children : [this.world.studyTVRemoteMesh]),
+          ...(this.world.studyChairs || [])
+        ].filter(Boolean);
+        const hits = this.raycaster.intersectObjects(interactables, true);
         this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
       }
     });
@@ -1391,13 +1412,39 @@ class CozyGame {
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
 
-    // Check if clicked directly on 3D Smart TV
+    // In Study Room: Check interactive 3D TV Remote, 3D TV Screen, and all study chairs
     if (this.currentRoom === 'study' && this.world) {
+      // 1. Click 3D Remote on Table A
+      const remoteTargets = (this.world.studyTVRemoteGroup ? this.world.studyTVRemoteGroup.children : [this.world.studyTVRemoteMesh]).filter(Boolean);
+      if (remoteTargets.length > 0) {
+        const remoteHits = this.raycaster.intersectObjects(remoteTargets, true);
+        if (remoteHits.length > 0) {
+          this.toggleSmartTV();
+          return;
+        }
+      }
+
+      // 2. Click directly on 3D Smart TV on wall
       const tvTargets = (this.world.studyTVGroup ? this.world.studyTVGroup.children : [this.world.studyTVScreenMesh]).filter(Boolean);
       const tvHits = this.raycaster.intersectObjects(tvTargets, true);
       if (tvHits.length > 0) {
         this.toggleSmartTV();
         return;
+      }
+
+      // 3. Click directly on ANY chair in study room to sit down
+      if (this.world.studyChairs && this.world.studyChairs.length > 0) {
+        const chairHits = this.raycaster.intersectObjects(this.world.studyChairs, true);
+        if (chairHits.length > 0) {
+          let hitObj = chairHits[0].object;
+          while (hitObj && (!hitObj.userData || !hitObj.userData.spot) && hitObj.parent) {
+            hitObj = hitObj.parent;
+          }
+          if (hitObj && hitObj.userData && hitObj.userData.spot) {
+            this.sitAtSpot(hitObj.userData.spot);
+            return;
+          }
+        }
       }
     }
 
@@ -1419,6 +1466,7 @@ class CozyGame {
     const intersects = this.raycaster.intersectObjects(targets);
 
     if (intersects.length > 0) {
+      this.pendingSitSpot = null;
       const point = intersects[0].point;
       if (this.currentRoom === 'island') {
         const dist = Math.hypot(point.x, point.z);
@@ -1524,6 +1572,58 @@ class CozyGame {
       this.showToast('Đã đứng dậy! 🚶');
     }
     this.sendNetworkMove();
+    this.updateHUDControlsText();
+  }
+
+  sitAtSpot(spot) {
+    if (!this.myPlayer || !spot) return;
+    if (this.isFishing) this.stopFishing();
+
+    const curPos = this.myPlayer.group.position;
+    const dist = Math.hypot(curPos.x - spot.x, curPos.z - spot.z);
+
+    // If close enough (within 2.2m), snap and sit down immediately
+    if (dist <= 2.2) {
+      this.clickTarget = null;
+      this.pendingSitSpot = null;
+      this.myPlayer.isMoving = false;
+      this.myPlayer.isSitting = true;
+      this.myPlayer.sitY = spot.y !== undefined ? spot.y : 0.46;
+      this.myPlayer.group.position.set(spot.x, this.myPlayer.sitY, spot.z);
+      if (spot.rot !== undefined) {
+        this.myPlayer.group.rotation.y = spot.rot;
+      } else if (spot.lookX !== undefined) {
+        const dx = spot.lookX - spot.x;
+        const dz = spot.lookZ - spot.z;
+        this.myPlayer.group.rotation.y = Math.atan2(dx, dz);
+      }
+      this.showToast(`Đã ngồi vào ${spot.label || 'ghế'}! 🪑`);
+      this.sendNetworkMove();
+      this.updateHUDControlsText();
+    } else {
+      // Otherwise walk over to the chair and sit down upon arrival
+      this.pendingSitSpot = spot;
+      this.clickTarget = new THREE.Vector3(spot.x, 0, spot.z);
+      if (this.world) this.world.showClickTarget(spot.x, spot.z);
+      if (this.myPlayer.isSitting) {
+        this.myPlayer.isSitting = false;
+        this.myPlayer.sitY = 0;
+      }
+      this.showToast(`Đang đi tới ${spot.label || 'ghế'}... 🚶`);
+    }
+  }
+
+  updateHUDControlsText() {
+    const sitBtn = document.getElementById('sit-btn');
+    if (sitBtn) {
+      if (this.myPlayer && this.myPlayer.isSitting) {
+        sitBtn.innerHTML = '🚶 Đứng dậy [E]';
+      } else if (this.nearChair) {
+        sitBtn.innerHTML = '🪑 Ngồi [E]';
+      } else {
+        sitBtn.innerHTML = '🍃 Ngồi [E]';
+      }
+    }
   }
 
   triggerScreenShake(intensity = 0.22, duration = 0.22) {
@@ -2094,7 +2194,22 @@ class CozyGame {
 
     const sitBtn = document.getElementById('sit-btn');
     if (sitBtn) {
-      sitBtn.addEventListener('click', () => this.toggleSit());
+      sitBtn.addEventListener('click', () => {
+        if (this.myPlayer && this.myPlayer.isSitting) {
+          this.toggleSit();
+        } else if (this.nearChair) {
+          this.sitAtSpot(this.nearChair);
+        } else {
+          this.toggleSit();
+        }
+      });
+    }
+
+    const tvActionBtn = document.getElementById('tv-action-btn');
+    if (tvActionBtn) {
+      tvActionBtn.addEventListener('click', () => {
+        this.toggleSmartTV();
+      });
     }
 
     // 6. Fishing Action Button
@@ -2608,6 +2723,79 @@ class CozyGame {
     }, 3800);
   }
 
+  checkStudyCollision(x, z, pr = 0.20) {
+    // 1. Room walls (Floor: 22m x 16m)
+    if (Math.abs(x) > 10.2 || Math.abs(z) > 7.2) return true;
+
+    // 2. Table A (Pod 1): center (-5.2, 0.5), size 5.8 x 2.4 (x: -8.1 to -2.3, z: -0.7 to 1.7)
+    // Desks are solid blocks. North chairs at z = -0.9, South chairs at z = 1.9.
+    // Collision z span [-0.55, 1.55] allows player to freely walk and sit in chairs while preventing passing through the table.
+    if (x >= -8.15 - pr && x <= -2.25 + pr && z >= -0.55 && z <= 1.55) {
+      return true;
+    }
+
+    // 3. Table B (Pod 2): center (5.2, 0.5), size 5.8 x 2.4 (x: 2.3 to 8.1, z: -0.7 to 1.7)
+    if (x >= 2.25 - pr && x <= 8.15 + pr && z >= -0.55 && z <= 1.55) {
+      return true;
+    }
+
+    // 4. Bookshelves along walls
+    if (x <= -9.5 + pr && ((z >= -4.9 && z <= -2.1) || (z >= 1.1 && z <= 3.9))) {
+      return true;
+    }
+    if (x >= 9.5 - pr && ((z >= -4.9 && z <= -2.1) || (z >= 1.1 && z <= 3.9))) {
+      return true;
+    }
+
+    // 5. Professor Owl Podium: center (-4.5, -5.2)
+    if (Math.hypot(x - (-4.5), z - (-5.2)) < 0.85 + pr) {
+      return true;
+    }
+
+    // 6. Corner Armchairs: (-8.5, 5.2) and (8.5, 5.2)
+    const isArm1Target = (this.pendingSitSpot && this.pendingSitSpot.id === 'study-armchair-1') ||
+                         (this.myPlayer?.isSitting && Math.hypot(this.myPlayer.group.position.x - (-8.5), this.myPlayer.group.position.z - 5.2) < 1.0);
+    if (!isArm1Target && Math.hypot(x - (-8.5), z - 5.2) < 0.70 + pr) {
+      return true;
+    }
+
+    const isArm2Target = (this.pendingSitSpot && this.pendingSitSpot.id === 'study-armchair-2') ||
+                         (this.myPlayer?.isSitting && Math.hypot(this.myPlayer.group.position.x - 8.5, this.myPlayer.group.position.z - 5.2) < 1.0);
+    if (!isArm2Target && Math.hypot(x - 8.5, z - 5.2) < 0.70 + pr) {
+      return true;
+    }
+
+    // 7. Corner Monstera Plants
+    if (Math.hypot(Math.abs(x) - 9.8, Math.abs(z) - 6.8) < 0.55 + pr) {
+      return true;
+    }
+
+    return false;
+  }
+
+  resolveStudyMovement(curX, curZ, moveX, moveZ) {
+    const targetX = curX + moveX;
+    const targetZ = curZ + moveZ;
+
+    // 1. Try full diagonal move
+    if (!this.checkStudyCollision(targetX, targetZ)) {
+      return { x: targetX, z: targetZ };
+    }
+
+    // 2. Try horizontal slide
+    if (!this.checkStudyCollision(targetX, curZ)) {
+      return { x: targetX, z: curZ };
+    }
+
+    // 3. Try vertical slide
+    if (!this.checkStudyCollision(curX, targetZ)) {
+      return { x: curX, z: targetZ };
+    }
+
+    // 4. Blocked
+    return { x: curX, z: curZ };
+  }
+
   updatePlayerMovement(delta) {
     if (!this.myPlayer) return;
 
@@ -2637,12 +2825,38 @@ class CozyGame {
 
     const effectiveSpeed = inPondWater ? this.moveSpeed * 0.82 : this.moveSpeed;
 
+    // Check pending chair sit arrival
+    if (this.pendingSitSpot) {
+      const pDist = Math.hypot(curX - this.pendingSitSpot.x, curZ - this.pendingSitSpot.z);
+      if (pDist < 0.75) {
+        const spot = this.pendingSitSpot;
+        this.pendingSitSpot = null;
+        this.clickTarget = null;
+        this.myPlayer.isMoving = false;
+        this.myPlayer.isSitting = true;
+        this.myPlayer.sitY = spot.y !== undefined ? spot.y : 0.46;
+        this.myPlayer.group.position.set(spot.x, this.myPlayer.sitY, spot.z);
+        if (spot.rot !== undefined) {
+          this.myPlayer.group.rotation.y = spot.rot;
+        } else if (spot.lookX !== undefined) {
+          const dx = spot.lookX - spot.x;
+          const dz = spot.lookZ - spot.z;
+          this.myPlayer.group.rotation.y = Math.atan2(dx, dz);
+        }
+        this.showToast(`Đã ngồi vào ${spot.label || 'ghế'}! 🪑`);
+        this.sendNetworkMove();
+        this.updateHUDControlsText();
+        return;
+      }
+    }
+
     // 1. Keyboard Input
     if (this.keys.forward || this.keys.backward || this.keys.left || this.keys.right) {
+      this.pendingSitSpot = null;
       if (this.myPlayer.isSitting) {
-      this.myPlayer.isSitting = false;
-      this.myPlayer.sitY = 0;
-    }
+        this.myPlayer.isSitting = false;
+        this.myPlayer.sitY = 0;
+      }
       if (this.isFishing) this.stopFishing();
 
       const camDir = new THREE.Vector3();
@@ -2694,38 +2908,50 @@ class CozyGame {
     }
 
     if (isMoving) {
-      const newX = this.myPlayer.group.position.x + moveX;
-      const newZ = this.myPlayer.group.position.z + moveZ;
-
-      // Room-specific boundaries
-      let canMove = false;
-      if (this.currentRoom === 'island') {
-        canMove = Math.hypot(newX, newZ) < 23.6;
-      } else if (this.currentRoom === 'study') {
-        canMove = Math.abs(newX) < 10.4 && Math.abs(newZ) < 7.4;
-      } else if (this.currentRoom === 'lounge') {
-        canMove = Math.abs(newX) < 8.2 && Math.abs(newZ) < 6.2;
-      }
-
-      if (canMove) {
-        this.myPlayer.group.position.x = newX;
-        this.myPlayer.group.position.z = newZ;
-      }
-
-      const targetAngle = Math.atan2(moveX, moveZ);
-      let diff = targetAngle - this.myPlayer.group.rotation.y;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      this.myPlayer.group.rotation.y += diff * 0.25;
-
-      if (inPondWater) {
-        cozyAudio.playWaterStep();
+      let moved = false;
+      if (this.currentRoom === 'study') {
+        const res = this.resolveStudyMovement(curX, curZ, moveX, moveZ);
+        if (res.x !== curX || res.z !== curZ) {
+          this.myPlayer.group.position.x = res.x;
+          this.myPlayer.group.position.z = res.z;
+          moved = true;
+        } else if (this.clickTarget) {
+          this.clickTarget = null;
+        }
       } else {
-        cozyAudio.playStep();
+        const newX = curX + moveX;
+        const newZ = curZ + moveZ;
+        let canMove = false;
+        if (this.currentRoom === 'island') {
+          canMove = Math.hypot(newX, newZ) < 23.6;
+        } else if (this.currentRoom === 'lounge') {
+          canMove = Math.abs(newX) < 8.2 && Math.abs(newZ) < 6.2;
+        }
+        if (canMove) {
+          this.myPlayer.group.position.x = newX;
+          this.myPlayer.group.position.z = newZ;
+          moved = true;
+        }
       }
 
-      if (this.myPlayer.caughtFishGroup) {
-        this.myPlayer.caughtFishTimer = Math.min(this.myPlayer.caughtFishTimer, 0.35);
+      if (moved) {
+        const targetAngle = Math.atan2(moveX, moveZ);
+        let diff = targetAngle - this.myPlayer.group.rotation.y;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        this.myPlayer.group.rotation.y += diff * 0.25;
+
+        if (inPondWater) {
+          cozyAudio.playWaterStep();
+        } else {
+          cozyAudio.playStep();
+        }
+
+        if (this.myPlayer.caughtFishGroup) {
+          this.myPlayer.caughtFishTimer = Math.min(this.myPlayer.caughtFishTimer, 0.35);
+        }
+      } else {
+        isMoving = false;
       }
     }
 
@@ -2819,18 +3045,38 @@ class CozyGame {
       }
     }
 
-    // 5.5 Proximity to 3D Smart TV in Study Room & Lounge
-    const canUseTV = (this.currentRoom === 'study' || this.currentRoom === 'lounge');
-    const nearTV = (this.currentRoom === 'study' && Math.hypot(curX, curZ - (-7.0)) < 4.8);
-    this.nearTV = nearTV;
-    const tvBtn = document.getElementById('tv-btn');
-    if (tvBtn) {
-      tvBtn.style.display = canUseTV ? 'flex' : 'none';
-      if (nearTV) {
-        tvBtn.innerHTML = '📺 Xem TV [E/T]';
-      } else {
-        tvBtn.innerHTML = '📺 Smart TV [T]';
+    // 5.5 Proximity to 3D Smart TV Remote & Study Room Chairs
+    if (this.currentRoom === 'study') {
+      const remotePos = this.world?.studyTVRemotePos || { x: -2.7, y: 0.825, z: 0.5 };
+      const distToRemote = Math.hypot(curX - remotePos.x, curZ - remotePos.z);
+      this.nearRemote = (distToRemote < 2.2);
+
+      const tvActionBtn = document.getElementById('tv-action-btn');
+      if (tvActionBtn) {
+        tvActionBtn.style.display = this.nearRemote ? 'flex' : 'none';
       }
+
+      // Check nearest chair spot in study room
+      let nearestChair = null;
+      let minChairDist = 2.0;
+      if (this.world && this.world.sitSpots) {
+        for (const spot of this.world.sitSpots) {
+          if (spot.room !== 'study') continue;
+          const d = Math.hypot(curX - spot.x, curZ - spot.z);
+          if (d < minChairDist) {
+            minChairDist = d;
+            nearestChair = spot;
+          }
+        }
+      }
+      this.nearChair = nearestChair;
+
+      this.updateHUDControlsText();
+    } else {
+      this.nearRemote = false;
+      this.nearChair = null;
+      const tvActionBtn = document.getElementById('tv-action-btn');
+      if (tvActionBtn) tvActionBtn.style.display = 'none';
     }
 
     // 6. Camera Tracking

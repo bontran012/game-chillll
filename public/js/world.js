@@ -931,6 +931,7 @@ export class CozyWorld {
     this.studyRoomGroup = new THREE.Group();
     this.studyRoomGroup.visible = false;
     this.scene.add(this.studyRoomGroup);
+    this.studyChairs = [];
 
     // 1. Spacious Warm Parquet Wooden Floor (22m x 16m - Accommodates 8+ students)
     const floorGeo = new THREE.BoxGeometry(22, 0.2, 16);
@@ -1154,15 +1155,12 @@ export class CozyWorld {
           chairGroup.add(cLeg);
         });
 
-        this.studyRoomGroup.add(chairGroup);
-
         // Determine seating alignment (North row vs South row)
         const isNorthSeat = s.z < pod.tableZ; // Seat at z = -0.9 facing +Z (South)
         const sitZ = isNorthSeat ? s.z + 0.12 : s.z - 0.12;
         const sitRot = isNorthSeat ? 0 : Math.PI;
 
-        // Register in Sit Spots for quick [E] snapping & sitting!
-        this.sitSpots.push({
+        const spotData = {
           id: s.id,
           x: s.x,
           y: 0.46,
@@ -1170,7 +1168,19 @@ export class CozyWorld {
           rot: sitRot,
           room: 'study',
           label: s.label
-        });
+        };
+
+        // Register in Sit Spots for quick [E] snapping & sitting!
+        this.sitSpots.push(spotData);
+
+        // Tag chair meshes for click raycasting & direct sitting
+        chairGroup.userData = { type: 'chair', spot: spotData };
+        seat.userData = { type: 'chair', spot: spotData };
+        cushion.userData = { type: 'chair', spot: spotData };
+        back.userData = { type: 'chair', spot: spotData };
+        this.studyChairs.push(seat, cushion, back);
+
+        this.studyRoomGroup.add(chairGroup);
 
         // 5.3 Workstation Laptop with Glowing Screen facing student
         const lapGroup = new THREE.Group();
@@ -1251,11 +1261,15 @@ export class CozyWorld {
       this.studyRoomGroup.add(pomoGroup);
     });
 
+    // 5.7 Physical 3D Smart TV Remote on Table A (Desk cluster 1)
+    this.buildStudyTVRemote(-2.7, 0.825, 0.5);
+
     // 6. Two Cozy Reading Armchairs in Front Corners
     [-8.5, 8.5].forEach((armX, idx) => {
       const armGroup = new THREE.Group();
       armGroup.position.set(armX, 0, 5.2);
-      armGroup.rotation.y = idx === 0 ? Math.PI / 4 : -Math.PI / 4;
+      const armRot = idx === 0 ? Math.PI / 4 : -Math.PI / 4;
+      armGroup.rotation.y = armRot;
 
       const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 1.1), new THREE.MeshToonMaterial({ color: 0xd4a373 }));
       chairSeat.position.y = 0.22;
@@ -1265,17 +1279,23 @@ export class CozyWorld {
       chairBack.position.set(0, 0.6, -0.4);
       armGroup.add(chairBack);
 
-      this.studyRoomGroup.add(armGroup);
-
-      this.sitSpots.push({
+      const armSpot = {
         id: `study-armchair-${idx + 1}`,
         x: armX,
+        y: 0.42,
         z: 5.2,
-        lookX: 0,
-        lookZ: 0,
+        rot: armRot,
         room: 'study',
         label: `Ghế bành thư giãn ${idx + 1}`
-      });
+      };
+      this.sitSpots.push(armSpot);
+
+      armGroup.userData = { type: 'chair', spot: armSpot };
+      chairSeat.userData = { type: 'chair', spot: armSpot };
+      chairBack.userData = { type: 'chair', spot: armSpot };
+      this.studyChairs.push(chairSeat, chairBack);
+
+      this.studyRoomGroup.add(armGroup);
     });
 
     // 7. Indoor Potted Plants (Monstera in ceramic pots)
@@ -1302,6 +1322,99 @@ export class CozyWorld {
 
     // 8. NPC Thầy Cú Mèo Tri Thức (Professor Owl) 🦉 at side podium
     this.buildProfessorOwlNPC(-4.5, -5.2);
+  }
+
+  buildStudyTVRemote(x, y, z) {
+    const remoteGroup = new THREE.Group();
+    remoteGroup.position.set(x, y, z);
+
+    // 1. Sleek Matte Black Remote Body
+    const bodyMat = new THREE.MeshToonMaterial({ color: 0x181a20, roughness: 0.35 });
+    const remoteBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 0.44), bodyMat);
+    remoteBody.position.y = 0.0175;
+    remoteBody.castShadow = true;
+    remoteGroup.add(remoteBody);
+
+    // Subtle glossy panel on top
+    const topPanel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.005, 0.42), new THREE.MeshToonMaterial({ color: 0x222630, roughness: 0.2 }));
+    topPanel.position.set(0, 0.036, 0);
+    remoteGroup.add(topPanel);
+
+    // 2. Infrared Transmitter Bulb at front tip
+    const irBulb = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0xbb1111 }));
+    irBulb.position.set(0, 0.018, -0.22);
+    remoteGroup.add(irBulb);
+
+    // 3. Power Button (Red)
+    const powerBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 12), new THREE.MeshToonMaterial({ color: 0xef233c }));
+    powerBtn.position.set(-0.045, 0.042, -0.15);
+    remoteGroup.add(powerBtn);
+
+    // 4. YouTube Badge / Quick Launch Button
+    const ytBadge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.01, 0.024), new THREE.MeshToonMaterial({ color: 0xff0000 }));
+    ytBadge.position.set(0.042, 0.042, -0.15);
+    remoteGroup.add(ytBadge);
+
+    // 5. 4-Way Directional Navigation Pad (D-Pad) with OK button
+    const dpadRing = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.01, 16), new THREE.MeshToonMaterial({ color: 0x2f3640 }));
+    dpadRing.position.set(0, 0.042, -0.06);
+    remoteGroup.add(dpadRing);
+
+    const okBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 12), new THREE.MeshBasicMaterial({ color: 0x00f2fe }));
+    okBtn.position.set(0, 0.044, -0.06);
+    remoteGroup.add(okBtn);
+
+    // 6. Colored Quick-Access A/B/C/D Buttons (Red, Green, Yellow, Blue)
+    const abcdColors = [0xef233c, 0x2ec4b6, 0xffd166, 0x3a86ff];
+    abcdColors.forEach((col, idx) => {
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.008, 0.016), new THREE.MeshBasicMaterial({ color: col }));
+      btn.position.set(-0.048 + idx * 0.032, 0.042, 0.015);
+      remoteGroup.add(btn);
+    });
+
+    // 7. Numeric Keypad (3x3 grid + 0)
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        const numBtn = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.008, 0.016), new THREE.MeshToonMaterial({ color: 0x353b48 }));
+        numBtn.position.set(-0.04 + col * 0.04, 0.042, 0.06 + row * 0.032);
+        remoteGroup.add(numBtn);
+      }
+    }
+    const zeroBtn = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.008, 0.016), new THREE.MeshToonMaterial({ color: 0x353b48 }));
+    zeroBtn.position.set(0, 0.042, 0.156);
+    remoteGroup.add(zeroBtn);
+
+    // 8. Floating Holographic Indicator & Halo hovering above remote
+    const holoGroup = new THREE.Group();
+    holoGroup.position.set(0, 0.28, 0);
+
+    // Glowing cyan ring
+    const ringGeo = new THREE.TorusGeometry(0.16, 0.012, 8, 24);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f2fe, transparent: true, opacity: 0.85 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI / 2;
+    holoGroup.add(ring);
+
+    // Floating diamond/prism
+    const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.065), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true }));
+    holoGroup.add(prism);
+
+    // Subtle glow light
+    const glowLight = new THREE.PointLight(0x00f2fe, 0.8, 2.5);
+    holoGroup.add(glowLight);
+
+    remoteGroup.add(holoGroup);
+    this.studyTVRemoteHolo = holoGroup;
+
+    // Make remote raycastable & store references
+    remoteBody.userData = { type: 'remote', label: '📺 Điều Khiển TV [E]' };
+    topPanel.userData = { type: 'remote', label: '📺 Điều Khiển TV [E]' };
+    remoteGroup.userData = { type: 'remote', label: '📺 Điều Khiển TV [E]' };
+    this.studyTVRemoteMesh = remoteBody;
+    this.studyTVRemoteGroup = remoteGroup;
+    this.studyTVRemotePos = { x, y, z };
+
+    this.studyRoomGroup.add(remoteGroup);
   }
 
   buildProfessorOwlNPC(x, z) {
@@ -2308,6 +2421,11 @@ export class CozyWorld {
       }
       if (this.owlNPCGroup) {
         this.owlNPCGroup.rotation.y = Math.sin(this.animTime * 1.2) * 0.15;
+      }
+      // Animated 3D Smart TV Remote Halo & Indicator
+      if (this.studyTVRemoteHolo) {
+        this.studyTVRemoteHolo.rotation.y += delta * 1.8;
+        this.studyTVRemoteHolo.position.y = 0.28 + Math.sin(this.animTime * 3.2) * 0.04;
       }
       // Update in-world 3D TV Screen Live Projection
       this.updateStudyTV(delta);
