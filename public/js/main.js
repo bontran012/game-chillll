@@ -846,6 +846,9 @@ class CozyGame {
       this.exitCinemaCamera();
       if (tvContainer) tvContainer.style.display = 'none';
       if (tvIframe) tvIframe.src = '';
+      if (this.world && this.world.studyTVScreenMesh) {
+        this.world.studyTVScreenMesh.visible = true;
+      }
     } else if (this.currentTVVideoId && tvIframe) {
       if (!tvIframe.src || !tvIframe.src.includes(this.currentTVVideoId)) {
         tvIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
@@ -853,6 +856,9 @@ class CozyGame {
       if (tvContainer) {
         tvContainer.style.display = 'block';
         this.updateTVScreenProjection();
+      }
+      if (this.world && this.world.studyTVScreenMesh) {
+        this.world.studyTVScreenMesh.visible = false;
       }
     }
 
@@ -2393,29 +2399,15 @@ class CozyGame {
     if (tvContainer && this.currentRoom === 'study') {
       tvContainer.style.display = 'block';
       this.updateTVScreenProjection();
+      // Hide WebGL screen mesh so there are STRICTLY NO TWO SCREENS!
+      if (this.world && this.world.studyTVScreenMesh) {
+        this.world.studyTVScreenMesh.visible = false;
+      }
     }
 
     // Stop procedural radio so it doesn't clash with the YouTube video audio
     if (window.cozyAudio && window.cozyAudio.stopRadio) {
       window.cozyAudio.stopRadio();
-    }
-
-    // Map videoId to procedural channel on 3D TV mesh
-    let channel = 'lofi';
-    if (videoId === 'mPZkdNFkNps' || (title && title.includes('Mưa'))) {
-      channel = 'rain';
-    } else if (videoId === 'q2lyc25VAR8' || (title && title.includes('Ghibli'))) {
-      channel = 'ghibli';
-    } else if (videoId === '21X5lGlDOfg' || (title && (title.includes('NASA') || title.includes('Space')))) {
-      channel = 'nasa';
-    } else if (videoId === '4xDzrJKXOOY' || (title && (title.includes('Synthwave') || title.includes('Code')))) {
-      channel = 'synthwave';
-    } else if (videoId) {
-      channel = 'custom';
-    }
-
-    if (this.world && this.world.setStudyTVChannel) {
-      this.world.setStudyTVChannel(channel, title, this.currentTVSender, videoId);
     }
   }
 
@@ -2426,8 +2418,11 @@ class CozyGame {
     const tvContainer = document.getElementById('tv-world-container');
     if (tvContainer) tvContainer.style.display = 'none';
     this.exitCinemaCamera();
-    if (this.world && this.world.setStudyTVChannel) {
-      this.world.setStudyTVChannel('lofi', 'Màn hình chờ TV 3D (Đang tắt)', 'Hệ thống', null);
+    if (this.world && this.world.studyTVScreenMesh) {
+      this.world.studyTVScreenMesh.visible = true;
+      if (this.world.setStudyTVChannel) {
+        this.world.setStudyTVChannel('lofi', 'Màn hình chờ TV 3D (Đang tắt)', 'Hệ thống', null);
+      }
     }
     this.closeSmartTV();
     this.showToast('📺 Đã tắt phát video trên TV 3D!', 2500);
@@ -2439,74 +2434,80 @@ class CozyGame {
 
     if (this.currentRoom !== 'study' || !this.currentTVVideoId || !this.camera || !this.world || !this.world.studyTVScreenMesh) {
       container.style.display = 'none';
+      if (this.world && this.world.studyTVScreenMesh) this.world.studyTVScreenMesh.visible = true;
       return;
     }
 
     const mesh = this.world.studyTVScreenMesh;
     mesh.updateMatrixWorld(true);
 
+    // TV Center in world space (boardGroup is at 0, 3.3, -7.75)
     const tvWorldPos = mesh.localToWorld(new THREE.Vector3(0, 0, 0.05));
     const camToTV = tvWorldPos.clone().sub(this.camera.position);
-    // TV normal in world coordinates is (0, 0, 1) because it's on back wall facing +z
+    // Back wall normal facing +z into the room
     const tvNormal = new THREE.Vector3(0, 0, 1);
-    if (camToTV.dot(tvNormal) > 0) {
-      // Camera is behind the TV wall looking away
+
+    // Culling: If camera is behind the TV wall or at a steep side angle
+    if (camToTV.dot(tvNormal) >= -0.1) {
       container.style.display = 'none';
       return;
     }
 
+    // Project TV center to 2D screen
     const pCenter = tvWorldPos.clone().project(this.camera);
-    const pTL = mesh.localToWorld(new THREE.Vector3(-3.2, 1.8, 0.05)).project(this.camera);
-    const pTR = mesh.localToWorld(new THREE.Vector3(3.2, 1.8, 0.05)).project(this.camera);
-    const pBL = mesh.localToWorld(new THREE.Vector3(-3.2, -1.8, 0.05)).project(this.camera);
-    const pBR = mesh.localToWorld(new THREE.Vector3(3.2, -1.8, 0.05)).project(this.camera);
-
-    if (pCenter.z >= 1.0 || pTL.z >= 1.0 || pTR.z >= 1.0 || pBL.z >= 1.0 || pBR.z >= 1.0) {
+    if (pCenter.z >= 1.0) {
       container.style.display = 'none';
       return;
     }
 
-    const xTL = (pTL.x * 0.5 + 0.5) * window.innerWidth;
-    const yTL = (-pTL.y * 0.5 + 0.5) * window.innerHeight;
-
-    const xTR = (pTR.x * 0.5 + 0.5) * window.innerWidth;
-    const yTR = (-pTR.y * 0.5 + 0.5) * window.innerHeight;
-
-    const xBL = (pBL.x * 0.5 + 0.5) * window.innerWidth;
-    const yBL = (-pBL.y * 0.5 + 0.5) * window.innerHeight;
-
-    const xBR = (pBR.x * 0.5 + 0.5) * window.innerWidth;
-    const yBR = (-pBR.y * 0.5 + 0.5) * window.innerHeight;
-
-    const minX = Math.min(xTL, xTR, xBL, xBR);
-    const maxX = Math.max(xTL, xTR, xBL, xBR);
-    const minY = Math.min(yTL, yTR, yBL, yBR);
-    const maxY = Math.max(yTL, yTR, yBL, yBR);
-
-    const screenW = maxX - minX;
-    const screenH = maxY - minY;
-
-    if (maxX < 0 || minX > window.innerWidth || maxY < 0 || minY > window.innerHeight || screenW < 40 || screenH < 25) {
+    // Project Left and Right midpoints to find projected TV width
+    const pLeft = mesh.localToWorld(new THREE.Vector3(-3.2, 0, 0.05)).project(this.camera);
+    const pRight = mesh.localToWorld(new THREE.Vector3(3.2, 0, 0.05)).project(this.camera);
+    if (pLeft.z >= 1.0 || pRight.z >= 1.0) {
       container.style.display = 'none';
       return;
     }
 
-    // Direct pixel positioning - NO CSS scale transform, NO matrix3d!
-    // This completely eliminates the Chromium Out-Of-Process Iframe (OOPIF) unscaled compositor bug.
+    const cx = (pCenter.x * 0.5 + 0.5) * window.innerWidth;
+    const cy = (-pCenter.y * 0.5 + 0.5) * window.innerHeight;
+
+    const xL = (pLeft.x * 0.5 + 0.5) * window.innerWidth;
+    const yL = (-pLeft.y * 0.5 + 0.5) * window.innerHeight;
+
+    const xR = (pRight.x * 0.5 + 0.5) * window.innerWidth;
+    const yR = (-pRight.y * 0.5 + 0.5) * window.innerHeight;
+
+    const screenW = Math.hypot(xR - xL, yR - yL);
+    if (screenW < 50) {
+      container.style.display = 'none';
+      return;
+    }
+
+    // Maintain exact 16:9 standard TV aspect ratio
     const W = Math.round(screenW);
-    const H = Math.round(screenH);
-    const left = Math.round(minX);
-    const top = Math.round(minY);
+    const H = Math.round(screenW * (9 / 16));
+    // Perfectly concentric on the 3D TV center (cx, cy)
+    const left = Math.round(cx - W / 2);
+    const top = Math.round(cy - H / 2);
+
+    // Offscreen culling
+    if (left + W < 0 || left > window.innerWidth || top + H < 0 || top > window.innerHeight) {
+      container.style.display = 'none';
+      return;
+    }
 
     container.style.display = 'block';
     container.style.position = 'fixed';
-    container.style.opacity = '1';
-    container.style.pointerEvents = 'auto';
     container.style.left = `${left}px`;
     container.style.top = `${top}px`;
     container.style.width = `${W}px`;
     container.style.height = `${H}px`;
     container.style.transform = 'none';
+    container.style.opacity = '1';
+    container.style.pointerEvents = 'auto';
+
+    // Strictly hide the WebGL screen mesh so there are NEVER two screens
+    mesh.visible = false;
   }
 
   renderFishBasketModal() {
@@ -3023,7 +3024,7 @@ class CozyGame {
       this.drawMiniMap();
     }
 
-    // Update In-Scene 3D TV Screen (Mathematically tracked to TV wall mesh)
+    // Update In-Scene 3D TV Screen (Projected directly on TV wall mesh)
     this.updateTVScreenProjection();
 
     this.controls.update();

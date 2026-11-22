@@ -24,10 +24,12 @@
   <!-- 3D Canvas Viewport -->
   <div id="canvas-container"></div>
 
-  <!-- In-Scene 3D TV Screen Container (Rendered directly onto the 3D TV wall mesh) -->
-  <div id="tv-world-container" style="display: none; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: auto; overflow: hidden; border-radius: 4px; box-shadow: 0 0 20px rgba(0, 0, 0, 0.9);">
+  <!-- In-Scene 3D TV Screen Container (Rendered directly on the 3D TV on the wall) -->
+  <div id="tv-world-container" style="display: none; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: auto; overflow: hidden; border-radius: 4px; box-shadow: 0 0 15px rgba(0, 0, 0, 0.8);">
     <iframe id="tv-world-iframe" src="" title="3D TV In-World Screen" style="width: 100%; height: 100%; border: 0; display: block;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
   </div>
+
+
 
   <!-- Notification Toast -->
   <div id="toast"></div>
@@ -677,6 +679,6 @@
   </div>
 
   <!-- Main Game Script (ES Module) -->
-  <script type="module" src="js/main.js?v=2.9"></script>
+  <script type="module" src="js/main.js?v=3.1"></script>
 </body>
 </html>
