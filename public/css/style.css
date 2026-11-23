@@ -3071,6 +3071,26 @@ body, html {
   line-height: 1.4;
 }
 
+.lobby-public-fallback {
+  text-align: center;
+  margin-top: 8px;
+}
+
+.text-link-sub {
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 11.5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color 0.15s ease;
+}
+
+.text-link-sub:hover {
+  color: #2b7a78;
+}
+
 /* Dropdown Room Header & Actions */
 .dropdown-header-status {
   padding: 8px 12px;

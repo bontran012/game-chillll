@@ -386,13 +386,13 @@ class CozyGame {
     if (!this._lobbyEventsBound) {
       this._lobbyEventsBound = true;
 
-      // 1. Standard public metaverse spaces
-      document.querySelectorAll('.lobby-space-card').forEach(card => {
-        card.addEventListener('click', () => {
-          const space = card.getAttribute('data-room') || 'island';
-          this.enterGame({ ...this.pendingUserConfig, roomCode: 'public', space });
+      // Fallback: Optional Public Sảnh Chung button
+      const joinPublicBtn = document.getElementById('lobby-join-public-btn');
+      if (joinPublicBtn) {
+        joinPublicBtn.addEventListener('click', () => {
+          this.enterGame({ ...this.pendingUserConfig, roomCode: 'public', space: 'study' });
         });
-      });
+      }
 
       // 2. Tab switching in Private Room section
       const tabCreate = document.getElementById('tab-btn-create');
@@ -1090,7 +1090,7 @@ class CozyGame {
 
     if (this.isPrivateRoom) {
       if (roomIcon) roomIcon.textContent = '🔑';
-      if (roomTitle) roomTitle.textContent = `${this.currentRoomCode} • ${details.title}`;
+      if (roomTitle) roomTitle.textContent = `${this.currentRoomCode} • ${details.icon} ${details.title}`;
       if (dropdownStatus) dropdownStatus.textContent = `🔑 Phòng riêng: ${this.currentRoomCode.toUpperCase()}`;
       if (privateActions) privateActions.style.display = 'block';
       if (shareBtnText) shareBtnText.textContent = `Mời bạn`;
