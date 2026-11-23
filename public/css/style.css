@@ -403,7 +403,8 @@ body, html {
   border: 1.5px solid rgba(0, 242, 254, 0.6);
   border-radius: 16px;
   box-shadow: 0 0 60px rgba(0, 242, 254, 0.35), 0 30px 90px rgba(0, 0, 0, 0.95);
-  z-index: 1000;
+  z-index: 10000;
+  transform: translateZ(10000px);
   overflow: hidden;
   animation: cinemaZoomIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -2604,7 +2605,8 @@ body, html {
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 1000;
+  z-index: 10000;
+  transform: translateZ(10000px);
   background: rgba(18, 22, 30, 0.65);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -2615,6 +2617,8 @@ body, html {
 .lobby-modal-box {
   width: 100%;
   max-width: 540px;
+  max-height: 92vh;
+  overflow-y: auto;
   padding: 24px 28px;
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.8);
@@ -2629,6 +2633,7 @@ body, html {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .lobby-user-header .avatar-circle-preview {
@@ -2691,6 +2696,7 @@ body, html {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .lobby-space-card {
@@ -2831,4 +2837,415 @@ body, html {
   padding: 8px;
   font-size: 12px;
   border-radius: 12px;
+}
+
+/* ==============================================
+   PRIVATE ROOM & INVITE SYSTEM (ENHANCED)
+============================================== */
+.lobby-invite-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%);
+  border: 1.5px solid #6ee7b7;
+  border-radius: 18px;
+  padding: 12px 16px;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.15);
+  animation: slideDown 0.35s ease;
+  flex-shrink: 0;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.invite-banner-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.invite-banner-icon {
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.invite-banner-text {
+  flex: 1;
+}
+
+.invite-banner-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #059669;
+  text-transform: uppercase;
+}
+
+.invite-banner-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.room-code-tag {
+  background: #0284c7;
+  color: #fff;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.invite-banner-desc {
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 1px;
+}
+
+.invite-banner-btn {
+  width: auto;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  white-space: nowrap;
+}
+
+.invite-banner-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
+}
+
+/* Tabs in Lobby Private Section */
+.lobby-private-container {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.private-mode-tabs {
+  display: flex;
+  background: #e2e8f0;
+  border-radius: 12px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.private-tab-btn {
+  flex: 1;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.private-tab-btn.active {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.private-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.private-field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.text-link-btn {
+  background: none;
+  border: none;
+  color: #0284c7;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.text-link-btn:hover {
+  background: #e0f2fe;
+}
+
+/* Space Picker Cards */
+.private-space-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.private-space-opt {
+  cursor: pointer;
+  position: relative;
+  margin: 0;
+}
+
+.private-space-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.space-opt-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 6px;
+  background: #fff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+  min-height: 82px;
+  justify-content: center;
+}
+
+.space-opt-icon {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+
+.space-opt-info strong {
+  display: block;
+  font-size: 11px;
+  color: #1e293b;
+  line-height: 1.2;
+}
+
+.space-opt-info small {
+  display: block;
+  font-size: 9.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.private-space-opt input:checked + .space-opt-card {
+  border-color: #2b7a78;
+  background: #f0fdfa;
+  box-shadow: 0 0 0 2px rgba(43, 122, 120, 0.25);
+}
+
+.private-space-opt input:checked + .space-opt-card .space-opt-info strong {
+  color: #2b7a78;
+}
+
+.lobby-action-main-btn {
+  width: 100%;
+  margin: 2px 0 0 0;
+  padding: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #2b7a78, #17252a);
+}
+
+.private-field-hint {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 6px;
+  line-height: 1.4;
+}
+
+/* Dropdown Room Header & Actions */
+.dropdown-header-status {
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2b7a78;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  letter-spacing: 0.3px;
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: rgba(0, 0, 0, 0.08);
+  margin: 4px 0;
+}
+
+.dropdown-action-btn {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-radius: 8px;
+  color: #334155;
+  transition: background 0.15s ease;
+}
+
+.dropdown-action-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.dropdown-action-btn.danger-text {
+  color: #dc2626;
+}
+
+.dropdown-action-btn.danger-text:hover {
+  background: #fef2f2;
+}
+
+/* Share Room Modal */
+#share-room-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10000;
+  transform: translateZ(10000px);
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 16px;
+  animation: fadeIn 0.25s ease;
+}
+
+.share-modal-box {
+  width: 100%;
+  max-width: 440px;
+  padding: 22px 24px;
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.share-info-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.share-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.share-code-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-code-text {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #0369a1;
+  background: #e0f2fe;
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-family: monospace;
+}
+
+.btn-copy-sm {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-copy-sm:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.share-space-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.share-url-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.share-url-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.share-url-input-row .text-input {
+  font-size: 12px;
+  background: #f1f5f9;
+  color: #334155;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 0;
+  flex: 1;
+}
+
+.share-copy-btn {
+  width: auto;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 10px;
+  margin: 0;
+}
+
+.share-tips {
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.4;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 8px 10px;
 }

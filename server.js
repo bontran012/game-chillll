@@ -525,11 +525,42 @@ const roomTVState = {
   'chill-hub': { videoId: '5qap5aO4i9A', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' }
 };
 
+// Room and Space Configuration Helper
+function parseRoomConfig(data = {}) {
+  let roomCode = (data.roomCode || data.room || '').trim().toLowerCase();
+  let space = (data.space || 'island').trim().toLowerCase();
+
+  // If user passed a public space name as room (island, study, lounge)
+  if (roomCode === 'island' || roomCode === 'study' || roomCode === 'lounge') {
+    space = roomCode;
+    roomCode = 'public';
+  } else if (!roomCode || roomCode === 'chill-hub' || roomCode === 'public') {
+    roomCode = 'public';
+  }
+
+  // Ensure valid 3D space
+  if (space !== 'island' && space !== 'study' && space !== 'lounge') {
+    space = 'island';
+  }
+
+  // Socket channel name: public spaces use space directly ('island', 'study', 'lounge')
+  // Private rooms use isolated channel format 'private:<roomCode>:<space>'
+  const channel = (roomCode === 'public') ? space : `private:${roomCode}:${space}`;
+
+  return {
+    channel,
+    roomCode,
+    space,
+    isPrivate: (roomCode !== 'public')
+  };
+}
+
 io.on('connection', (socket) => {
   let currentRoom = null;
 
   socket.on('join', (data) => {
-    const room = (data.room || 'chill-hub').trim().toLowerCase();
+    const roomConfig = parseRoomConfig(data);
+    const room = roomConfig.channel;
     currentRoom = room;
     socket.join(room);
 
@@ -561,6 +592,9 @@ io.on('connection', (socket) => {
       color: data.color || '#ffb7b2',
       accessory: data.accessory || 'sprout',
       room: room,
+      roomCode: roomConfig.roomCode,
+      space: roomConfig.space,
+      isPrivate: roomConfig.isPrivate,
       x: spawnX,
       y: 0,
       z: spawnZ,
@@ -592,7 +626,11 @@ io.on('connection', (socket) => {
     }
     socket.emit('current-players', {
       self: players[socket.id],
-      players: roomPlayers
+      players: roomPlayers,
+      room: room,
+      roomCode: roomConfig.roomCode,
+      space: roomConfig.space,
+      isPrivate: roomConfig.isPrivate
     });
 
     // Sync TV state in room
@@ -600,7 +638,7 @@ io.on('connection', (socket) => {
 
     // Notify others in room
     socket.to(room).emit('player-joined', players[socket.id]);
-    console.log(`[+] ${players[socket.id].name} (${socket.id}) đã vào phòng "${room}"`);
+    console.log(`[+] ${players[socket.id].name} (${socket.id}) đã vào phòng "${room}" [${roomConfig.roomCode}]`);
   });
 
   socket.on('player-update-appearance', (data) => {
@@ -686,27 +724,38 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Switch Room (island, study, lounge)
+  // Switch Room / Space (supports both public spaces and private rooms)
   socket.on('switch-room', (data) => {
     if (!players[socket.id]) return;
     const oldRoom = players[socket.id].room;
-    const newRoom = (data.room || 'island').trim().toLowerCase();
+    
+    // Parse target room configuration
+    // If roomCode is not explicitly sent, maintain the user's current roomCode (public or private room code)
+    const currentCode = players[socket.id].roomCode || 'public';
+    const targetConfig = parseRoomConfig({
+      roomCode: (data.roomCode !== undefined) ? data.roomCode : currentCode,
+      space: data.space || data.room || 'island'
+    });
+    const newRoom = targetConfig.channel;
     if (oldRoom === newRoom) return;
 
     socket.leave(oldRoom);
     socket.to(oldRoom).emit('player-left', { id: socket.id, name: players[socket.id].name });
 
     players[socket.id].room = newRoom;
+    players[socket.id].roomCode = targetConfig.roomCode;
+    players[socket.id].space = targetConfig.space;
+    players[socket.id].isPrivate = targetConfig.isPrivate;
     socket.join(newRoom);
 
-    // Initial spawn coordinates for the room
+    // Initial spawn coordinates for the 3D space
     let spawnX = 0, spawnZ = 0;
-    if (newRoom === 'study') {
+    if (targetConfig.space === 'study') {
+      spawnX = (Math.random() - 0.5) * 2;
+      spawnZ = 3.5 + Math.random() * 0.5;
+    } else if (targetConfig.space === 'lounge') {
       spawnX = (Math.random() - 0.5) * 3;
-      spawnZ = 2 + Math.random() * 2;
-    } else if (newRoom === 'lounge') {
-      spawnX = (Math.random() - 0.5) * 4;
-      spawnZ = 2 + Math.random() * 2;
+      spawnZ = 2 + Math.random() * 1.5;
     } else {
       const angle = Math.random() * Math.PI * 2;
       const distance = 2.5 + Math.random() * 2;
@@ -725,6 +774,9 @@ io.on('connection', (socket) => {
     }
     socket.emit('room-switched', {
       room: newRoom,
+      roomCode: targetConfig.roomCode,
+      space: targetConfig.space,
+      isPrivate: targetConfig.isPrivate,
       self: players[socket.id],
       players: roomPlayers
     });
@@ -733,7 +785,7 @@ io.on('connection', (socket) => {
     socket.emit('tv-video-sync', roomTVState[newRoom] || roomTVState.study);
 
     socket.to(newRoom).emit('player-joined', players[socket.id]);
-    console.log(`[~] ${players[socket.id].name} đã chuyển phòng: "${oldRoom}" -> "${newRoom}"`);
+    console.log(`[~] ${players[socket.id].name} đã chuyển phòng: "${oldRoom}" -> "${newRoom}" [${targetConfig.roomCode}]`);
   });
 
   // Voice Chat Status & Audio Stream Broadcast

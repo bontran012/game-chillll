@@ -45,6 +45,8 @@ class CozyGame {
     this.socket = null;
     this.currentUser = null;
     this.currentRoom = 'island'; // 'island' | 'study' | 'lounge'
+    this.currentRoomCode = 'public'; // 'public' | custom room code e.g. 'chill-4821'
+    this.isPrivateRoom = false;
 
     // Movement state
     this.keys = { forward: false, backward: false, left: false, right: false };
@@ -321,7 +323,7 @@ class CozyGame {
     const lobbyModal = document.getElementById('room-lobby-modal');
     if (authModal) authModal.style.display = 'none';
     if (!lobbyModal) {
-      this.enterGame({ ...config, room: 'island' });
+      this.enterGame({ ...config, roomCode: 'public', space: 'island' });
       return;
     }
 
@@ -336,58 +338,129 @@ class CozyGame {
     if (avatarEmoji) avatarEmoji.textContent = getAccessoryEmoji(config.accessory || 'sprout');
     if (welcomeText) welcomeText.textContent = `Chào mừng ${config.name}! 👋`;
 
-    // Pre-fill room code from URL query (?room=xyz) if present
+    // Detect invite link query params (?room=xyz&space=study)
     const urlParams = new URLSearchParams(window.location.search);
-    const roomParam = urlParams.get('room');
-    const roomInput = document.getElementById('lobby-room-code-input');
-    if (roomParam && roomInput) {
-      roomInput.value = roomParam;
+    const roomParam = (urlParams.get('room') || '').trim().toLowerCase();
+    const spaceParam = (urlParams.get('space') || 'island').trim().toLowerCase();
+
+    const inviteBanner = document.getElementById('lobby-invite-banner');
+    const inviteCodeBadge = document.getElementById('invite-room-code-badge');
+    const inviteSpaceBadge = document.getElementById('invite-space-badge');
+    const acceptInviteBtn = document.getElementById('lobby-accept-invite-btn');
+
+    const spaceNames = {
+      island: '🏝️ Đảo Sinh Thái Chill',
+      study: '📚 Phòng Học Tập 3D',
+      lounge: '🎮 Game Lounge'
+    };
+
+    if (roomParam && roomParam !== 'public' && roomParam !== 'chill-hub') {
+      if (inviteBanner) inviteBanner.style.display = 'block';
+      if (inviteCodeBadge) inviteCodeBadge.textContent = roomParam;
+      if (inviteSpaceBadge) inviteSpaceBadge.textContent = spaceNames[spaceParam] || spaceNames.island;
+
+      if (acceptInviteBtn) {
+        acceptInviteBtn.onclick = () => {
+          this.enterGame({ ...this.pendingUserConfig, roomCode: roomParam, space: spaceParam });
+        };
+      }
+
+      // Pre-fill join room input
+      const joinInput = document.getElementById('join-room-code-input');
+      if (joinInput) joinInput.value = roomParam;
+
+      // Switch to Join tab by default if invited
+      this.switchLobbyPrivateTab('join');
+    } else {
+      if (inviteBanner) inviteBanner.style.display = 'none';
+      this.switchLobbyPrivateTab('create');
+    }
+
+    // Generate initial random code for Create tab
+    const createCodeInput = document.getElementById('create-room-code-input');
+    if (createCodeInput && !createCodeInput.value) {
+      createCodeInput.value = 'chill-' + Math.floor(1000 + Math.random() * 9000);
     }
 
     // Attach Lobby events once
     if (!this._lobbyEventsBound) {
       this._lobbyEventsBound = true;
 
-      // 1. Choose standard metaverse space (Island, Study Room, Game Lounge)
+      // 1. Standard public metaverse spaces
       document.querySelectorAll('.lobby-space-card').forEach(card => {
         card.addEventListener('click', () => {
-          const room = card.getAttribute('data-room') || 'island';
-          this.enterGame({ ...this.pendingUserConfig, room });
+          const space = card.getAttribute('data-room') || 'island';
+          this.enterGame({ ...this.pendingUserConfig, roomCode: 'public', space });
         });
       });
 
-      // 2. Join custom room via code
-      const joinBtn = document.getElementById('lobby-join-code-btn');
-      if (joinBtn) {
-        joinBtn.addEventListener('click', () => {
-          const inputEl = document.getElementById('lobby-room-code-input');
-          const code = (inputEl?.value || '').trim().toLowerCase();
-          const targetRoom = code || 'chill-hub';
-          this.enterGame({ ...this.pendingUserConfig, room: targetRoom });
-        });
-      }
+      // 2. Tab switching in Private Room section
+      const tabCreate = document.getElementById('tab-btn-create');
+      const tabJoin = document.getElementById('tab-btn-join');
+      if (tabCreate) tabCreate.addEventListener('click', () => this.switchLobbyPrivateTab('create'));
+      if (tabJoin) tabJoin.addEventListener('click', () => this.switchLobbyPrivateTab('join'));
 
-      const codeInput = document.getElementById('lobby-room-code-input');
-      if (codeInput) {
-        codeInput.addEventListener('keypress', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            const code = codeInput.value.trim().toLowerCase();
-            this.enterGame({ ...this.pendingUserConfig, room: code || 'chill-hub' });
+      // 3. Random room code generator button
+      const refreshCodeBtn = document.getElementById('lobby-refresh-code-btn');
+      if (refreshCodeBtn) {
+        refreshCodeBtn.addEventListener('click', () => {
+          if (createCodeInput) {
+            createCodeInput.value = 'chill-' + Math.floor(1000 + Math.random() * 9000);
+            createCodeInput.focus();
+            createCodeInput.select();
           }
         });
       }
 
-      // 3. Create random room
-      const randBtn = document.getElementById('lobby-create-random-btn');
-      if (randBtn) {
-        randBtn.addEventListener('click', () => {
-          const randCode = 'chill-' + Math.floor(1000 + Math.random() * 9000);
-          this.enterGame({ ...this.pendingUserConfig, room: randCode });
+      // 4. Create Room button
+      const createRoomBtn = document.getElementById('lobby-create-room-btn');
+      if (createRoomBtn) {
+        createRoomBtn.addEventListener('click', () => {
+          const selectedSpace = document.querySelector('input[name="create-space"]:checked')?.value || 'study';
+          let code = (createCodeInput?.value || '').trim().toLowerCase();
+          if (!code) {
+            code = 'chill-' + Math.floor(1000 + Math.random() * 9000);
+          }
+          code = code.replace(/[^a-z0-9_-]/g, '') || ('chill-' + Math.floor(1000 + Math.random() * 9000));
+          this.enterGame({ ...this.pendingUserConfig, roomCode: code, space: selectedSpace });
         });
       }
 
-      // 4. Back / Logout button in lobby
+      if (createCodeInput) {
+        createCodeInput.addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            createRoomBtn?.click();
+          }
+        });
+      }
+
+      // 5. Join Room button (handles raw code or full pasted URL)
+      const joinRoomBtn = document.getElementById('lobby-join-room-btn');
+      const joinInput = document.getElementById('join-room-code-input');
+      if (joinRoomBtn) {
+        joinRoomBtn.addEventListener('click', () => {
+          const raw = (joinInput?.value || '').trim();
+          if (!raw) {
+            this.showToast('Vui lòng nhập mã phòng hoặc dán link mời! ⚠️');
+            joinInput?.focus();
+            return;
+          }
+          const parsed = this.parseRoomInput(raw);
+          this.enterGame({ ...this.pendingUserConfig, roomCode: parsed.roomCode, space: parsed.space });
+        });
+      }
+
+      if (joinInput) {
+        joinInput.addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            joinRoomBtn?.click();
+          }
+        });
+      }
+
+      // 6. Back / Logout button in lobby
       const logoutBtn = document.getElementById('lobby-logout-btn');
       if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
@@ -396,6 +469,58 @@ class CozyGame {
         });
       }
     }
+  }
+
+  switchLobbyPrivateTab(tab) {
+    const tabCreate = document.getElementById('tab-btn-create');
+    const tabJoin = document.getElementById('tab-btn-join');
+    const paneCreate = document.getElementById('private-pane-create');
+    const paneJoin = document.getElementById('private-pane-join');
+
+    if (tab === 'join') {
+      tabJoin?.classList.add('active');
+      tabCreate?.classList.remove('active');
+      if (paneJoin) paneJoin.style.display = 'flex';
+      if (paneCreate) paneCreate.style.display = 'none';
+    } else {
+      tabCreate?.classList.add('active');
+      tabJoin?.classList.remove('active');
+      if (paneCreate) paneCreate.style.display = 'flex';
+      if (paneJoin) paneJoin.style.display = 'none';
+    }
+  }
+
+  parseRoomInput(input = '') {
+    let raw = (input || '').trim();
+    let space = 'island';
+    let roomCode = 'public';
+
+    if (raw.includes('room=')) {
+      try {
+        const u = new URL(raw, window.location.origin);
+        roomCode = u.searchParams.get('room') || 'public';
+        space = u.searchParams.get('space') || 'island';
+      } catch (e) {
+        const roomMatch = raw.match(/room=([a-zA-Z0-9_-]+)/);
+        const spaceMatch = raw.match(/space=([a-zA-Z0-9_-]+)/);
+        if (roomMatch) roomCode = roomMatch[1];
+        if (spaceMatch) space = spaceMatch[1];
+      }
+    } else {
+      roomCode = raw;
+    }
+
+    roomCode = roomCode.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase() || 'public';
+    if (['island', 'study', 'lounge'].includes(roomCode)) {
+      space = roomCode;
+      roomCode = 'public';
+    }
+
+    if (!['island', 'study', 'lounge'].includes(space)) {
+      space = 'island';
+    }
+
+    return { roomCode, space };
   }
 
   enterGame(config) {
@@ -413,24 +538,32 @@ class CozyGame {
       if (adminHudBtn) adminHudBtn.style.display = 'flex';
     }
 
+    // Determine target roomCode and space
+    let roomCode = (config.roomCode || config.room || 'public').trim().toLowerCase();
+    let space = (config.space || 'island').trim().toLowerCase();
+
+    if (['island', 'study', 'lounge'].includes(roomCode)) {
+      space = roomCode;
+      roomCode = 'public';
+    } else if (!roomCode || roomCode === 'chill-hub') {
+      roomCode = 'public';
+    }
+
+    if (!['island', 'study', 'lounge'].includes(space)) {
+      space = 'island';
+    }
+
+    this.currentRoom = space;
+    this.currentRoomCode = roomCode;
+    this.isPrivateRoom = (roomCode !== 'public');
+
     this.updateUserBadgeUI(config.name, config.color, config.accessory);
-    this.connectSocket(config);
+    this.connectSocket({ ...config, roomCode, space });
     cozyAudio.init();
 
-    // Route to appropriate 3D space
-    const targetRoom = (config.room || 'island').trim().toLowerCase();
-    if (targetRoom === 'study' || targetRoom === 'lounge') {
-      this.switchRoom(targetRoom, false);
-    } else {
-      // Default to island for 'island' or private rooms
-      this.switchRoom('island', false);
-      if (targetRoom !== 'island') {
-        const titleEl = document.getElementById('current-room-title');
-        const iconEl = document.getElementById('current-room-icon');
-        if (titleEl) titleEl.textContent = `Phòng riêng: ${targetRoom}`;
-        if (iconEl) iconEl.textContent = '🔑';
-      }
-    }
+    // Switch to target space and update HUD
+    this.switchRoom(space, false, false);
+    this.updateRoomBadgeUI();
   }
 
   updateUserBadgeUI(name, color, accessory) {
@@ -582,6 +715,11 @@ class CozyGame {
     this.socket.on('current-players', (data) => {
       const selfData = data.self;
 
+      // Sync room configuration from server
+      this.currentRoomCode = data.roomCode || this.currentRoomCode || 'public';
+      this.isPrivateRoom = !!data.isPrivate;
+      this.currentRoom = data.space || this.currentRoom || 'island';
+
       // 1. Destroy old self model if already existed
       if (this.myPlayer) {
         this.myPlayer.destroy();
@@ -616,7 +754,11 @@ class CozyGame {
         this.addRemotePlayer(other);
       }
       this.updatePlayerCount();
-      this.showToast(`Chào mừng ${selfData.name} đến với Đảo Bình Yên 3D! 🌸`);
+      this.updateRoomBadgeUI();
+      const welcomeMsg = this.isPrivateRoom
+        ? `Chào mừng bạn đến phòng riêng [${this.currentRoomCode}]! 🎉`
+        : `Chào mừng ${selfData.name} đến với Đảo Bình Yên 3D! 🌸`;
+      this.showToast(welcomeMsg);
     });
 
     this.socket.on('player-joined', (data) => {
@@ -695,12 +837,25 @@ class CozyGame {
 
     // Multi-room synchronization
     this.socket.on('room-switched', (data) => {
-      const p = this.remotePlayers.get(data.id);
-      if (p) {
-        p.room = data.room;
-        // Only render player if in same room
-        p.group.visible = (p.room === this.currentRoom);
+      this.currentRoomCode = data.roomCode || this.currentRoomCode || 'public';
+      this.isPrivateRoom = !!data.isPrivate;
+      this.currentRoom = data.space || 'island';
+
+      // Clear remote players of old room
+      this.remotePlayers.forEach((p) => p.destroy());
+      this.remotePlayers.clear();
+
+      // Populate players present in new room
+      if (data.players) {
+        for (const id in data.players) {
+          const other = data.players[id];
+          if (other.id === this.socket.id) continue;
+          if (this.myPlayer && other.id === this.myPlayer.id) continue;
+          this.addRemotePlayer(other);
+        }
       }
+      this.updatePlayerCount();
+      this.updateRoomBadgeUI();
     });
 
     // Realtime Voice Indicator from remote players
@@ -787,8 +942,10 @@ class CozyGame {
       rotation: data.rotation,
       isSelf: false
     });
-    player.room = data.room || 'island';
-    player.group.visible = (player.room === this.currentRoom);
+    player.room = data.space || data.room || this.currentRoom;
+    player.roomCode = data.roomCode || this.currentRoomCode;
+    // Sockets are already isolated per room/channel by server, guarantee visibility
+    player.group.visible = true;
     this.scene.add(player.group);
     this.remotePlayers.set(data.id, player);
   }
@@ -802,7 +959,7 @@ class CozyGame {
   // ==========================================
   // MULTI-ROOM VIRTUAL SPACES SWITCHER
   // ==========================================
-  switchRoom(roomName, announce = true) {
+  switchRoom(roomName, announce = true, syncSocket = true) {
     this.currentRoom = roomName;
     if (this.isFishing) this.stopFishing();
 
@@ -838,26 +995,16 @@ class CozyGame {
       this.updateHUDControlsText();
     }
 
-    // 3. Update visibility of remote players in current room
+    // 3. Keep remote players visible
     this.remotePlayers.forEach((p) => {
-      p.group.visible = (p.room === this.currentRoom);
+      p.group.visible = true;
     });
 
     // 4. Update UI Header Bar Dropdown text & icon
-    const roomIcon = document.getElementById('current-room-icon');
-    const roomTitle = document.getElementById('current-room-title');
+    this.updateRoomBadgeUI();
+
     const pomodoroBar = document.getElementById('pomodoro-bar');
     const minimap = document.getElementById('minimap-container');
-
-    const roomDetails = {
-      island: { icon: '🏝️', title: 'Đảo Sinh Thái' },
-      study: { icon: '📚', title: 'Phòng Học Tập 3D' },
-      lounge: { icon: '🎮', title: 'Phòng Trò Chơi Lounge' }
-    };
-
-    const details = roomDetails[roomName] || roomDetails.island;
-    if (roomIcon) roomIcon.textContent = details.icon;
-    if (roomTitle) roomTitle.textContent = details.title;
 
     // Toggle Pomodoro timer bar (primarily used in Study Room)
     if (pomodoroBar) {
@@ -907,14 +1054,98 @@ class CozyGame {
     if (dropdown) dropdown.style.display = 'none';
 
     // Broadcast room switch to socket server
-    if (this.socket) {
-      this.socket.emit('switch-room', { room: roomName });
+    if (syncSocket && this.socket) {
+      this.socket.emit('switch-room', {
+        space: roomName,
+        roomCode: this.currentRoomCode || 'public'
+      });
     }
+
+    const roomDetails = {
+      island: { icon: '🏝️', title: 'Đảo Sinh Thái' },
+      study: { icon: '📚', title: 'Phòng Học Tập 3D' },
+      lounge: { icon: '🎮', title: 'Game Lounge' }
+    };
+    const details = roomDetails[roomName] || roomDetails.island;
 
     if (announce) {
       cozyAudio.playWhoosh();
       this.showToast(`Bạn đã chuyển sang: ${details.icon} ${details.title}! ✨`);
     }
+  }
+
+  updateRoomBadgeUI() {
+    const roomIcon = document.getElementById('current-room-icon');
+    const roomTitle = document.getElementById('current-room-title');
+    const dropdownStatus = document.getElementById('dropdown-room-status');
+    const privateActions = document.getElementById('dropdown-private-actions');
+    const shareBtnText = document.getElementById('share-btn-text');
+
+    const spaceDetails = {
+      island: { icon: '🏝️', title: 'Đảo Sinh Thái' },
+      study: { icon: '📚', title: 'Phòng Học Tập 3D' },
+      lounge: { icon: '🎮', title: 'Game Lounge' }
+    };
+    const details = spaceDetails[this.currentRoom] || spaceDetails.island;
+
+    if (this.isPrivateRoom) {
+      if (roomIcon) roomIcon.textContent = '🔑';
+      if (roomTitle) roomTitle.textContent = `${this.currentRoomCode} • ${details.title}`;
+      if (dropdownStatus) dropdownStatus.textContent = `🔑 Phòng riêng: ${this.currentRoomCode.toUpperCase()}`;
+      if (privateActions) privateActions.style.display = 'block';
+      if (shareBtnText) shareBtnText.textContent = `Mời bạn`;
+    } else {
+      if (roomIcon) roomIcon.textContent = details.icon;
+      if (roomTitle) roomTitle.textContent = details.title;
+      if (dropdownStatus) dropdownStatus.textContent = '🌐 Sảnh Công Cộng';
+      if (privateActions) privateActions.style.display = 'none';
+      if (shareBtnText) shareBtnText.textContent = 'Mời bạn';
+    }
+  }
+
+  openShareModal() {
+    const modal = document.getElementById('share-room-modal');
+    if (!modal) return;
+
+    // Hide 3D TV container so it never overlaps share modal
+    const tvContainer = document.getElementById('tv-world-container');
+    if (tvContainer) tvContainer.style.display = 'none';
+
+    const codeEl = document.getElementById('share-modal-room-code');
+    const spaceEl = document.getElementById('share-modal-space-name');
+    const urlInput = document.getElementById('share-modal-url-input');
+
+    const spaceDetails = {
+      island: '🏝️ Đảo Sinh Thái Chill',
+      study: '📚 Phòng Học Tập 3D',
+      lounge: '🎮 Game Lounge'
+    };
+
+    const code = this.isPrivateRoom ? this.currentRoomCode : 'public';
+    const space = this.currentRoom || 'island';
+    const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(code)}&space=${encodeURIComponent(space)}`;
+
+    if (codeEl) codeEl.textContent = this.isPrivateRoom ? this.currentRoomCode.toUpperCase() : 'CÔNG CỘNG (PUBLIC)';
+    if (spaceEl) spaceEl.textContent = spaceDetails[space] || spaceDetails.island;
+    if (urlInput) urlInput.value = inviteUrl;
+
+    modal.style.display = 'flex';
+  }
+
+  copyInviteLink() {
+    const code = this.isPrivateRoom ? this.currentRoomCode : 'public';
+    const space = this.currentRoom || 'island';
+    const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(code)}&space=${encodeURIComponent(space)}`;
+
+    navigator.clipboard.writeText(inviteUrl).then(() => {
+      this.showToast(this.isPrivateRoom 
+        ? `Đã sao chép link mời phòng [${code}]! Gửi cho bạn bè ngay nhé ✨`
+        : 'Đã sao chép link mời vào Đảo Chill! ✨');
+    }).catch(() => {
+      // Fallback
+    });
+
+    this.openShareModal();
   }
 
   // ==========================================
@@ -2455,6 +2686,33 @@ class CozyGame {
           }
         });
       });
+
+      // Leave Private Room button
+      const leaveRoomBtn = document.getElementById('dropdown-leave-room-btn');
+      if (leaveRoomBtn) {
+        leaveRoomBtn.addEventListener('click', () => {
+          this.currentRoomCode = 'public';
+          this.isPrivateRoom = false;
+          if (this.socket) {
+            this.socket.emit('switch-room', {
+              roomCode: 'public',
+              space: this.currentRoom || 'island'
+            });
+          }
+          this.updateRoomBadgeUI();
+          this.showToast('Bạn đã rời phòng riêng và trở lại Sảnh Công Cộng! 🌐');
+          roomDropdown.style.display = 'none';
+        });
+      }
+
+      // Dropdown Copy Link button
+      const dropdownCopyBtn = document.getElementById('dropdown-copy-link-btn');
+      if (dropdownCopyBtn) {
+        dropdownCopyBtn.addEventListener('click', () => {
+          this.copyInviteLink();
+          roomDropdown.style.display = 'none';
+        });
+      }
     }
 
     // 2. Real-Time Voice Chat Button
@@ -2898,19 +3156,41 @@ class CozyGame {
       });
     }
 
-    // 12. Share Link Button
+    // 12. Share Link Button & Share Modal
     const shareBtn = document.getElementById('share-btn');
-    const shareText = document.getElementById('share-btn-text');
     if (shareBtn) {
       shareBtn.addEventListener('click', () => {
-        const room = this.currentRoom || 'island';
-        const url = `${window.location.origin}/?room=${encodeURIComponent(room)}`;
-        navigator.clipboard.writeText(url).then(() => {
-          if (shareText) shareText.textContent = 'Đã chép!';
-          setTimeout(() => { if (shareText) shareText.textContent = 'Mời bạn'; }, 2000);
-          this.showToast('Đã sao chép link mời! Gửi cho bạn bè vào cùng nhé ✨');
-        }).catch(() => {
-          prompt('Copy link này gửi bạn bè:', url);
+        this.copyInviteLink();
+      });
+    }
+
+    const closeShareModalBtn = document.getElementById('close-share-modal-btn');
+    const shareModal = document.getElementById('share-room-modal');
+    if (closeShareModalBtn && shareModal) {
+      closeShareModalBtn.addEventListener('click', () => {
+        shareModal.style.display = 'none';
+      });
+      shareModal.addEventListener('click', (e) => {
+        if (e.target === shareModal) shareModal.style.display = 'none';
+      });
+    }
+
+    const copyCodeOnlyBtn = document.getElementById('copy-code-only-btn');
+    if (copyCodeOnlyBtn) {
+      copyCodeOnlyBtn.addEventListener('click', () => {
+        const code = this.isPrivateRoom ? this.currentRoomCode : 'public';
+        navigator.clipboard.writeText(code).then(() => {
+          this.showToast(`Đã sao chép mã phòng: ${code.toUpperCase()} 📑`);
+        });
+      });
+    }
+
+    const copyUrlBtn = document.getElementById('copy-url-btn');
+    const urlInput = document.getElementById('share-modal-url-input');
+    if (copyUrlBtn && urlInput) {
+      copyUrlBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(urlInput.value).then(() => {
+          this.showToast('Đã sao chép link mời bạn bè! ✨');
         });
       });
     }
@@ -3099,14 +3379,20 @@ class CozyGame {
 
     // Hide 3D TV element when any UI modal or dialogue is open so it never occludes UI
     const npcModal = document.getElementById('npc-modal');
-    const tvModal = document.getElementById('smart-tv-modal');
+    const tvModal = document.getElementById('tv-modal') || document.getElementById('smart-tv-modal');
     const profileModal = document.getElementById('profile-modal');
     const adminModal = document.getElementById('admin-modal');
+    const shareModal = document.getElementById('share-room-modal');
+    const lobbyModal = document.getElementById('room-lobby-modal');
+    const authModal = document.getElementById('auth-modal');
     if (
       (npcModal && npcModal.style.display !== 'none' && npcModal.style.display !== '') ||
       (tvModal && tvModal.style.display !== 'none' && tvModal.style.display !== '') ||
       (profileModal && profileModal.style.display !== 'none' && profileModal.style.display !== '') ||
-      (adminModal && adminModal.style.display !== 'none' && adminModal.style.display !== '')
+      (adminModal && adminModal.style.display !== 'none' && adminModal.style.display !== '') ||
+      (shareModal && shareModal.style.display !== 'none' && shareModal.style.display !== '') ||
+      (lobbyModal && lobbyModal.style.display !== 'none' && lobbyModal.style.display !== '') ||
+      (authModal && authModal.style.display !== 'none' && authModal.style.display !== '')
     ) {
       container.style.display = 'none';
       return;

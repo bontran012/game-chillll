@@ -201,10 +201,24 @@
 
       <div class="lobby-divider"></div>
 
+      <!-- Invite Link Detection Banner (Auto-shown if ?room= exists) -->
+      <div id="lobby-invite-banner" class="lobby-invite-banner" style="display: none;">
+        <div class="invite-banner-glow"></div>
+        <div class="invite-banner-content">
+          <div class="invite-banner-icon">💌</div>
+          <div class="invite-banner-text">
+            <div class="invite-banner-badge">LỜI MỜI VÀO PHÒNG RIÊNG</div>
+            <div class="invite-banner-title">Mã phòng: <span id="invite-room-code-badge" class="room-code-tag">chill-4821</span></div>
+            <div class="invite-banner-desc">Không gian: <strong id="invite-space-badge">📚 Phòng Học 3D</strong></div>
+          </div>
+          <button type="button" id="lobby-accept-invite-btn" class="submit-btn invite-banner-btn">Vào Ngay 🚀</button>
+        </div>
+      </div>
+
       <!-- Section 1: Public Metaverse Spaces -->
       <div class="lobby-section-header">
-        <span class="lobby-section-title">🌐 Chọn không gian muốn vào:</span>
-        <span class="lobby-section-sub">Không gian chung gặp gỡ bạn bè</span>
+        <span class="lobby-section-title">🌐 Chọn không gian công cộng:</span>
+        <span class="lobby-section-sub">Gặp gỡ mọi người chơi đang online</span>
       </div>
 
       <div class="lobby-spaces-grid">
@@ -242,22 +256,89 @@
       <div class="lobby-divider" style="margin-top: 14px;"></div>
 
       <!-- Section 2: Private Custom Room with Friends -->
-      <div class="lobby-section-header" style="margin-top: 10px;">
+      <div class="lobby-section-header" style="margin-top: 6px;">
         <span class="lobby-section-title">🔑 Hoặc tạo / vào phòng riêng cùng bạn bè:</span>
+        <span class="lobby-section-sub">Không gian riêng tư, tách biệt</span>
       </div>
 
-      <div class="lobby-custom-room-row">
-        <div class="lobby-input-wrap">
-          <span class="lobby-input-icon">🏷️</span>
-          <input type="text" id="lobby-room-code-input" class="text-input" placeholder="Nhập mã phòng bạn bè (ví dụ: team-lop-10, chill-99...)" maxlength="24">
+      <div class="lobby-private-container">
+        <!-- Private Mode Tabs -->
+        <div class="private-mode-tabs">
+          <button type="button" id="tab-btn-create" class="private-tab-btn active" data-tab="create">✨ Tạo Phòng Mới</button>
+          <button type="button" id="tab-btn-join" class="private-tab-btn" data-tab="join">🚀 Nhập Mã Phòng</button>
         </div>
-        <button type="button" id="lobby-join-code-btn" class="submit-btn lobby-join-btn">Vào phòng 🚀</button>
-      </div>
 
-      <div class="lobby-quick-actions">
-        <button type="button" id="lobby-create-random-btn" class="guest-btn lobby-random-btn">
-          🎲 Tạo phòng riêng ngẫu nhiên
-        </button>
+        <!-- Tab Pane 1: Create Room -->
+        <div id="private-pane-create" class="private-tab-pane active">
+          <div class="private-form-row">
+            <label class="private-field-label">1. Chọn không gian 3D bắt đầu:</label>
+            <div class="private-space-picker">
+              <label class="private-space-opt">
+                <input type="radio" name="create-space" value="island">
+                <div class="space-opt-card">
+                  <span class="space-opt-icon">🏝️</span>
+                  <div class="space-opt-info">
+                    <strong>Đảo Sinh Thái</strong>
+                    <small>Ngoài trời, câu cá</small>
+                  </div>
+                </div>
+              </label>
+
+              <label class="private-space-opt">
+                <input type="radio" name="create-space" value="study" checked>
+                <div class="space-opt-card">
+                  <span class="space-opt-icon">📚</span>
+                  <div class="space-opt-info">
+                    <strong>Phòng Học 3D</strong>
+                    <small>Smart TV, Pomodoro</small>
+                  </div>
+                </div>
+              </label>
+
+              <label class="private-space-opt">
+                <input type="radio" name="create-space" value="lounge">
+                <div class="space-opt-card">
+                  <span class="space-opt-icon">🎮</span>
+                  <div class="space-opt-info">
+                    <strong>Game Lounge</strong>
+                    <small>Arcade, Bida 3D</small>
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="private-form-row" style="margin-top: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <label class="private-field-label" style="margin-bottom: 0;">2. Mã phòng riêng:</label>
+              <button type="button" id="lobby-refresh-code-btn" class="text-link-btn" title="Sinh mã ngẫu nhiên mới">🎲 Đổi mã khác</button>
+            </div>
+            <div class="lobby-input-wrap">
+              <span class="lobby-input-icon">🔑</span>
+              <input type="text" id="create-room-code-input" class="text-input" placeholder="Mã phòng (VD: chill-4821, team-lop-12...)" maxlength="24">
+            </div>
+          </div>
+
+          <button type="button" id="lobby-create-room-btn" class="submit-btn lobby-action-main-btn">
+            ✨ Khởi Tạo Phòng & Vào Ngay ❯
+          </button>
+        </div>
+
+        <!-- Tab Pane 2: Join Room -->
+        <div id="private-pane-join" class="private-tab-pane" style="display: none;">
+          <div class="private-form-row">
+            <label class="private-field-label">Nhập mã phòng bạn bè chia sẻ hoặc dán link mời:</label>
+            <div class="lobby-input-wrap">
+              <span class="lobby-input-icon">🏷️</span>
+              <input type="text" id="join-room-code-input" class="text-input" placeholder="Ví dụ: chill-4821 hoặc dán cả link mời..." maxlength="120">
+            </div>
+            <div class="private-field-hint">💡 Nếu bạn có link mời (VD: ?room=abc), dán vào đây hệ thống sẽ tự nhận diện.</div>
+          </div>
+
+          <button type="button" id="lobby-join-room-btn" class="submit-btn lobby-action-main-btn" style="background: linear-gradient(135deg, #3b82f6, #2563eb);">
+            🚀 Tham Gia Phòng Ngay ❯
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -366,6 +447,7 @@
             <span class="dropdown-arrow">▼</span>
           </button>
           <div id="room-dropdown" class="room-dropdown glass-panel" style="display: none;">
+            <div id="dropdown-room-status" class="dropdown-header-status">🌐 Sảnh Công Cộng</div>
             <div class="room-option active" data-room="island">
               <span class="room-opt-icon">🏝️</span>
               <div class="room-opt-info">
@@ -387,6 +469,15 @@
                 <span>Minigame, Arcade, NPC Đố vui AI</span>
               </div>
             </div>
+            <div id="dropdown-private-actions" style="display: none;">
+              <div class="dropdown-divider"></div>
+              <button type="button" id="dropdown-copy-link-btn" class="dropdown-action-btn">
+                📋 Sao chép link mời phòng
+              </button>
+              <button type="button" id="dropdown-leave-room-btn" class="dropdown-action-btn danger-text">
+                🚪 Rời phòng riêng (Về Sảnh Công Cộng)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -394,7 +485,7 @@
         <button id="fish-basket-badge" class="btn-pill fish-basket-badge" style="display: none;" title="Bấm để mở Giỏ cá & Bộ sưu tập Thủy Cung">
           🎒 <span id="fish-count-text">0</span> cá
         </button>
-        <button id="share-btn" class="btn-pill" title="Sao chép link mời bạn bè">
+        <button id="share-btn" class="btn-pill share-pill-btn" title="Xem mã phòng & sao chép link mời bạn bè">
           🔗 <span id="share-btn-text">Mời bạn</span>
         </button>
       </div>
@@ -827,7 +918,53 @@
     </div>
   </div>
 
+  <!-- ==============================================
+       SHARE ROOM / INVITE FRIENDS MODAL
+  ============================================== -->
+  <div id="share-room-modal" style="display: none;">
+    <div class="modal-box glass-panel share-modal-box">
+      <div class="share-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 26px;">🎉</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 19px;">Mời Bạn Bè Vào Cùng</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0;">Cùng học tập, trò chuyện hoặc chill cùng nhau</p>
+          </div>
+        </div>
+        <button type="button" id="close-share-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
+      </div>
+
+      <div class="share-info-card">
+        <div class="share-info-row">
+          <span class="share-label">Mã phòng:</span>
+          <div class="share-code-box">
+            <strong id="share-modal-room-code" class="share-code-text">CHILL-4821</strong>
+            <button type="button" id="copy-code-only-btn" class="btn-copy-sm" title="Sao chép riêng mã phòng">Chép mã 📑</button>
+          </div>
+        </div>
+        <div class="share-info-row">
+          <span class="share-label">Không gian hiện tại:</span>
+          <span id="share-modal-space-name" class="share-space-badge">📚 Phòng Học Tập 3D</span>
+        </div>
+      </div>
+
+      <div class="share-url-container">
+        <label class="private-field-label" style="font-size: 12px; margin-bottom: 6px;">🔗 Đường link mời trực tiếp (1-click vào thẳng phòng):</label>
+        <div class="share-url-input-row">
+          <input type="text" id="share-modal-url-input" class="text-input" readonly>
+          <button type="button" id="copy-url-btn" class="submit-btn share-copy-btn">Sao chép Link ✨</button>
+        </div>
+      </div>
+
+      <div class="share-modal-footer">
+        <div class="share-tips">
+          💡 <strong>Mẹo:</strong> Bạn bè bấm vào link là hệ thống tự động đưa họ vào đúng phòng và không gian của bạn!
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Game Script (ES Module) -->
-  <script type="module" src="js/main.js?v=3.4"></script>
+  <script type="module" src="js/main.js?v=3.5"></script>
 </body>
 </html>
