@@ -1054,50 +1054,138 @@ export class CozyWorld {
     clockGroup.add(clockRim);
     this.studyRoomGroup.add(clockGroup);
 
-    // 4. Stately Tall Bookshelves (4 stacks lining Left & Right walls) - Interactive Flashcards
-    const shelfMat = new THREE.MeshToonMaterial({ color: 0x4a2e18 });
-    const bookColors = [0xe63946, 0x457b9d, 0x2a9d8f, 0xe76f51, 0x9b5de5, 0xf15bb5, 0x3aafa9];
+    // 4. Stately Tall Open Bookshelves (4 stacks lining Left & Right walls)
+    const shelfWoodMat = new THREE.MeshToonMaterial({ color: 0x3d2314, roughness: 0.7 });
+    const bookColors = [
+      0x8b0000, 0x1b4965, 0x2d6a4f, 0xb08968, 0x5e503f, 0x4a4e69,
+      0x780000, 0x003049, 0xd4a373, 0x386641, 0x6a040f, 0x2b2d42
+    ];
 
-    [-10.2, 10.2].forEach(shelfX => {
-      [-3.5, 2.5].forEach(shelfZ => {
-        const shelfGroup = new THREE.Group();
-        shelfGroup.position.set(shelfX, 0, shelfZ);
-        if (shelfX > 0) shelfGroup.rotation.y = Math.PI;
+    const shelfConfigs = [
+      { x: -10.2, z: -3.5, rot: 0, subject: '🇬🇧 Ngoại Ngữ & Tiếng Anh' },
+      { x: -10.2, z: 2.5, rot: 0, subject: '💻 Công Nghệ Thông Tin & AI' },
+      { x: 10.2, z: -3.5, rot: Math.PI, subject: '📐 Khoa Học Tự Nhiên & Toán' },
+      { x: 10.2, z: 2.5, rot: Math.PI, subject: '🎓 Tri Thức & Bí Kíp DTU' }
+    ];
 
-        const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.8, 2.6), shelfMat);
-        cabinet.position.y = 2.4;
-        cabinet.castShadow = true;
-        cabinet.userData = { type: 'bookshelf', label: '📚 Kệ Sách Tri Thức & Flashcards [E]' };
-        shelfGroup.add(cabinet);
-        this.studyBookshelves.push(cabinet);
+    shelfConfigs.forEach(cfg => {
+      const shelfGroup = new THREE.Group();
+      shelfGroup.position.set(cfg.x, 0, cfg.z);
+      shelfGroup.rotation.y = cfg.rot;
 
-        // Sign on top of Bookshelf
-        const signCanvas = document.createElement('canvas');
-        signCanvas.width = 256; signCanvas.height = 64;
-        const sCtx = signCanvas.getContext('2d');
-        sCtx.fillStyle = '#2b7a78'; sCtx.fillRect(0, 0, 256, 64);
-        sCtx.fillStyle = '#ffffff'; sCtx.font = 'bold 22px Quicksand, sans-serif';
-        sCtx.textAlign = 'center'; sCtx.fillText('📚 FLASHCARDS', 128, 40);
-        const signTex = new THREE.CanvasTexture(signCanvas);
-        const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: signTex }));
-        signMesh.position.set(0.36, 4.5, 0);
-        signMesh.rotation.y = Math.PI / 2;
-        shelfGroup.add(signMesh);
+      // 4.1 Back Wall Panel (thin 0.04m board resting flush against room wall)
+      const backGeo = new THREE.BoxGeometry(0.04, 4.8, 2.6);
+      const backPanel = new THREE.Mesh(backGeo, shelfWoodMat);
+      backPanel.position.set(-0.31, 2.4, 0);
+      backPanel.castShadow = true;
+      shelfGroup.add(backPanel);
 
-        for (let row = 0; row < 5; row++) {
-          const rowY = 0.6 + row * 0.9;
-          for (let b = 0; b < 8; b++) {
-            const bGeo = new THREE.BoxGeometry(0.42, 0.7, 0.22);
-            const bMat = new THREE.MeshToonMaterial({ color: bookColors[(row * 8 + b) % bookColors.length] });
-            const book = new THREE.Mesh(bGeo, bMat);
-            book.position.set(0.05, rowY, -1.0 + b * 0.28);
-            book.userData = { type: 'bookshelf', label: '📚 Kệ Sách Tri Thức & Flashcards [E]' };
-            shelfGroup.add(book);
-          }
-        }
-        shelfGroup.userData = { type: 'bookshelf', label: '📚 Kệ Sách Tri Thức & Flashcards [E]' };
-        this.studyRoomGroup.add(shelfGroup);
+      // 4.2 Top and Bottom Stately Plinths
+      const topPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 2.7), shelfWoodMat);
+      topPlinth.position.set(0, 4.74, 0);
+      shelfGroup.add(topPlinth);
+
+      const botPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 2.7), shelfWoodMat);
+      botPlinth.position.set(0, 0.08, 0);
+      shelfGroup.add(botPlinth);
+
+      // 4.3 Left and Right Upright Columns
+      const leftCol = new THREE.Mesh(new THREE.BoxGeometry(0.64, 4.6, 0.06), shelfWoodMat);
+      leftCol.position.set(0, 2.38, -1.27);
+      shelfGroup.add(leftCol);
+
+      const rightCol = new THREE.Mesh(new THREE.BoxGeometry(0.64, 4.6, 0.06), shelfWoodMat);
+      rightCol.position.set(0, 2.38, 1.27);
+      shelfGroup.add(rightCol);
+
+      // 4.4 Five Horizontal Shelves
+      const shelfHeights = [0.4, 1.25, 2.1, 2.95, 3.8];
+      shelfHeights.forEach(sy => {
+        const hShelf = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 2.5), shelfWoodMat);
+        hShelf.position.set(0, sy, 0);
+        hShelf.receiveShadow = true;
+        shelfGroup.add(hShelf);
       });
+
+      // 4.5 Rows of Real, Varied 3D Books & Ornaments on Every Shelf Level
+      shelfHeights.forEach((sy, rowIdx) => {
+        const bookBaseY = sy + 0.02;
+
+        // Populate books across shelf from z = -1.1 to +1.1
+        let curZ = -1.12;
+        let bIdx = 0;
+        while (curZ < 1.05) {
+          const color = bookColors[(rowIdx * 7 + bIdx) % bookColors.length];
+          const bMat = new THREE.MeshToonMaterial({ color });
+
+          // Decorative accent on shelf 2: Mini Potted Plant
+          if (rowIdx === 1 && curZ > -0.2 && curZ < 0.2) {
+            const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.07, 0.14, 10), new THREE.MeshToonMaterial({ color: 0xd4a373 }));
+            pot.position.set(0.04, bookBaseY + 0.07, curZ);
+            shelfGroup.add(pot);
+
+            const succulent = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshToonMaterial({ color: 0x52b788 }));
+            succulent.position.set(0.04, bookBaseY + 0.18, curZ);
+            shelfGroup.add(succulent);
+            curZ += 0.38;
+            continue;
+          }
+
+          // Decorative accent on top shelf: Vintage Scholar Trophy / Globe
+          if (rowIdx === 3 && curZ > 0.4 && curZ < 0.7) {
+            const globeBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.08, 12), new THREE.MeshToonMaterial({ color: 0x222f3e }));
+            globeBase.position.set(0.04, bookBaseY + 0.04, curZ);
+            shelfGroup.add(globeBase);
+
+            const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), new THREE.MeshToonMaterial({ color: 0x38ada9 }));
+            sphere.position.set(0.04, bookBaseY + 0.22, curZ);
+            shelfGroup.add(sphere);
+            curZ += 0.38;
+            continue;
+          }
+
+          // Horizontal stacked books (laid flat) occasionally
+          if (bIdx % 6 === 2) {
+            for (let stack = 0; stack < 3; stack++) {
+              const flatB = new THREE.Mesh(
+                new THREE.BoxGeometry(0.38, 0.055, 0.28),
+                new THREE.MeshToonMaterial({ color: bookColors[(rowIdx * 5 + stack) % bookColors.length] })
+              );
+              flatB.position.set(0.02, bookBaseY + 0.03 + stack * 0.06, curZ + 0.12);
+              flatB.castShadow = true;
+              shelfGroup.add(flatB);
+            }
+            curZ += 0.34;
+            bIdx++;
+            continue;
+          }
+
+          // Standing vertical books with varied heights and widths
+          const bThick = 0.05 + (bIdx % 4) * 0.025;
+          const bHeight = 0.52 + ((bIdx + rowIdx) % 3) * 0.09;
+          const bDepth = 0.36 + (bIdx % 3) * 0.03;
+
+          const bookMesh = new THREE.Mesh(new THREE.BoxGeometry(bDepth, bHeight, bThick), bMat);
+          bookMesh.position.set(0.02, bookBaseY + bHeight / 2, curZ + bThick / 2);
+          bookMesh.castShadow = true;
+
+          // Slightly tilt some books for realistic charm
+          if (bIdx % 5 === 4) {
+            bookMesh.rotation.x = 0.14;
+            bookMesh.position.y -= 0.02;
+          }
+          shelfGroup.add(bookMesh);
+
+          curZ += bThick + 0.015;
+          bIdx++;
+        }
+      });
+
+      // Interactive tagging for proximity and click raycasting
+      shelfGroup.userData = { type: 'bookshelf', label: `📚 Kệ Sách Tri Thức [E] (${cfg.subject})` };
+      backPanel.userData = shelfGroup.userData;
+      this.studyBookshelves.push(backPanel, topPlinth, leftCol, rightCol);
+      this.studyRoomGroup.add(shelfGroup);
     });
 
     // 4.1 3D Corkboard on Back Wall (Right of TV: x = 7.2, y = 3.2, z = -7.78) - Shared Todo List
@@ -1189,6 +1277,10 @@ export class CozyWorld {
     const lbSurface = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), new THREE.MeshBasicMaterial({ map: lbTex }));
     lbSurface.position.z = 0.055;
     lbGroup.add(lbSurface);
+
+    this.lbCanvas = lbCanvas;
+    this.lCtx = lCtx;
+    this.lbTex = lbTex;
 
     lbGroup.userData = { type: 'leaderboard', label: '🏆 Bảng Vàng Siêng Năng [E]' };
     lbSurface.userData = { type: 'leaderboard', label: '🏆 Bảng Vàng Siêng Năng [E]' };
@@ -2598,5 +2690,38 @@ export class CozyWorld {
         this.islandNPCGroup.rotation.y = Math.sin(this.animTime * 1.5) * 0.1;
       }
     }
+  }
+
+  updateStudyLeaderboardTexture(topList) {
+    if (!this.lCtx || !this.lbTex) return;
+    const ctx = this.lCtx;
+    ctx.fillStyle = '#1e272e';
+    ctx.fillRect(0, 0, 512, 340);
+    ctx.fillStyle = '#ffd32a';
+    ctx.font = 'bold 28px Quicksand, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🏆 BẢNG VÀNG SIÊNG NĂNG', 256, 45);
+    ctx.fillStyle = '#0be881';
+    ctx.font = 'bold 20px Quicksand, sans-serif';
+    ctx.fillText('Top Thời Gian Tập Trung Pomodoro', 256, 85);
+
+    ctx.fillStyle = '#feffff';
+    ctx.font = '18px Quicksand, sans-serif';
+    const top1 = topList && topList[0] ? `${topList[0].displayName} (${topList[0].studyTimeMinutes || 0} phút ⏱️)` : 'Đang cập nhật...';
+    const top2 = topList && topList[1] ? `${topList[1].displayName} (${topList[1].studyTimeMinutes || 0} phút ⏱️)` : 'Đang cập nhật...';
+    const top3 = topList && topList[2] ? `${topList[2].displayName} (${topList[2].studyTimeMinutes || 0} phút ⏱️)` : 'Đang cập nhật...';
+
+    ctx.fillText(`🥇 Top 1: ${top1}`, 256, 135);
+    ctx.fillText(`🥈 Top 2: ${top2}`, 256, 175);
+    ctx.fillText(`🥉 Top 3: ${top3}`, 256, 215);
+
+    ctx.fillStyle = '#ff5e57';
+    ctx.font = 'bold 18px Quicksand, sans-serif';
+    ctx.fillText('🍅 Đổi phụ kiện: Kính Cận • Mũ Cử Nhân', 256, 275);
+    ctx.fillStyle = '#0fbcf9';
+    ctx.font = '16px Quicksand, sans-serif';
+    ctx.fillText('Bấm phím [E] để xem chi tiết', 256, 310);
+
+    this.lbTex.needsUpdate = true;
   }
 }

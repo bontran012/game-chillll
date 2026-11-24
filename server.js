@@ -5,7 +5,7 @@ import { Server } from 'socket.io';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
-import { registerUser, loginUser, updateUserProfile, getUserByUsername, getAdminCredentials } from './db.js';
+import { registerUser, loginUser, updateUserProfile, getUserByUsername, getAdminCredentials, recordStudyTime, getStudyLeaderboard, getUserRooms, createUserRoom, getUserDefaultRoom } from './db.js';
 import { RIDDLE_BANK, getRandomRiddle, checkRiddleAnswer } from './riddles.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -59,12 +59,38 @@ app.post('/api/login', async (req, res) => {
 // Update Profile Customization
 app.post('/api/update-profile', async (req, res) => {
   try {
-    const { username, displayName, color, accessory, lastRoom } = req.body;
-    const user = await updateUserProfile(username, { displayName, color, accessory, lastRoom });
+    const {
+      username, displayName, color, accessory, lastRoom, lastSpace,
+      hairStyle, hairColor, outfitType, outfitColor, pantsColor, skinColor, rooms
+    } = req.body;
+    const user = await updateUserProfile(username, {
+      displayName, color, accessory, lastRoom, lastSpace,
+      hairStyle, hairColor, outfitType, outfitColor, pantsColor, skinColor, rooms
+    });
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
     }
     res.json({ success: true, user });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// User Room Management API (Max 3 rooms per user: island, study, lounge)
+app.post('/api/user-rooms/create', (req, res) => {
+  try {
+    const { username, space, roomCode } = req.body;
+    const result = createUserRoom(username, space, roomCode);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/api/user-rooms/:username', (req, res) => {
+  try {
+    const rooms = getUserRooms(req.params.username);
+    res.json({ success: true, rooms });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -542,33 +568,48 @@ function getRoomFlashcards(room) {
   return roomCustomFlashcards[room];
 }
 
-// Room and Space Configuration Helper
-function parseRoomConfig(data = {}) {
+// Room and Space Configuration Helper (Default rooms eliminated, all rooms are private & owned)
+function parseRoomConfig(data = {}, username = null) {
   let roomCode = (data.roomCode || data.room || '').trim().toLowerCase();
-  let space = (data.space || 'island').trim().toLowerCase();
+  let space = (data.space || 'study').trim().toLowerCase();
 
-  // If user passed a public space name as room (island, study, lounge)
+  // Strip out any legacy 'chill-hub' or 'public' references
   if (roomCode === 'island' || roomCode === 'study' || roomCode === 'lounge') {
     space = roomCode;
-    roomCode = 'public';
-  } else if (!roomCode || roomCode === 'chill-hub' || roomCode === 'public') {
-    roomCode = 'public';
+    roomCode = '';
+  } else if (roomCode === 'chill-hub' || roomCode === 'public') {
+    roomCode = '';
   }
 
   // Ensure valid 3D space
   if (space !== 'island' && space !== 'study' && space !== 'lounge') {
-    space = 'island';
+    space = 'study';
   }
 
-  // Socket channel name: public spaces use space directly ('island', 'study', 'lounge')
-  // Private rooms use isolated channel format 'private:<roomCode>:<space>'
-  const channel = (roomCode === 'public') ? space : `private:${roomCode}:${space}`;
+  // Mandatory room creation/lookup: No default public rooms allowed!
+  if (!roomCode) {
+    const u = username || data.username;
+    if (u) {
+      const userRooms = getUserRooms(u);
+      if (userRooms && userRooms[space]) {
+        roomCode = userRooms[space];
+      } else {
+        const fallbackName = u.replace(/[^a-z0-9]/gi, '').slice(0, 6) || 'room';
+        roomCode = `${space}-${fallbackName}-${Math.floor(1000 + Math.random() * 9000)}`;
+        createUserRoom(u, space, roomCode);
+      }
+    } else {
+      roomCode = `${space}-guest-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+  }
+
+  const channel = `private:${roomCode}:${space}`;
 
   return {
     channel,
     roomCode,
     space,
-    isPrivate: (roomCode !== 'public')
+    isPrivate: true
   };
 }
 
@@ -576,7 +617,7 @@ io.on('connection', (socket) => {
   let currentRoom = null;
 
   socket.on('join', (data) => {
-    const roomConfig = parseRoomConfig(data);
+    const roomConfig = parseRoomConfig(data, data.username);
     const room = roomConfig.channel;
     currentRoom = room;
     socket.join(room);
@@ -608,6 +649,12 @@ io.on('connection', (socket) => {
       name: (data.name || 'Bạn nhỏ').substring(0, 16),
       color: data.color || '#ffb7b2',
       accessory: data.accessory || 'sprout',
+      hairStyle: data.hairStyle || 'short_part',
+      hairColor: data.hairColor || '#3d2314',
+      outfitType: data.outfitType || 'student_uniform',
+      outfitColor: data.outfitColor || '#2b5c8f',
+      pantsColor: data.pantsColor || '#2d3748',
+      skinColor: data.skinColor || '#ffd5c0',
       room: room,
       roomCode: roomConfig.roomCode,
       space: roomConfig.space,
@@ -652,9 +699,10 @@ io.on('connection', (socket) => {
 
     // Sync TV state in room (defaults to standby)
     socket.emit('tv-video-sync', roomTVState[room] || { videoId: null, title: 'Chế độ chờ' });
-    // Sync Shared Todo List & Custom Flashcards
+    // Sync Shared Todo List & Custom Flashcards & Leaderboard
     socket.emit('todo-sync', getRoomTodos(room));
     socket.emit('flashcard-custom-sync', getRoomFlashcards(room));
+    getStudyLeaderboard(10).then(lb => socket.emit('study-leaderboard-sync', lb));
 
     // Notify others in room
     socket.to(room).emit('player-joined', players[socket.id]);
@@ -667,12 +715,24 @@ io.on('connection', (socket) => {
     if (data.name) p.name = data.name.substring(0, 16);
     if (data.color) p.color = data.color;
     if (data.accessory) p.accessory = data.accessory;
+    if (data.hairStyle) p.hairStyle = data.hairStyle;
+    if (data.hairColor) p.hairColor = data.hairColor;
+    if (data.outfitType) p.outfitType = data.outfitType;
+    if (data.outfitColor) p.outfitColor = data.outfitColor;
+    if (data.pantsColor) p.pantsColor = data.pantsColor;
+    if (data.skinColor) p.skinColor = data.skinColor;
 
     socket.to(p.room).emit('player-appearance-updated', {
       id: socket.id,
       name: p.name,
       color: p.color,
-      accessory: p.accessory
+      accessory: p.accessory,
+      hairStyle: p.hairStyle,
+      hairColor: p.hairColor,
+      outfitType: p.outfitType,
+      outfitColor: p.outfitColor,
+      pantsColor: p.pantsColor,
+      skinColor: p.skinColor
     });
   });
 
@@ -748,14 +808,21 @@ io.on('connection', (socket) => {
   socket.on('switch-room', (data) => {
     if (!players[socket.id]) return;
     const oldRoom = players[socket.id].room;
+    const p = players[socket.id];
     
     // Parse target room configuration
-    // If roomCode is not explicitly sent, maintain the user's current roomCode (public or private room code)
-    const currentCode = players[socket.id].roomCode || 'public';
+    const targetSpace = data.space || data.room || 'study';
+    let targetRoomCode = data.roomCode;
+    if (!targetRoomCode && p.username) {
+      const uRooms = getUserRooms(p.username);
+      targetRoomCode = uRooms[targetSpace] || null;
+    }
+
     const targetConfig = parseRoomConfig({
-      roomCode: (data.roomCode !== undefined) ? data.roomCode : currentCode,
-      space: data.space || data.room || 'island'
-    });
+      roomCode: targetRoomCode,
+      space: targetSpace,
+      username: p.username
+    }, p.username);
     const newRoom = targetConfig.channel;
     if (oldRoom === newRoom) return;
 
@@ -955,6 +1022,23 @@ io.on('connection', (socket) => {
       id: socket.id,
       status: data.status || null
     });
+  });
+
+  // Study Time Tracking & Leaderboard (Feature 5)
+  socket.on('study-focus-tick', async (data) => {
+    if (!players[socket.id]) return;
+    const p = players[socket.id];
+    const minutes = Math.max(1, parseInt(data?.minutes, 10) || 1);
+    if (p.username) {
+      await recordStudyTime(p.username, minutes);
+    }
+    const leaderboard = await getStudyLeaderboard(10);
+    io.emit('study-leaderboard-sync', leaderboard);
+  });
+
+  socket.on('study-leaderboard-get', async () => {
+    const leaderboard = await getStudyLeaderboard(10);
+    socket.emit('study-leaderboard-sync', leaderboard);
   });
 
   socket.on('disconnect', () => {

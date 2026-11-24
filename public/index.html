@@ -98,7 +98,7 @@
 
         <!-- Color Swatches -->
         <div class="form-group">
-          <label class="form-label">Chọn màu sắc hạt đậu</label>
+          <label class="form-label">Chọn màu sắc trang phục</label>
           <div class="color-picker-grid">
             <label class="color-option">
               <input type="radio" name="reg-color" value="#ffaaa5" checked>
@@ -297,11 +297,38 @@
         </div>
       </div>
 
-      <!-- Secondary Public Fallback Option -->
-      <div class="lobby-public-fallback" style="text-align: center; margin-top: 6px;">
-        <button type="button" id="lobby-join-public-btn" class="text-link-sub">
-          🌐 Hoặc vào Sảnh Chung Công Cộng (Tất cả người chơi) »
-        </button>
+      <!-- User's Saved 3 Rooms (Mandatory & Direct Entry) -->
+      <div id="user-saved-rooms-box" class="saved-rooms-card" style="margin-top: 10px; display: none;">
+        <div class="saved-rooms-header">
+          <div style="font-weight: 700; font-size: 13px; color: #2b7a78;">🏠 PHÒNG RIÊNG CỦA BẠN (Tối đa 3/3 phòng)</div>
+          <span id="saved-rooms-count" class="badge-tag">3 phòng</span>
+        </div>
+        <div class="saved-rooms-list">
+          <div class="saved-room-row">
+            <span class="room-icon">📚</span>
+            <div class="room-info">
+              <span class="room-title">Phòng Học 3D</span>
+              <span id="slot-code-study" class="room-subcode">Chưa tạo</span>
+            </div>
+            <button type="button" class="btn-room-action" id="btn-enter-study">Vào ngay ❯</button>
+          </div>
+          <div class="saved-room-row">
+            <span class="room-icon">🏝️</span>
+            <div class="room-info">
+              <span class="room-title">Đảo Sinh Thái</span>
+              <span id="slot-code-island" class="room-subcode">Chưa tạo</span>
+            </div>
+            <button type="button" class="btn-room-action" id="btn-enter-island">Vào ngay ❯</button>
+          </div>
+          <div class="saved-room-row">
+            <span class="room-icon">🎮</span>
+            <div class="room-info">
+              <span class="room-title">Game Lounge</span>
+              <span id="slot-code-lounge" class="room-subcode">Chưa tạo</span>
+            </div>
+            <button type="button" class="btn-room-action" id="btn-enter-lounge">Vào ngay ❯</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -310,15 +337,15 @@
        EDIT PROFILE / APPEARANCE MODAL (IN-GAME)
   ============================================== -->
   <div id="profile-modal" style="display: none;">
-    <div class="modal-box glass-panel">
+    <div class="modal-box glass-panel" style="max-height: 88vh; overflow-y: auto;">
       <h2 class="modal-title" style="font-size: 22px;">🎨 Đổi Diện Mạo Nhân Vật</h2>
-      <p class="modal-desc">Thay đổi màu sắc và phụ kiện đã lưu trong Database</p>
+      <p class="modal-desc">Tùy biến tóc, trang phục sinh viên & phụ kiện 3D</p>
 
       <form id="profile-form">
         <!-- Live Avatar Preview in Modal -->
         <div class="avatar-preview-box">
-          <div id="profile-avatar-circle" class="avatar-circle-preview" style="background-color: #ffaaa5;">
-            <span id="profile-avatar-acc-emoji">🌿</span>
+          <div id="profile-avatar-circle" class="avatar-circle-preview" style="background-color: #2b5c8f;">
+            <span id="profile-avatar-acc-emoji">👓</span>
           </div>
           <div class="avatar-preview-text">
             <span style="font-size: 11px; color: #888; font-weight: 600;">Xem trước nhân vật</span>
@@ -331,46 +358,172 @@
           <input type="text" id="profile-name-input" class="text-input" maxlength="14" required>
         </div>
 
+        <!-- 1. Hairstyle Selection -->
         <div class="form-group">
-          <label class="form-label">Màu sắc</label>
-          <div class="color-picker-grid">
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#ffaaa5">
-              <span class="color-swatch" style="background: #ffaaa5;"></span>
+          <label class="form-label">Kiểu tóc (Hairstyle)</label>
+          <div class="style-grid-compact">
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-hair-style" value="short_part" checked>
+              <div class="style-card-compact">
+                <span class="opt-icon">👦</span>
+                <span class="opt-name">Rẽ ngôi K-Pop</span>
+              </div>
             </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#a8e6cf">
-              <span class="color-swatch" style="background: #a8e6cf;"></span>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-hair-style" value="messy_anime">
+              <div class="style-card-compact">
+                <span class="opt-icon">⚡</span>
+                <span class="opt-name">Layer Anime</span>
+              </div>
             </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#ffd3b6">
-              <span class="color-swatch" style="background: #ffd3b6;"></span>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-hair-style" value="bob_cut">
+              <div class="style-card-compact">
+                <span class="opt-icon">👧</span>
+                <span class="opt-name">Tóc ngắn Bob</span>
+              </div>
             </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#c5a3ff">
-              <span class="color-swatch" style="background: #c5a3ff;"></span>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-hair-style" value="ponytail">
+              <div class="style-card-compact">
+                <span class="opt-icon">🎀</span>
+                <span class="opt-name">Đuôi ngựa</span>
+              </div>
             </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#a0c4ff">
-              <span class="color-swatch" style="background: #a0c4ff;"></span>
-            </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#d4a373">
-              <span class="color-swatch" style="background: #d4a373;"></span>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-hair-style" value="curly">
+              <div class="style-card-compact">
+                <span class="opt-icon">✨</span>
+                <span class="opt-name">Xoăn bồng</span>
+              </div>
             </label>
           </div>
         </div>
 
+        <!-- 2. Hair Color Selection -->
         <div class="form-group">
-          <label class="form-label">Phụ kiện trên đầu</label>
+          <label class="form-label">Màu tóc</label>
+          <div class="color-picker-grid">
+            <label class="color-option">
+              <input type="radio" name="profile-hair-color" value="#2c2420" checked>
+              <span class="color-swatch" style="background: #2c2420;" title="Đen huyền"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-hair-color" value="#4a2c11">
+              <span class="color-swatch" style="background: #4a2c11;" title="Nâu hạt dẻ"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-hair-color" value="#8b5a2b">
+              <span class="color-swatch" style="background: #8b5a2b;" title="Vàng nâu tây"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-hair-color" value="#e6c280">
+              <span class="color-swatch" style="background: #e6c280;" title="Bạch kim"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-hair-color" value="#e056fd">
+              <span class="color-swatch" style="background: #e056fd;" title="Hồng pastel"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-hair-color" value="#1e3a5f">
+              <span class="color-swatch" style="background: #1e3a5f;" title="Xanh khói"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3. Outfit Type Selection -->
+        <div class="form-group">
+          <label class="form-label">Trang phục (Outfit)</label>
+          <div class="style-grid-compact">
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-outfit-type" value="student_uniform" checked>
+              <div class="style-card-compact">
+                <span class="opt-icon">🎓</span>
+                <span class="opt-name">Áo DTU Polo</span>
+              </div>
+            </label>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-outfit-type" value="cozy_hoodie">
+              <div class="style-card-compact">
+                <span class="opt-icon">🧥</span>
+                <span class="opt-name">Hoodie Ấm Áp</span>
+              </div>
+            </label>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-outfit-type" value="casual_shirt">
+              <div class="style-card-compact">
+                <span class="opt-icon">👔</span>
+                <span class="opt-name">Sơ mi Trẻ</span>
+              </div>
+            </label>
+            <label class="style-opt-btn">
+              <input type="radio" name="profile-outfit-type" value="varsity_jacket">
+              <div class="style-card-compact">
+                <span class="opt-icon">⚾</span>
+                <span class="opt-name">Bomber Thể Thao</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 4. Outfit Color Selection -->
+        <div class="form-group">
+          <label class="form-label">Màu áo chính</label>
+          <div class="color-picker-grid">
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#2b5c8f" checked>
+              <span class="color-swatch" style="background: #2b5c8f;" title="Xanh Navy DTU"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#9e1b32">
+              <span class="color-swatch" style="background: #9e1b32;" title="Đỏ Đô DTU"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#2d3436">
+              <span class="color-swatch" style="background: #2d3436;" title="Đen Basic"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#00b894">
+              <span class="color-swatch" style="background: #00b894;" title="Xanh Mint"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#e17055">
+              <span class="color-swatch" style="background: #e17055;" title="Cam San Hô"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#6c5ce7">
+              <span class="color-swatch" style="background: #6c5ce7;" title="Tím Pastel"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 5. Accessories Selection -->
+        <div class="form-group">
+          <label class="form-label">Phụ kiện & Mũ nón</label>
           <div class="accessory-grid">
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="glasses" checked>
+              <div class="acc-card"><span class="emoji">👓</span><span class="label">Kính cận</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="gradcap">
+              <div class="acc-card"><span class="emoji">🎓</span><span class="label">Mũ Cử Nhân</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="lightbulb">
+              <div class="acc-card"><span class="emoji">💡</span><span class="label">Bóng đèn</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="cat">
+              <div class="acc-card"><span class="emoji">🐱</span><span class="label">Tai mèo</span></div>
+            </label>
             <label class="acc-option">
               <input type="radio" name="profile-accessory" value="sprout">
               <div class="acc-card"><span class="emoji">🌿</span><span class="label">Mầm non</span></div>
             </label>
             <label class="acc-option">
-              <input type="radio" name="profile-accessory" value="cat">
-              <div class="acc-card"><span class="emoji">🐱</span><span class="label">Tai mèo</span></div>
+              <input type="radio" name="profile-accessory" value="crown">
+              <div class="acc-card"><span class="emoji">👑</span><span class="label">Vương miện</span></div>
             </label>
             <label class="acc-option">
               <input type="radio" name="profile-accessory" value="mushroom">
@@ -379,10 +532,6 @@
             <label class="acc-option">
               <input type="radio" name="profile-accessory" value="flower">
               <div class="acc-card"><span class="emoji">🌼</span><span class="label">Hoa cúc</span></div>
-            </label>
-            <label class="acc-option">
-              <input type="radio" name="profile-accessory" value="frog">
-              <div class="acc-card"><span class="emoji">🐸</span><span class="label">Mắt ếch</span></div>
             </label>
           </div>
         </div>
@@ -438,7 +587,7 @@
                 📋 Sao chép link mời phòng
               </button>
               <button type="button" id="dropdown-leave-room-btn" class="dropdown-action-btn danger-text">
-                🚪 Rời phòng riêng (Về Sảnh Công Cộng)
+                🚪 Đổi phòng / Quản lý 3 phòng của bạn
               </button>
             </div>
           </div>
@@ -978,19 +1127,20 @@
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 28px;">📚</span>
           <div>
-            <h2 class="modal-title" style="margin: 0; font-size: 20px;">Kệ Sách Tri Thức • Flashcards Ôn Thi</h2>
-            <p class="modal-desc" style="margin: 2px 0 0 0;">Luyện trí nhớ 3D, từ vựng TOEIC, mẹo thi cử DTU & câu đố logic</p>
+            <h2 class="modal-title" style="margin: 0; font-size: 20px;">Tủ Sách Tri Thức & Ôn Tập Môn Học</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0;">Ôn luyện theo từng môn, trau dồi kiến thức chuyên ngành & mẹo thi cử</p>
           </div>
         </div>
         <button type="button" id="close-flashcard-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
       </div>
 
-      <!-- Category Filter Tabs -->
+      <!-- Category Filter Tabs (Môn học) -->
       <div class="flashcard-tabs">
-        <button type="button" class="fc-tab-btn active" data-cat="toeic">🇬🇧 TOEIC Thường Gặp</button>
+        <button type="button" class="fc-tab-btn active" data-cat="toeic">🇬🇧 Tiếng Anh & TOEIC</button>
+        <button type="button" class="fc-tab-btn" data-cat="it">💻 Công Nghệ & Lập Trình</button>
+        <button type="button" class="fc-tab-btn" data-cat="science">📐 Toán & Giải Tích</button>
         <button type="button" class="fc-tab-btn" data-cat="dtu">🎓 Bí Kíp Đại Học DTU</button>
-        <button type="button" class="fc-tab-btn" data-cat="logic">🧠 Đố Mẹo & Logic</button>
-        <button type="button" class="fc-tab-btn" data-cat="custom">✏️ Thẻ Tự Thêm Trong Phòng</button>
+        <button type="button" class="fc-tab-btn" data-cat="custom">✏️ Thẻ Tự Thêm Của Phòng</button>
       </div>
 
       <!-- 3D Flipping Card Container -->

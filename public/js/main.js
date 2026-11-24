@@ -253,11 +253,41 @@ class CozyGame {
 
         this.currentUser = data.user;
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
+
+        // If user already has an owned room, enter directly into it!
+        const savedRooms = data.user.rooms || {};
+        const lastSpace = data.user.lastSpace || 'study';
+        const targetRoomCode = savedRooms[lastSpace] || savedRooms.study || savedRooms.island || savedRooms.lounge;
+        if (targetRoomCode) {
+          const targetSpace = savedRooms[lastSpace] ? lastSpace : (savedRooms.study ? 'study' : (savedRooms.island ? 'island' : 'lounge'));
+          this.enterGame({
+            username: data.user.username,
+            name: data.user.displayName,
+            color: data.user.color,
+            accessory: data.user.accessory,
+            roomCode: targetRoomCode,
+            space: targetSpace,
+            hairStyle: data.user.hairStyle,
+            hairColor: data.user.hairColor,
+            outfitType: data.user.outfitType,
+            outfitColor: data.user.outfitColor,
+            pantsColor: data.user.pantsColor,
+            skinColor: data.user.skinColor
+          });
+          return;
+        }
+
         this.openRoomLobby({
           username: data.user.username,
           name: data.user.displayName,
           color: data.user.color,
-          accessory: data.user.accessory
+          accessory: data.user.accessory,
+          hairStyle: data.user.hairStyle,
+          hairColor: data.user.hairColor,
+          outfitType: data.user.outfitType,
+          outfitColor: data.user.outfitColor,
+          pantsColor: data.user.pantsColor,
+          skinColor: data.user.skinColor
         });
       } catch (err) {
         showAlert('Lỗi kết nối máy chủ: ' + err.message, 'error');
@@ -291,7 +321,13 @@ class CozyGame {
           username: data.user.username,
           name: data.user.displayName,
           color: data.user.color,
-          accessory: data.user.accessory
+          accessory: data.user.accessory,
+          hairStyle: data.user.hairStyle || 'short_part',
+          hairColor: data.user.hairColor || '#2c2420',
+          outfitType: data.user.outfitType || 'student_uniform',
+          outfitColor: data.user.outfitColor || '#2b5c8f',
+          pantsColor: data.user.pantsColor || '#2c3e50',
+          skinColor: data.user.skinColor || '#ffd8c9'
         });
       } catch (err) {
         showAlert('Lỗi kết nối máy chủ: ' + err.message, 'error');
@@ -385,17 +421,64 @@ class CozyGame {
       createCodeInput.value = 'chill-' + Math.floor(1000 + Math.random() * 9000);
     }
 
+    // Render user's 3 personal rooms (study, island, lounge)
+    const savedRoomsBox = document.getElementById('user-saved-rooms-box');
+    const userRooms = this.currentUser?.rooms || {};
+    if (savedRoomsBox) {
+      savedRoomsBox.style.display = 'block';
+      const slotStudy = document.getElementById('slot-code-study');
+      const slotIsland = document.getElementById('slot-code-island');
+      const slotLounge = document.getElementById('slot-code-lounge');
+
+      const btnStudy = document.getElementById('btn-enter-study');
+      const btnIsland = document.getElementById('btn-enter-island');
+      const btnLounge = document.getElementById('btn-enter-lounge');
+
+      if (slotStudy) slotStudy.textContent = userRooms.study ? `Mã: ${userRooms.study}` : '(Chưa khởi tạo)';
+      if (slotIsland) slotIsland.textContent = userRooms.island ? `Mã: ${userRooms.island}` : '(Chưa khởi tạo)';
+      if (slotLounge) slotLounge.textContent = userRooms.lounge ? `Mã: ${userRooms.lounge}` : '(Chưa khởi tạo)';
+
+      if (btnStudy) {
+        btnStudy.textContent = userRooms.study ? 'Vào ngay ❯' : '+ Tạo phòng';
+        btnStudy.onclick = () => {
+          if (userRooms.study) {
+            this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.study, space: 'study' });
+          } else {
+            const r = document.querySelector('input[name="create-space"][value="study"]');
+            if (r) r.checked = true;
+            this.switchLobbyPrivateTab('create');
+          }
+        };
+      }
+      if (btnIsland) {
+        btnIsland.textContent = userRooms.island ? 'Vào ngay ❯' : '+ Tạo phòng';
+        btnIsland.onclick = () => {
+          if (userRooms.island) {
+            this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.island, space: 'island' });
+          } else {
+            const r = document.querySelector('input[name="create-space"][value="island"]');
+            if (r) r.checked = true;
+            this.switchLobbyPrivateTab('create');
+          }
+        };
+      }
+      if (btnLounge) {
+        btnLounge.textContent = userRooms.lounge ? 'Vào ngay ❯' : '+ Tạo phòng';
+        btnLounge.onclick = () => {
+          if (userRooms.lounge) {
+            this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.lounge, space: 'lounge' });
+          } else {
+            const r = document.querySelector('input[name="create-space"][value="lounge"]');
+            if (r) r.checked = true;
+            this.switchLobbyPrivateTab('create');
+          }
+        };
+      }
+    }
+
     // Attach Lobby events once
     if (!this._lobbyEventsBound) {
       this._lobbyEventsBound = true;
-
-      // Fallback: Optional Public Sảnh Chung button
-      const joinPublicBtn = document.getElementById('lobby-join-public-btn');
-      if (joinPublicBtn) {
-        joinPublicBtn.addEventListener('click', () => {
-          this.enterGame({ ...this.pendingUserConfig, roomCode: 'public', space: 'study' });
-        });
-      }
 
       // 2. Tab switching in Private Room section
       const tabCreate = document.getElementById('tab-btn-create');
@@ -542,26 +625,57 @@ class CozyGame {
     }
 
     // Determine target roomCode and space
-    let roomCode = (config.roomCode || config.room || 'public').trim().toLowerCase();
-    let space = (config.space || 'island').trim().toLowerCase();
+    let roomCode = (config.roomCode || config.room || '').trim().toLowerCase();
+    let space = (config.space || 'study').trim().toLowerCase();
 
-    if (['island', 'study', 'lounge'].includes(roomCode)) {
-      space = roomCode;
-      roomCode = 'public';
-    } else if (!roomCode || roomCode === 'chill-hub') {
-      roomCode = 'public';
+    if (roomCode === 'island' || roomCode === 'study' || roomCode === 'lounge' || roomCode === 'public' || roomCode === 'chill-hub') {
+      roomCode = '';
+    }
+
+    if (!roomCode) {
+      if (this.currentUser?.rooms?.[space]) {
+        roomCode = this.currentUser.rooms[space];
+      } else {
+        const u = (this.currentUser?.username || 'user').slice(0, 6);
+        roomCode = `${space}-${u}-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
     }
 
     if (!['island', 'study', 'lounge'].includes(space)) {
-      space = 'island';
+      space = 'study';
     }
 
     this.currentRoom = space;
     this.currentRoomCode = roomCode;
-    this.isPrivateRoom = (roomCode !== 'public');
+    this.isPrivateRoom = true;
+
+    // Track room in user session & save in user's owned 3-room map
+    if (this.currentUser) {
+      this.currentUser.rooms = this.currentUser.rooms || { island: null, study: null, lounge: null };
+      this.currentUser.rooms[space] = roomCode;
+      this.currentUser.lastRoom = roomCode;
+      this.currentUser.lastSpace = space;
+      localStorage.setItem('cozy_user', JSON.stringify(this.currentUser));
+      // Sync room ownership with backend
+      fetch('/api/user-rooms/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: this.currentUser.username, space, roomCode })
+      }).catch(() => {});
+    }
 
     this.updateUserBadgeUI(config.name, config.color, config.accessory);
-    this.connectSocket({ ...config, roomCode, space });
+    this.connectSocket({
+      ...config,
+      roomCode,
+      space,
+      hairStyle: config.hairStyle || this.currentUser?.hairStyle || 'short_part',
+      hairColor: config.hairColor || this.currentUser?.hairColor || '#2c2420',
+      outfitType: config.outfitType || this.currentUser?.outfitType || 'student_uniform',
+      outfitColor: config.outfitColor || config.color || this.currentUser?.outfitColor || '#2b5c8f',
+      pantsColor: config.pantsColor || this.currentUser?.pantsColor || '#2c3e50',
+      skinColor: config.skinColor || this.currentUser?.skinColor || '#ffd8c9'
+    });
     cozyAudio.init();
 
     // Switch to target space and update HUD
@@ -576,7 +690,7 @@ class CozyGame {
       userTag.textContent = this.currentUser ? `★ ${name}` : name;
     }
     if (avatarBadge) {
-      avatarBadge.style.backgroundColor = color || '#ffaaa5';
+      avatarBadge.style.backgroundColor = color || '#2b5c8f';
       avatarBadge.textContent = getAccessoryEmoji(accessory);
     }
   }
@@ -594,8 +708,8 @@ class CozyGame {
     const profNameInput = document.getElementById('profile-name-input');
 
     const updateProfPreview = () => {
-      const color = form.querySelector('input[name="profile-color"]:checked')?.value || '#ffaaa5';
-      const acc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'sprout';
+      const color = form.querySelector('input[name="profile-color"]:checked')?.value || '#2b5c8f';
+      const acc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'glasses';
       const name = profNameInput.value.trim() || 'Bạn nhỏ';
       if (profCircle) profCircle.style.backgroundColor = color;
       if (profEmoji) profEmoji.textContent = getAccessoryEmoji(acc);
@@ -604,6 +718,9 @@ class CozyGame {
 
     form.querySelectorAll('input[name="profile-color"]').forEach(r => r.addEventListener('change', updateProfPreview));
     form.querySelectorAll('input[name="profile-accessory"]').forEach(r => r.addEventListener('change', updateProfPreview));
+    form.querySelectorAll('input[name="profile-hair-style"]').forEach(r => r.addEventListener('change', updateProfPreview));
+    form.querySelectorAll('input[name="profile-hair-color"]').forEach(r => r.addEventListener('change', updateProfPreview));
+    form.querySelectorAll('input[name="profile-outfit-type"]').forEach(r => r.addEventListener('change', updateProfPreview));
     if (profNameInput) profNameInput.addEventListener('input', updateProfPreview);
 
     if (editBtn && modal) {
@@ -611,11 +728,20 @@ class CozyGame {
         if (!this.myPlayer) return;
         document.getElementById('profile-name-input').value = this.myPlayer.name;
         
-        const colorRadio = form.querySelector(`input[name="profile-color"][value="${this.myPlayer.color}"]`);
+        const colorRadio = form.querySelector(`input[name="profile-color"][value="${this.myPlayer.outfitColor || this.myPlayer.color}"]`);
         if (colorRadio) colorRadio.checked = true;
 
         const accRadio = form.querySelector(`input[name="profile-accessory"][value="${this.myPlayer.accessory}"]`);
         if (accRadio) accRadio.checked = true;
+
+        const hairRadio = form.querySelector(`input[name="profile-hair-style"][value="${this.myPlayer.hairStyle}"]`);
+        if (hairRadio) hairRadio.checked = true;
+
+        const hairColRadio = form.querySelector(`input[name="profile-hair-color"][value="${this.myPlayer.hairColor}"]`);
+        if (hairColRadio) hairColRadio.checked = true;
+
+        const outfitRadio = form.querySelector(`input[name="profile-outfit-type"][value="${this.myPlayer.outfitType}"]`);
+        if (outfitRadio) outfitRadio.checked = true;
 
         updateProfPreview();
         modal.style.display = 'flex';
@@ -632,18 +758,30 @@ class CozyGame {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const newName = document.getElementById('profile-name-input').value.trim();
-        const newColor = form.querySelector('input[name="profile-color"]:checked')?.value || '#ffaaa5';
-        const newAcc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'sprout';
+        const newColor = form.querySelector('input[name="profile-color"]:checked')?.value || '#2b5c8f';
+        const newAcc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'glasses';
+        const newHairStyle = form.querySelector('input[name="profile-hair-style"]:checked')?.value || 'short_part';
+        const newHairColor = form.querySelector('input[name="profile-hair-color"]:checked')?.value || '#2c2420';
+        const newOutfitType = form.querySelector('input[name="profile-outfit-type"]:checked')?.value || 'student_uniform';
 
         if (this.myPlayer) {
-          this.myPlayer.updateAppearance(newColor, newAcc, newName);
+          this.myPlayer.updateAppearance(newColor, newAcc, newName, {
+            hairStyle: newHairStyle,
+            hairColor: newHairColor,
+            outfitType: newOutfitType,
+            outfitColor: newColor
+          });
           this.updateUserBadgeUI(newName, newColor, newAcc);
 
           if (this.socket) {
             this.socket.emit('player-update-appearance', {
               name: newName,
               color: newColor,
-              accessory: newAcc
+              accessory: newAcc,
+              hairStyle: newHairStyle,
+              hairColor: newHairColor,
+              outfitType: newOutfitType,
+              outfitColor: newColor
             });
           }
         }
@@ -657,7 +795,11 @@ class CozyGame {
                 username: this.currentUser.username,
                 displayName: newName,
                 color: newColor,
-                accessory: newAcc
+                accessory: newAcc,
+                hairStyle: newHairStyle,
+                hairColor: newHairColor,
+                outfitType: newOutfitType,
+                outfitColor: newColor
               })
             });
             const data = await res.json();
@@ -739,6 +881,12 @@ class CozyGame {
         name: selfData.name,
         color: selfData.color,
         accessory: selfData.accessory,
+        hairStyle: selfData.hairStyle || this.currentUser?.hairStyle || 'short_part',
+        hairColor: selfData.hairColor || this.currentUser?.hairColor || '#2c2420',
+        outfitType: selfData.outfitType || this.currentUser?.outfitType || 'student_uniform',
+        outfitColor: selfData.outfitColor || selfData.color || this.currentUser?.outfitColor || '#2b5c8f',
+        pantsColor: selfData.pantsColor || this.currentUser?.pantsColor || '#2c3e50',
+        skinColor: selfData.skinColor || this.currentUser?.skinColor || '#ffd8c9',
         x: selfData.x,
         y: selfData.y,
         z: selfData.z,
@@ -789,7 +937,14 @@ class CozyGame {
     this.socket.on('player-appearance-updated', (data) => {
       const p = this.remotePlayers.get(data.id);
       if (p) {
-        p.updateAppearance(data.color, data.accessory, data.name);
+        p.updateAppearance(data.color, data.accessory, data.name, {
+          hairStyle: data.hairStyle,
+          hairColor: data.hairColor,
+          outfitType: data.outfitType,
+          outfitColor: data.outfitColor,
+          pantsColor: data.pantsColor,
+          skinColor: data.skinColor
+        });
       }
     });
 
@@ -858,6 +1013,15 @@ class CozyGame {
       if (this.currentFCCategory === 'custom') {
         this.renderFlashcard();
       }
+    });
+
+    // Study Leaderboard & Focus Time Rankings Sync (Feature 5)
+    this.socket.on('study-leaderboard-sync', (list) => {
+      this.studyLeaderboardData = list || [];
+      if (this.world && this.world.updateStudyLeaderboardTexture) {
+        this.world.updateStudyLeaderboardTexture(this.studyLeaderboardData);
+      }
+      this.updateLeaderboardModalUI();
     });
 
     // Multi-room synchronization
@@ -961,6 +1125,12 @@ class CozyGame {
       name: data.name,
       color: data.color,
       accessory: data.accessory,
+      hairStyle: data.hairStyle || 'short_part',
+      hairColor: data.hairColor || '#2c2420',
+      outfitType: data.outfitType || 'student_uniform',
+      outfitColor: data.outfitColor || data.color || '#2b5c8f',
+      pantsColor: data.pantsColor || '#2c3e50',
+      skinColor: data.skinColor || '#ffd8c9',
       x: data.x,
       y: data.y,
       z: data.z,
@@ -1344,6 +1514,18 @@ class CozyGame {
       if (this.pomoState !== 'RUNNING') return;
       this.pomoTimeLeft--;
 
+      // Accumulate 1 minute study focus in database
+      if (this.pomoMode === 'WORK') {
+        this.pomoSecondsFocused = (this.pomoSecondsFocused || 0) + 1;
+        if (this.pomoSecondsFocused >= 60) {
+          this.pomoSecondsFocused = 0;
+          this.myStudyMinutes = (this.myStudyMinutes || 0) + 1;
+          if (this.socket) {
+            this.socket.emit('study-focus-tick', { minutes: 1 });
+          }
+        }
+      }
+
       if (this.pomoTimeLeft <= 0) {
         // Switch between WORK and BREAK
         cozyAudio.playPomodoroBell();
@@ -1351,6 +1533,9 @@ class CozyGame {
           this.pomoMode = 'BREAK';
           this.pomoTimeLeft = 5 * 60;
           this.addPomodoroTomato();
+          if (this.socket) {
+            this.socket.emit('study-focus-tick', { minutes: 5 });
+          }
           this.showToast('🎉 Hoàn thành phiên Pomodoro 25 phút! (+1 🍅 Cà Chua, +25 🌟 Điểm Tri Thức)');
         } else {
           this.pomoMode = 'WORK';
@@ -4543,18 +4728,25 @@ class CozyGame {
         { q: 'Comprehensive (adj)', a: 'Toàn diện, bao quát và đầy đủ chi tiết.<br><em>Ví dụ: A comprehensive guide to final exam preparation.</em>', badge: '🇬🇧 TOEIC' },
         { q: 'Persist (v)', a: 'Kiên trì, bền bỉ không bỏ cuộc trước khó khăn.<br><em>Ví dụ: If you persist with flashcard reviews, high scores will follow!</em>', badge: '🇬🇧 TOEIC' }
       ],
+      it: [
+        { q: 'REST API hoạt động theo nguyên lý nào?', a: 'Kiến trúc không trạng thái (Stateless), sử dụng chuẩn HTTP (GET, POST, PUT, DELETE) để trao đổi dữ liệu dạng JSON giữa Client và Server.', badge: '💻 LẬP TRÌNH & WEB' },
+        { q: 'Độ phức tạp O(log n) thường xuất hiện trong thuật toán nào?', a: 'Tìm kiếm nhị phân (Binary Search) trên mảng đã sắp xếp hoặc thao tác trên Cây tìm kiếm nhị phân cân bằng (AVL, Red-Black Tree).', badge: '💻 CẤU TRÚC DỮ LIỆU' },
+        { q: '4 Tính chất cốt lõi của Lập trình Hướng đối tượng (OOP)?', a: '1. Đóng gói (Encapsulation)<br>2. Kế thừa (Inheritance)<br>3. Đa hình (Polymorphism)<br>4. Trừu tượng (Abstraction)', badge: '💻 KIẾN TRÚC PHẦN MỀM' },
+        { q: 'Git rebase khác Git merge ở điểm nào?', a: 'Git merge tạo commit gộp bảo toàn lịch sử phân nhánh, trong khi Git rebase viết lại lịch sử commit thành một đường thẳng gọn gàng.', badge: '💻 KỸ NĂNG DEV' },
+        { q: 'Mô hình Transformer trong AI hoạt động dựa trên cơ chế gì?', a: 'Cơ chế Tự chú ý (Self-Attention Mechanism), cho phép mô hình xử lý song song toàn bộ chuỗi văn bản và hiểu ngữ cảnh sâu rộng.', badge: '💻 TRÍ TUỆ NHÂN TẠO' }
+      ],
+      science: [
+        { q: 'Ý nghĩa hình học của Đạo hàm cấp 1 tại một điểm?', a: 'Hệ số góc của tiếp tuyến với đồ thị hàm số tại điểm đó (cho biết tốc độ và chiều biến thiên của hàm số).', badge: '📐 TOÁN GIẢI TÍCH' },
+        { q: 'Định lý Bayes trong Xác suất thống kê?', a: 'Công thức tính xác suất hậu nghiệm P(A|B) = [P(B|A) * P(A)] / P(B), nền tảng của Machine Learning và phân tích rủi ro.', badge: '📐 XÁC SUẤT THỐNG KÊ' },
+        { q: 'Định luật II Newton phát biểu như thế nào?', a: 'Gia tốc của một vật tỉ lệ thuận với hợp lực tác dụng và tỉ lệ nghịch với khối lượng của vật: F = m * a.', badge: '📐 VẬT LÝ ĐẠI CƯƠNG' },
+        { q: 'Định thức ma trận vuông (Determinant) bằng 0 nói lên điều gì?', a: 'Ma trận đó suy biến (không khả nghịch), các hàng hoặc cột phụ thuộc tuyến tính, hệ phương trình không có nghiệm duy nhất.', badge: '📐 ĐẠI SỐ TUYẾN TÍNH' }
+      ],
       dtu: [
         { q: 'Triết lý giáo dục & Sứ mệnh cốt lõi của ĐH Duy Tân?', a: 'Triết lý: "Nhân văn - Dân tộc - Dân chủ - Đổi mới - Sáng tạo".<br>Sứ mệnh: Đào tạo nhân lực chất lượng cao, hội nhập quốc tế.', badge: '🎓 DTU KNOWLEDGE' },
         { q: 'Ngày thành lập Đại học Duy Tân là ngày nào?', a: 'Ngày 11 tháng 11 năm 1994, sáng lập bởi NGƯT. Lê Công Cơ.', badge: '🎓 DTU KNOWLEDGE' },
         { q: 'Quy tắc 30/70 trong ôn thi Đại học là gì?', a: '30% thời gian củng cố lý thuyết trọng tâm, 70% luyện đề thực tế và làm Flashcards ghi nhớ.', badge: '🎓 BÍ KÍP THI CỬ' },
         { q: 'Khuôn viên Hòa Khánh Nam của DTU quy tụ các ngành nào?', a: 'Khối ngành Công nghệ Thông tin, Kỹ thuật - Xây dựng, Viện Nghiên cứu Đào tạo Việt - Anh.', badge: '🎓 CƠ SỞ DTU' },
         { q: 'Cổng thông tin MyDTU dùng để làm gì?', a: 'Xem thời khóa biểu, tra cứu điểm thi, đăng ký tín chỉ và theo dõi học bổng sinh viên.', badge: '🎓 HỆ THỐNG DTU' }
-      ],
-      logic: [
-        { q: 'Một con ốc sên trèo cây cau 10m. Ngày trèo 3m, đêm tụt 2m. Hỏi sau mấy ngày ốc sên chạm đỉnh?', a: 'Sau 8 ngày! Vì sang ngày thứ 8 nó leo thêm 3m là chạm đúng đỉnh 10m và không bị tụt nữa.', badge: '🧠 ĐỐ MẸO' },
-        { q: 'Cái gì có thể đi khắp thế gian nhưng cả đời chỉ ở yên một góc?', a: 'Con tem bưu chính (Postage stamp) dán trên góc bao thư!', badge: '🧠 ĐỐ MẸO' },
-        { q: 'Trong một phòng có 3 người, nếu 2 người bắt tay nhau thì có bao nhiêu cái bắt tay?', a: 'Chỉ có 1 cái bắt tay duy nhất giữa 2 người đó!', badge: '🧠 TƯ DUY' },
-        { q: 'Tháng nào trong năm có 28 ngày?', a: 'Tất cả 12 tháng! Vì tháng nào cũng có ít nhất 28 ngày.', badge: '🧠 HỎI XOÁY' }
       ]
     };
 
@@ -4775,6 +4967,37 @@ class CozyGame {
     const myName = (this.myPlayer ? this.myPlayer.name : 'Bạn nhỏ');
     if (myNameEl) myNameEl.textContent = myName;
     if (myPtsEl) myPtsEl.textContent = `${this.studyPoints} 🌟 (${this.studyTomatoes} 🍅)`;
+
+    // Dynamic Top 1-3 Leaderboard from database
+    const fameList = document.querySelector('.hall-of-fame-list');
+    if (fameList && this.studyLeaderboardData && this.studyLeaderboardData.length > 0) {
+      const top3 = this.studyLeaderboardData.slice(0, 3);
+      fameList.innerHTML = '';
+      const medals = ['🥇 1', '🥈 2', '🥉 3'];
+      top3.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = `fame-row rank-${idx + 1}`;
+        row.innerHTML = `
+          <span class="fame-rank">${medals[idx] || (idx + 1)}</span>
+          <span class="fame-name">${this.escapeHTML(item.displayName)}</span>
+          <span class="fame-pts">${item.studyTimeMinutes || 0} phút ⏱️</span>
+        `;
+        fameList.appendChild(row);
+      });
+
+      // Self row
+      const myUsername = (this.currentUser ? this.currentUser.username : '');
+      const myEntry = this.studyLeaderboardData.find(u => u.username === myUsername);
+      const myMinutes = myEntry ? (myEntry.studyTimeMinutes || 0) : (this.myStudyMinutes || 0);
+      const selfRow = document.createElement('div');
+      selfRow.className = 'fame-row rank-me';
+      selfRow.innerHTML = `
+        <span class="fame-rank">⭐ Bạn</span>
+        <span class="fame-name">${this.escapeHTML(myName)}</span>
+        <span class="fame-pts">${myMinutes} phút ⏱️ (${this.studyTomatoes} 🍅)</span>
+      `;
+      fameList.appendChild(selfRow);
+    }
 
     const configs = [
       { id: 'btn-equip-glasses', acc: 'glasses', cost: 30, name: 'Kính Cận Tri Thức' },

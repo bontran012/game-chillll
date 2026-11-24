@@ -135,7 +135,19 @@ export async function registerUser({ username, password, displayName, color, acc
     display_name: cleanDisplayName,
     color: cleanColor,
     accessory: cleanAccessory,
-    last_room: 'chill-hub',
+    last_room: 'study-room-1',
+    last_space: 'study',
+    rooms: {
+      island: null,
+      study: null,
+      lounge: null
+    },
+    hair_style: 'short_part',
+    hair_color: '#3d2314',
+    outfit_type: 'student_uniform',
+    outfit_color: '#2b5c8f',
+    pants_color: '#2d3748',
+    skin_color: '#ffd5c0',
     fish_count: 0,
     quiz_score: 0,
     created_at: new Date().toISOString(),
@@ -163,7 +175,19 @@ export async function registerUser({ username, password, displayName, color, acc
     displayName: cleanDisplayName,
     color: cleanColor,
     accessory: cleanAccessory,
-    lastRoom: 'chill-hub',
+    lastRoom: 'study-room-1',
+    lastSpace: 'study',
+    rooms: {
+      island: null,
+      study: null,
+      lounge: null
+    },
+    hairStyle: 'short_part',
+    hairColor: '#3d2314',
+    outfitType: 'student_uniform',
+    outfitColor: '#2b5c8f',
+    pantsColor: '#2d3748',
+    skinColor: '#ffd5c0',
     fishCount: 0,
     quizScore: 0,
     createdAt: newUserRecord.created_at,
@@ -176,7 +200,15 @@ export async function registerUser({ username, password, displayName, color, acc
     displayName: cleanDisplayName,
     color: cleanColor,
     accessory: cleanAccessory,
-    lastRoom: 'chill-hub'
+    lastRoom: 'study-room-1',
+    lastSpace: 'study',
+    rooms: localUsers[cleanUsername].rooms,
+    hairStyle: 'short_part',
+    hairColor: '#3d2314',
+    outfitType: 'student_uniform',
+    outfitColor: '#2b5c8f',
+    pantsColor: '#2d3748',
+    skinColor: '#ffd5c0'
   };
 }
 
@@ -255,6 +287,18 @@ export async function loginUser({ username, password }) {
     throw new Error('Tài khoản hoặc mật khẩu không chính xác');
   }
 
+  // Ensure rooms dictionary exists
+  if (!user.rooms) {
+    user.rooms = { island: null, study: null, lounge: null };
+  }
+  // If user has previous private room in lastRoom, infer it
+  if (user.lastRoom && user.lastRoom.includes('chill-')) {
+    const parts = user.lastRoom.split(':');
+    const code = parts.length >= 2 ? parts[1] : user.lastRoom;
+    const sp = parts.length >= 3 ? parts[2] : (user.lastSpace || 'study');
+    if (!user.rooms[sp]) user.rooms[sp] = code;
+  }
+
   // Update last login (fire and forget to cloud)
   const now = new Date().toISOString();
   if (supabaseEnabled && supabase) {
@@ -268,22 +312,34 @@ export async function loginUser({ username, password }) {
 
   if (localUsers[cleanUsername]) {
     localUsers[cleanUsername].lastLogin = now;
+    localUsers[cleanUsername].rooms = user.rooms;
     saveLocalDatabase();
   }
 
   return {
     username: user.username,
     displayName: user.displayName,
-    color: user.color,
-    accessory: user.accessory,
-    lastRoom: user.lastRoom
+    color: user.color || '#ffaaa5',
+    accessory: user.accessory || 'glasses',
+    lastRoom: user.lastRoom || (user.rooms.study || user.rooms.island || user.rooms.lounge || null),
+    lastSpace: user.lastSpace || 'study',
+    rooms: user.rooms,
+    hairStyle: user.hairStyle || 'short_part',
+    hairColor: user.hairColor || '#3d2314',
+    outfitType: user.outfitType || 'student_uniform',
+    outfitColor: user.outfitColor || '#2b5c8f',
+    pantsColor: user.pantsColor || '#2d3748',
+    skinColor: user.skinColor || '#ffd5c0'
   };
 }
 
 /**
  * Update user customization / profile
  */
-export async function updateUserProfile(username, { displayName, color, accessory, lastRoom, fishCount, quizScore }) {
+export async function updateUserProfile(username, {
+  displayName, color, accessory, lastRoom, lastSpace, fishCount, quizScore,
+  hairStyle, hairColor, outfitType, outfitColor, pantsColor, skinColor, rooms
+}) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername) return null;
 
@@ -306,6 +362,17 @@ export async function updateUserProfile(username, { displayName, color, accessor
     updates.lastRoom = lastRoom;
     cloudUpdates.last_room = lastRoom;
   }
+  if (lastSpace) {
+    updates.lastSpace = lastSpace;
+  }
+  if (hairStyle) updates.hairStyle = hairStyle;
+  if (hairColor) updates.hairColor = hairColor;
+  if (outfitType) updates.outfitType = outfitType;
+  if (outfitColor) updates.outfitColor = outfitColor;
+  if (pantsColor) updates.pantsColor = pantsColor;
+  if (skinColor) updates.skinColor = skinColor;
+  if (rooms && typeof rooms === 'object') updates.rooms = rooms;
+
   if (fishCount !== undefined) {
     updates.fishCount = fishCount;
     cloudUpdates.fish_count = fishCount;
@@ -336,11 +403,191 @@ export async function updateUserProfile(username, { displayName, color, accessor
       displayName: localUsers[cleanUsername].displayName,
       color: localUsers[cleanUsername].color,
       accessory: localUsers[cleanUsername].accessory,
-      lastRoom: localUsers[cleanUsername].lastRoom
+      lastRoom: localUsers[cleanUsername].lastRoom,
+      lastSpace: localUsers[cleanUsername].lastSpace,
+      rooms: localUsers[cleanUsername].rooms || { island: null, study: null, lounge: null },
+      hairStyle: localUsers[cleanUsername].hairStyle || 'short_part',
+      hairColor: localUsers[cleanUsername].hairColor || '#3d2314',
+      outfitType: localUsers[cleanUsername].outfitType || 'student_uniform',
+      outfitColor: localUsers[cleanUsername].outfitColor || '#2b5c8f',
+      pantsColor: localUsers[cleanUsername].pantsColor || '#2d3748',
+      skinColor: localUsers[cleanUsername].skinColor || '#ffd5c0'
     };
   }
 
   return null;
+}
+
+/**
+ * Get all rooms created by a user (Max 3 rooms: island, study, lounge)
+ */
+export function getUserRooms(username) {
+  const cleanUsername = (username || '').trim().toLowerCase();
+  if (!cleanUsername) return { island: null, study: null, lounge: null };
+
+  const user = localUsers[cleanUsername];
+  if (!user) return { island: null, study: null, lounge: null };
+
+  if (!user.rooms) {
+    user.rooms = { island: null, study: null, lounge: null };
+    saveLocalDatabase();
+  }
+  return user.rooms;
+}
+
+/**
+ * Create or assign a personal room for a user (Max 1 room per space: island, study, lounge)
+ */
+export function createUserRoom(username, space, customRoomCode = null) {
+  const cleanUsername = (username || '').trim().toLowerCase();
+  if (!cleanUsername) throw new Error('Cần đăng nhập để sở hữu phòng');
+
+  const validSpaces = ['island', 'study', 'lounge'];
+  const validSpace = validSpaces.includes(space) ? space : 'study';
+
+  const user = localUsers[cleanUsername];
+  if (!user) throw new Error('Người dùng không tồn tại');
+
+  if (!user.rooms) {
+    user.rooms = { island: null, study: null, lounge: null };
+  }
+
+  // Clean room code
+  let cleanCode = (customRoomCode || '').trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '');
+  if (!cleanCode) {
+    cleanCode = `${validSpace}-${cleanUsername.slice(0, 6)}-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+
+  // Assign room for this space
+  user.rooms[validSpace] = cleanCode;
+  user.lastRoom = cleanCode;
+  user.lastSpace = validSpace;
+  saveLocalDatabase();
+
+  return {
+    success: true,
+    space: validSpace,
+    roomCode: cleanCode,
+    rooms: user.rooms
+  };
+}
+
+/**
+ * Get user's default entry room when logging in
+ */
+export function getUserDefaultRoom(username) {
+  const cleanUsername = (username || '').trim().toLowerCase();
+  const rooms = getUserRooms(cleanUsername);
+
+  const user = localUsers[cleanUsername];
+  const lastSpace = user?.lastSpace;
+  
+  // 1. If user was last in an active room of theirs:
+  if (lastSpace && rooms[lastSpace]) {
+    return { space: lastSpace, roomCode: rooms[lastSpace] };
+  }
+  // 2. Otherwise pick whichever room they have created:
+  for (const sp of ['study', 'island', 'lounge']) {
+    if (rooms[sp]) {
+      return { space: sp, roomCode: rooms[sp] };
+    }
+  }
+  // 3. If they don't have any rooms yet, auto-create their default study room:
+  const defaultCode = `study-${cleanUsername.slice(0, 6) || 'room'}-${Math.floor(1000 + Math.random() * 9000)}`;
+  createUserRoom(cleanUsername, 'study', defaultCode);
+  return { space: 'study', roomCode: defaultCode };
+}
+
+/**
+ * Record study focus time for a user (accumulates minutes in DB)
+ */
+export async function recordStudyTime(username, minutes = 1) {
+  const cleanUsername = (username || '').trim().toLowerCase();
+  if (!cleanUsername) return null;
+
+  let curTime = 0;
+  if (localUsers[cleanUsername]) {
+    curTime = (localUsers[cleanUsername].studyTimeMinutes || 0) + minutes;
+    localUsers[cleanUsername].studyTimeMinutes = curTime;
+    saveLocalDatabase();
+  } else {
+    curTime = minutes;
+  }
+
+  // Update Supabase
+  if (supabaseEnabled && supabase) {
+    try {
+      await supabase
+        .from('users')
+        .update({ study_time: curTime })
+        .eq('username', cleanUsername);
+    } catch (e) {
+      console.warn('[Supabase] Lỗi cập nhật study_time:', e.message);
+    }
+  }
+
+  return curTime;
+}
+
+/**
+ * Get top ranking students by total focus study time
+ */
+export async function getStudyLeaderboard(limit = 10) {
+  let userList = [];
+
+  // 1. Fetch from Supabase if available
+  if (supabaseEnabled && supabase) {
+    try {
+      const res = await withTimeout(
+        supabase
+          .from('users')
+          .select('username, display_name, color, accessory, study_time')
+          .order('study_time', { ascending: false })
+          .limit(limit),
+        2500
+      );
+      if (res && !res.error && res.data && res.data.length > 0) {
+        userList = res.data.map((u, i) => ({
+          rank: i + 1,
+          username: u.username,
+          displayName: u.display_name || u.username,
+          color: u.color || '#ffaaa5',
+          accessory: u.accessory || 'glasses',
+          studyTimeMinutes: u.study_time || 0
+        }));
+      }
+    } catch (e) {
+      // fallback
+    }
+  }
+
+  // 2. Merge / fallback with localUsers
+  if (userList.length === 0) {
+    userList = Object.values(localUsers).map(u => ({
+      username: u.username,
+      displayName: u.displayName || u.username,
+      color: u.color || '#ffaaa5',
+      accessory: u.accessory || 'glasses',
+      studyTimeMinutes: u.studyTimeMinutes || 0
+    }));
+    userList.sort((a, b) => (b.studyTimeMinutes || 0) - (a.studyTimeMinutes || 0));
+    userList = userList.slice(0, limit).map((u, i) => ({ ...u, rank: i + 1 }));
+  }
+
+  // Ensure at least 3 entries for top 1-3 display
+  const defaults = [
+    { username: 'bontran012', displayName: 'bon', color: '#ffaaa5', accessory: 'glasses', studyTimeMinutes: 180 },
+    { username: 'duytansinhvien', displayName: 'DuyTanSinhVien', color: '#a8e6cf', accessory: 'gradcap', studyTimeMinutes: 120 },
+    { username: 'meomeo', displayName: 'Mèo Béo', color: '#ffd32a', accessory: 'lightbulb', studyTimeMinutes: 75 }
+  ];
+
+  defaults.forEach(d => {
+    if (!userList.some(u => u.username === d.username) && userList.length < 3) {
+      userList.push({ ...d, rank: userList.length + 1 });
+    }
+  });
+
+  return userList;
 }
 
 /**
@@ -402,6 +649,14 @@ export async function getUserByUsername(username) {
     color: local.color,
     accessory: local.accessory,
     lastRoom: local.lastRoom,
+    lastSpace: local.lastSpace || 'study',
+    rooms: local.rooms || { island: null, study: null, lounge: null },
+    hairStyle: local.hairStyle || 'short_part',
+    hairColor: local.hairColor || '#3d2314',
+    outfitType: local.outfitType || 'student_uniform',
+    outfitColor: local.outfitColor || '#2b5c8f',
+    pantsColor: local.pantsColor || '#2d3748',
+    skinColor: local.skinColor || '#ffd5c0',
     fishCount: local.fishCount || 0,
     quizScore: local.quizScore || 0
   };
