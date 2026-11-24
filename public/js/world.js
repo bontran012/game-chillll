@@ -1378,6 +1378,7 @@ export class CozyWorld {
           z: sitZ,
           rot: sitRot,
           room: 'study',
+          isDesk: true,
           label: s.label
         };
 
@@ -1515,6 +1516,7 @@ export class CozyWorld {
         z: spotWorldZ,
         rot: armRot,
         room: 'study',
+        isDesk: false,
         label: `Ghế bành thư giãn ${idx + 1}`
       };
       this.sitSpots.push(armSpot);

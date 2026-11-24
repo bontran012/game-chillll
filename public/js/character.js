@@ -1282,19 +1282,27 @@ export class CozyCharacter {
           this.rightCalf.rotation.set(Math.PI / 1.3, 0.3, 0);
         }
 
-        if (this.isTyping || this.isAtDesk) {
-          // Writing/Typing at study desk workstation
+        if (this.isAtDesk) {
+          // Writing/Typing at study desk workstation (Only when seated in front of a real desk & laptop!)
           this.torsoGroup.rotation.x = THREE.MathUtils.lerp(this.torsoGroup.rotation.x, 0.12, 0.1);
-          const typeTick = this.walkAnimTime * 12;
-          this.leftArm.rotation.set(-1.12, 0.1, 0.22);
-          this.rightArm.rotation.set(-1.12, -0.1, -0.22);
-          this.leftHand.position.y = -0.33 + Math.sin(typeTick) * 0.018;
-          this.rightHand.position.y = -0.33 + Math.cos(typeTick) * 0.018;
+          if (this.isTyping) {
+            const typeTick = this.walkAnimTime * 12;
+            this.leftArm.rotation.set(-1.12, 0.1, 0.22);
+            this.rightArm.rotation.set(-1.12, -0.1, -0.22);
+            this.leftHand.position.y = -0.33 + Math.sin(typeTick) * 0.018;
+            this.rightHand.position.y = -0.33 + Math.cos(typeTick) * 0.018;
+          } else {
+            // Seated at desk, hands resting naturally on table
+            this.leftArm.rotation.set(-0.92, 0.08, 0.18);
+            this.rightArm.rotation.set(-0.92, -0.08, -0.18);
+            this.leftHand.position.y = -0.33;
+            this.rightHand.position.y = -0.33;
+          }
         } else {
-          // Relaxed sitting on armchair / sofa / bench
+          // Relaxed sitting on armchair / sofa / bench / floor (Hands resting peacefully in lap / by armrests)
           this.torsoGroup.rotation.x = THREE.MathUtils.lerp(this.torsoGroup.rotation.x, -0.06, 0.1);
-          this.leftArm.rotation.set(-0.75, 0.05, 0.20);
-          this.rightArm.rotation.set(-0.75, -0.05, -0.20);
+          this.leftArm.rotation.set(-0.22, 0.06, 0.22);
+          this.rightArm.rotation.set(-0.22, -0.06, -0.22);
           this.leftHand.position.y = -0.33;
           this.rightHand.position.y = -0.33;
         }

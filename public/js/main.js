@@ -1580,9 +1580,8 @@ class CozyGame {
     if (isWorking) {
       if (this.myPlayer) {
         this.myPlayer.setFocusStatus(`🍅 Tập trung (${str})`);
-        if (this.myPlayer.isSitting && this.currentRoom === 'study') {
+        if (this.myPlayer.isSitting && this.myPlayer.isAtDesk) {
           this.myPlayer.isTyping = true;
-          this.myPlayer.isAtDesk = true;
         }
       }
       if (this.socket && (!this.lastSentFocus || Date.now() - this.lastSentFocus > 12000)) {
@@ -2436,10 +2435,8 @@ class CozyGame {
         this.showToast(`Đã ngồi vào ${label}! 🪑`);
       } else {
         this.myPlayer.sitY = 0;
-        this.myPlayer.isAtDesk = (this.currentRoom === 'study');
-        if (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK') {
-          this.myPlayer.isTyping = true;
-        }
+        this.myPlayer.isAtDesk = false;
+        this.myPlayer.isTyping = false;
         this.showToast(this.currentRoom === 'study' ? 'Bạn đang ngồi học tập chăm chỉ... 🍅' : 'Bạn đang ngồi thư giãn... 🍃');
       }
     } else {
@@ -2466,10 +2463,8 @@ class CozyGame {
       this.pendingSitSpot = null;
       this.myPlayer.isMoving = false;
       this.myPlayer.isSitting = true;
-      this.myPlayer.isAtDesk = (spot.room === 'study');
-      if (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK') {
-        this.myPlayer.isTyping = true;
-      }
+      this.myPlayer.isAtDesk = !!spot.isDesk;
+      this.myPlayer.isTyping = !!(spot.isDesk && this.pomoState === 'RUNNING' && this.pomoMode === 'WORK');
       this.myPlayer.sitY = spot.y !== undefined ? spot.y : 0.46;
       this.myPlayer.group.position.set(spot.x, this.myPlayer.sitY, spot.z);
       if (spot.rot !== undefined) {
@@ -4009,10 +4004,8 @@ class CozyGame {
         this.clickTarget = null;
         this.myPlayer.isMoving = false;
         this.myPlayer.isSitting = true;
-        this.myPlayer.isAtDesk = (spot.room === 'study');
-        if (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK') {
-          this.myPlayer.isTyping = true;
-        }
+        this.myPlayer.isAtDesk = !!spot.isDesk;
+        this.myPlayer.isTyping = !!(spot.isDesk && this.pomoState === 'RUNNING' && this.pomoMode === 'WORK');
         this.myPlayer.sitY = spot.y !== undefined ? spot.y : 0.46;
         this.myPlayer.group.position.set(spot.x, this.myPlayer.sitY, spot.z);
         if (spot.rot !== undefined) {
