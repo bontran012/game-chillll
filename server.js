@@ -636,25 +636,37 @@ io.on('connection', (socket) => {
       }
     }
 
-    // Initial player state
-    const angle = Math.random() * Math.PI * 2;
-    const distance = 2.5 + Math.random() * 2;
-    const spawnX = Math.cos(angle) * distance;
-    const spawnZ = Math.sin(angle) * distance;
+    // Initial player safe spawn state based on 3D space
+    let spawnX = 0, spawnZ = 4.3, spawnRot = Math.PI;
+    if (roomConfig.space === 'study') {
+      // Safe wide central walkway in front of entrance & TV: x = [-0.8, 0.8], z = [4.0, 4.6]
+      spawnX = (Math.random() - 0.5) * 1.6;
+      spawnZ = 4.3 + (Math.random() - 0.5) * 0.6;
+      spawnRot = Math.PI;
+    } else if (roomConfig.space === 'lounge') {
+      spawnX = (Math.random() - 0.5) * 1.6;
+      spawnZ = 3.6 + (Math.random() - 0.5) * 0.6;
+      spawnRot = Math.PI;
+    } else {
+      // Island campfire clearing
+      spawnX = 2.0 + (Math.random() - 0.5) * 1.6;
+      spawnZ = 3.0 + (Math.random() - 0.5) * 1.6;
+      spawnRot = 0;
+    }
 
     players[socket.id] = {
       id: socket.id,
       clientId: data.clientId || null,
       username: data.username || null,
       name: (data.name || 'Bạn nhỏ').substring(0, 16),
-      color: data.color || '#ffb7b2',
-      accessory: data.accessory || 'sprout',
+      color: data.color || '#2b5c8f',
+      accessory: data.accessory || 'none',
       hairStyle: data.hairStyle || 'short_part',
-      hairColor: data.hairColor || '#3d2314',
+      hairColor: data.hairColor || '#2c2420',
       outfitType: data.outfitType || 'student_uniform',
       outfitColor: data.outfitColor || '#2b5c8f',
-      pantsColor: data.pantsColor || '#2d3748',
-      skinColor: data.skinColor || '#ffd5c0',
+      pantsColor: data.pantsColor || '#2c3e50',
+      skinColor: data.skinColor || '#ffd8c9',
       room: room,
       roomCode: roomConfig.roomCode,
       space: roomConfig.space,
@@ -662,7 +674,7 @@ io.on('connection', (socket) => {
       x: spawnX,
       y: 0,
       z: spawnZ,
-      rotation: angle + Math.PI,
+      rotation: spawnRot,
       isMoving: false,
       isSitting: false
     };
@@ -835,19 +847,17 @@ io.on('connection', (socket) => {
     players[socket.id].isPrivate = targetConfig.isPrivate;
     socket.join(newRoom);
 
-    // Initial spawn coordinates for the 3D space
-    let spawnX = 0, spawnZ = 0;
+    // Initial safe spawn coordinates for the 3D space
+    let spawnX = 0, spawnZ = 4.3;
     if (targetConfig.space === 'study') {
-      spawnX = (Math.random() - 0.5) * 2;
-      spawnZ = 3.5 + Math.random() * 0.5;
+      spawnX = (Math.random() - 0.5) * 1.6;
+      spawnZ = 4.3 + (Math.random() - 0.5) * 0.6;
     } else if (targetConfig.space === 'lounge') {
-      spawnX = (Math.random() - 0.5) * 3;
-      spawnZ = 2 + Math.random() * 1.5;
+      spawnX = (Math.random() - 0.5) * 1.6;
+      spawnZ = 3.6 + (Math.random() - 0.5) * 0.6;
     } else {
-      const angle = Math.random() * Math.PI * 2;
-      const distance = 2.5 + Math.random() * 2;
-      spawnX = Math.cos(angle) * distance;
-      spawnZ = Math.sin(angle) * distance;
+      spawnX = 2.0 + (Math.random() - 0.5) * 1.6;
+      spawnZ = 3.0 + (Math.random() - 0.5) * 1.6;
     }
     players[socket.id].x = spawnX;
     players[socket.id].y = 0;

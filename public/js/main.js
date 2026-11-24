@@ -6,16 +6,12 @@ import { cozyAudio } from './audio.js';
 
 function getAccessoryEmoji(acc) {
   switch (acc) {
-    case 'crown': return '👑';
+    case 'none': return '👤';
     case 'glasses': return '👓';
     case 'gradcap': return '🎓';
     case 'lightbulb': return '💡';
-    case 'cat': return '🐱';
-    case 'mushroom': return '🍄';
-    case 'flower': return '🌼';
-    case 'frog': return '🐸';
-    case 'sprout':
-    default: return '🌿';
+    case 'crown': return '👑';
+    default: return '👤';
   }
 }
 
@@ -192,7 +188,7 @@ class CozyGame {
 
     const updateRegPreview = () => {
       const color = registerForm.querySelector('input[name="reg-color"]:checked')?.value || '#ffaaa5';
-      const acc = registerForm.querySelector('input[name="reg-accessory"]:checked')?.value || 'sprout';
+      const acc = registerForm.querySelector('input[name="reg-accessory"]:checked')?.value || 'none';
       const name = regNameInput.value.trim() || 'Bạn nhỏ';
       if (regCircle) regCircle.style.backgroundColor = color;
       if (regEmoji) regEmoji.textContent = getAccessoryEmoji(acc);
@@ -374,7 +370,7 @@ class CozyGame {
     const welcomeText = document.getElementById('lobby-welcome-text');
 
     if (avatarCircle) avatarCircle.style.backgroundColor = config.color || '#ffaaa5';
-    if (avatarEmoji) avatarEmoji.textContent = getAccessoryEmoji(config.accessory || 'sprout');
+    if (avatarEmoji) avatarEmoji.textContent = getAccessoryEmoji(config.accessory || 'none');
     if (welcomeText) welcomeText.textContent = `Chào mừng ${config.name}! 👋`;
 
     // Detect invite link query params (?room=xyz&space=study)
@@ -709,7 +705,7 @@ class CozyGame {
 
     const updateProfPreview = () => {
       const color = form.querySelector('input[name="profile-color"]:checked')?.value || '#2b5c8f';
-      const acc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'glasses';
+      const acc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'none';
       const name = profNameInput.value.trim() || 'Bạn nhỏ';
       if (profCircle) profCircle.style.backgroundColor = color;
       if (profEmoji) profEmoji.textContent = getAccessoryEmoji(acc);
@@ -759,7 +755,7 @@ class CozyGame {
         e.preventDefault();
         const newName = document.getElementById('profile-name-input').value.trim();
         const newColor = form.querySelector('input[name="profile-color"]:checked')?.value || '#2b5c8f';
-        const newAcc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'glasses';
+        const newAcc = form.querySelector('input[name="profile-accessory"]:checked')?.value || 'none';
         const newHairStyle = form.querySelector('input[name="profile-hair-style"]:checked')?.value || 'short_part';
         const newHairColor = form.querySelector('input[name="profile-hair-color"]:checked')?.value || '#2c2420';
         const newOutfitType = form.querySelector('input[name="profile-outfit-type"]:checked')?.value || 'student_uniform';
@@ -3945,6 +3941,14 @@ class CozyGame {
   }
 
   resolveStudyMovement(curX, curZ, moveX, moveZ) {
+    // Safety Unstuck: If player is currently inside an obstacle (e.g. from old bad spawn), push toward open center aisle (0, 4.2)
+    if (this.checkStudyCollision(curX, curZ) && (!this.myPlayer || !this.myPlayer.isSitting)) {
+      const dirX = 0 - curX;
+      const dirZ = 4.2 - curZ;
+      const len = Math.hypot(dirX, dirZ) || 1;
+      return { x: curX + (dirX / len) * 0.20, z: curZ + (dirZ / len) * 0.20 };
+    }
+
     const targetX = curX + moveX;
     const targetZ = curZ + moveZ;
 
