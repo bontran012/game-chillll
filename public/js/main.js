@@ -7,6 +7,9 @@ import { cozyAudio } from './audio.js';
 function getAccessoryEmoji(acc) {
   switch (acc) {
     case 'crown': return '👑';
+    case 'glasses': return '👓';
+    case 'gradcap': return '🎓';
+    case 'lightbulb': return '💡';
     case 'cat': return '🐱';
     case 'mushroom': return '🍄';
     case 'flower': return '🌼';
@@ -835,6 +838,28 @@ class CozyGame {
       }
     });
 
+    // Deep Focus & Study Overhead Badge
+    this.socket.on('player-focus-status', (data) => {
+      const p = this.remotePlayers.get(data.id);
+      if (p && p.setFocusStatus) {
+        p.setFocusStatus(data.status);
+      }
+    });
+
+    // Shared Todo List Sync (Feature 1)
+    this.socket.on('todo-sync', (list) => {
+      this.roomTodos = list || [];
+      this.renderTodoNotes();
+    });
+
+    // Custom Shared Flashcards (Feature 6)
+    this.socket.on('flashcard-custom-sync', (cards) => {
+      this.roomCustomCards = cards || [];
+      if (this.currentFCCategory === 'custom') {
+        this.renderFlashcard();
+      }
+    });
+
     // Multi-room synchronization
     this.socket.on('room-switched', (data) => {
       this.currentRoomCode = data.roomCode || this.currentRoomCode || 'public';
@@ -1325,7 +1350,8 @@ class CozyGame {
         if (this.pomoMode === 'WORK') {
           this.pomoMode = 'BREAK';
           this.pomoTimeLeft = 5 * 60;
-          this.showToast('🎉 Hoàn thành phiên Pomodoro 25 phút! Hãy nghỉ ngơi 5 phút nhé! ☕');
+          this.addPomodoroTomato();
+          this.showToast('🎉 Hoàn thành phiên Pomodoro 25 phút! (+1 🍅 Cà Chua, +25 🌟 Điểm Tri Thức)');
         } else {
           this.pomoMode = 'WORK';
           this.pomoTimeLeft = 25 * 60;
@@ -1340,6 +1366,14 @@ class CozyGame {
     if (this.pomoTimer) {
       clearInterval(this.pomoTimer);
       this.pomoTimer = null;
+    }
+    if (this.myPlayer) {
+      this.myPlayer.setFocusStatus(null);
+      this.myPlayer.isTyping = false;
+    }
+    if (this.socket && this.lastSentFocus) {
+      this.lastSentFocus = null;
+      this.socket.emit('study-focus-status', { status: null });
     }
   }
 
@@ -1358,6 +1392,51 @@ class CozyGame {
     }
     if (toggleBtn) {
       toggleBtn.textContent = (this.pomoState === 'RUNNING') ? 'Tạm dừng ⏸️' : 'Bắt đầu ⏱️';
+    }
+
+    // Deep Focus Visuals: screen glow, lamp warmth, typing hands & overhead badge
+    const isWorking = (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK');
+    if (isWorking) {
+      if (this.myPlayer) {
+        this.myPlayer.setFocusStatus(`🍅 Tập trung (${str})`);
+        if (this.myPlayer.isSitting && this.currentRoom === 'study') {
+          this.myPlayer.isTyping = true;
+          this.myPlayer.isAtDesk = true;
+        }
+      }
+      if (this.socket && (!this.lastSentFocus || Date.now() - this.lastSentFocus > 12000)) {
+        this.lastSentFocus = Date.now();
+        this.socket.emit('study-focus-status', { status: `🍅 Tập trung (${str})` });
+      }
+      if (this.world && this.world.studyLamps) {
+        this.world.studyLamps.forEach(lamp => {
+          if (lamp.light) lamp.light.intensity = 1.35;
+        });
+      }
+      if (this.world && this.world.studyLaptops) {
+        this.world.studyLaptops.forEach(lap => {
+          if (lap.screenGlow) lap.screenGlow.material.opacity = 0.95;
+        });
+      }
+    } else {
+      if (this.myPlayer) {
+        this.myPlayer.setFocusStatus(null);
+        this.myPlayer.isTyping = false;
+      }
+      if (this.socket && this.lastSentFocus) {
+        this.lastSentFocus = null;
+        this.socket.emit('study-focus-status', { status: null });
+      }
+      if (this.world && this.world.studyLamps) {
+        this.world.studyLamps.forEach(lamp => {
+          if (lamp.light) lamp.light.intensity = 0.85;
+        });
+      }
+      if (this.world && this.world.studyLaptops) {
+        this.world.studyLaptops.forEach(lap => {
+          if (lap.screenGlow) lap.screenGlow.material.opacity = 0.55;
+        });
+      }
     }
   }
 
@@ -1870,6 +1949,12 @@ class CozyGame {
         case 'KeyE':
           if (this.myPlayer && this.myPlayer.isSitting) {
             this.toggleSit();
+          } else if (this.nearCorkboard) {
+            this.toggleTodoModal();
+          } else if (this.nearLeaderboard) {
+            this.toggleLeaderboardModal();
+          } else if (this.nearBookshelf) {
+            this.toggleFlashcardModal();
           } else if (this.nearNPC) {
             this.openNPCModal();
           } else if (this.nearRemote) {
@@ -2025,6 +2110,33 @@ class CozyGame {
           return;
         }
       }
+
+      // 5. Click Corkboard on back wall (Shared Todo List)
+      if (this.world.studyCorkboardMeshes && this.world.studyCorkboardMeshes.length > 0) {
+        const corkHits = this.raycaster.intersectObjects(this.world.studyCorkboardMeshes, true);
+        if (corkHits.length > 0) {
+          this.toggleTodoModal();
+          return;
+        }
+      }
+
+      // 6. Click Leaderboard Plaque on back wall (Study Points & Streaks)
+      if (this.world.studyLeaderboardMeshes && this.world.studyLeaderboardMeshes.length > 0) {
+        const lbHits = this.raycaster.intersectObjects(this.world.studyLeaderboardMeshes, true);
+        if (lbHits.length > 0) {
+          this.toggleLeaderboardModal();
+          return;
+        }
+      }
+
+      // 7. Click Bookshelves (Interactive Flashcards)
+      if (this.world.studyBookshelves && this.world.studyBookshelves.length > 0) {
+        const bsHits = this.raycaster.intersectObjects(this.world.studyBookshelves, true);
+        if (bsHits.length > 0) {
+          this.toggleFlashcardModal();
+          return;
+        }
+      }
     }
 
     let targets = [];
@@ -2143,10 +2255,16 @@ class CozyGame {
         this.showToast(`Đã ngồi vào ${label}! 🪑`);
       } else {
         this.myPlayer.sitY = 0;
+        this.myPlayer.isAtDesk = (this.currentRoom === 'study');
+        if (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK') {
+          this.myPlayer.isTyping = true;
+        }
         this.showToast(this.currentRoom === 'study' ? 'Bạn đang ngồi học tập chăm chỉ... 🍅' : 'Bạn đang ngồi thư giãn... 🍃');
       }
     } else {
       this.myPlayer.sitY = 0;
+      this.myPlayer.isAtDesk = false;
+      this.myPlayer.isTyping = false;
       this.myPlayer.group.position.y = this.myPlayer.floorY || 0;
       this.showToast('Đã đứng dậy! 🚶');
     }
@@ -2167,6 +2285,10 @@ class CozyGame {
       this.pendingSitSpot = null;
       this.myPlayer.isMoving = false;
       this.myPlayer.isSitting = true;
+      this.myPlayer.isAtDesk = (spot.room === 'study');
+      if (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK') {
+        this.myPlayer.isTyping = true;
+      }
       this.myPlayer.sitY = spot.y !== undefined ? spot.y : 0.46;
       this.myPlayer.group.position.set(spot.x, this.myPlayer.sitY, spot.z);
       if (spot.rot !== undefined) {
@@ -2197,6 +2319,12 @@ class CozyGame {
     if (sitBtn) {
       if (this.myPlayer && this.myPlayer.isSitting) {
         sitBtn.innerHTML = '🚶 Đứng dậy [E]';
+      } else if (this.nearCorkboard) {
+        sitBtn.innerHTML = '📋 Mục Tiêu [E]';
+      } else if (this.nearLeaderboard) {
+        sitBtn.innerHTML = '🏆 Bảng Vàng [E]';
+      } else if (this.nearBookshelf) {
+        sitBtn.innerHTML = '📚 Flashcards [E]';
       } else if (this.nearChair) {
         sitBtn.innerHTML = '🪑 Ngồi [E]';
       } else {
@@ -2803,6 +2931,12 @@ class CozyGame {
       sitBtn.addEventListener('click', () => {
         if (this.myPlayer && this.myPlayer.isSitting) {
           this.toggleSit();
+        } else if (this.nearCorkboard) {
+          this.toggleTodoModal();
+        } else if (this.nearLeaderboard) {
+          this.toggleLeaderboardModal();
+        } else if (this.nearBookshelf) {
+          this.toggleFlashcardModal();
         } else if (this.nearChair) {
           this.sitAtSpot(this.nearChair);
         } else {
@@ -3211,6 +3345,9 @@ class CozyGame {
 
     // 14. Smart TV & Watch Together Controls
     this.setupSmartTV();
+
+    // 15. Study Room Interactive Features (Corkboard, Flashcards, Leaderboard, Deep Focus)
+    this.initStudyFeatures();
   }
 
   setCinemaCamera() {
@@ -3313,7 +3450,17 @@ class CozyGame {
   }
 
   handleTVSync(data) {
-    if (!data || !data.videoId) return;
+    if (!data || !data.videoId) {
+      this.currentTVVideoId = null;
+      const tvIframe = document.getElementById('tv-world-iframe');
+      if (tvIframe) tvIframe.src = '';
+      const tvContainer = document.getElementById('tv-world-container');
+      if (tvContainer) tvContainer.style.display = 'none';
+      if (this.world && this.world.studyTVScreenMesh) {
+        this.world.studyTVScreenMesh.visible = (this.currentRoom === 'study');
+      }
+      return;
+    }
     this.updateTVPlayer(data.videoId, data.title, data.senderName);
   }
 
@@ -3385,6 +3532,9 @@ class CozyGame {
     const shareModal = document.getElementById('share-room-modal');
     const lobbyModal = document.getElementById('room-lobby-modal');
     const authModal = document.getElementById('auth-modal');
+    const todoModal = document.getElementById('todo-board-modal');
+    const flashcardModal = document.getElementById('flashcard-modal');
+    const lbModal = document.getElementById('study-leaderboard-modal');
     if (
       (npcModal && npcModal.style.display !== 'none' && npcModal.style.display !== '') ||
       (tvModal && tvModal.style.display !== 'none' && tvModal.style.display !== '') ||
@@ -3392,7 +3542,10 @@ class CozyGame {
       (adminModal && adminModal.style.display !== 'none' && adminModal.style.display !== '') ||
       (shareModal && shareModal.style.display !== 'none' && shareModal.style.display !== '') ||
       (lobbyModal && lobbyModal.style.display !== 'none' && lobbyModal.style.display !== '') ||
-      (authModal && authModal.style.display !== 'none' && authModal.style.display !== '')
+      (authModal && authModal.style.display !== 'none' && authModal.style.display !== '') ||
+      (todoModal && todoModal.style.display !== 'none' && todoModal.style.display !== '') ||
+      (flashcardModal && flashcardModal.style.display !== 'none' && flashcardModal.style.display !== '') ||
+      (lbModal && lbModal.style.display !== 'none' && lbModal.style.display !== '')
     ) {
       container.style.display = 'none';
       return;
@@ -3661,12 +3814,16 @@ class CozyGame {
     // Check pending chair sit arrival
     if (this.pendingSitSpot) {
       const pDist = Math.hypot(curX - this.pendingSitSpot.x, curZ - this.pendingSitSpot.z);
-      if (pDist < 0.75) {
+      if (pDist < 1.35) {
         const spot = this.pendingSitSpot;
         this.pendingSitSpot = null;
         this.clickTarget = null;
         this.myPlayer.isMoving = false;
         this.myPlayer.isSitting = true;
+        this.myPlayer.isAtDesk = (spot.room === 'study');
+        if (this.pomoState === 'RUNNING' && this.pomoMode === 'WORK') {
+          this.myPlayer.isTyping = true;
+        }
         this.myPlayer.sitY = spot.y !== undefined ? spot.y : 0.46;
         this.myPlayer.group.position.set(spot.x, this.myPlayer.sitY, spot.z);
         if (spot.rot !== undefined) {
@@ -3915,10 +4072,24 @@ class CozyGame {
       }
       this.nearChair = nearestChair;
 
+      // Proximity to Corkboard (x = 7.2, z = -7.78)
+      const distToCork = Math.hypot(curX - 7.2, curZ - (-7.0));
+      this.nearCorkboard = (distToCork < 3.2);
+
+      // Proximity to Leaderboard (x = -7.2, z = -7.78)
+      const distToLB = Math.hypot(curX - (-7.2), curZ - (-7.0));
+      this.nearLeaderboard = (distToLB < 3.2);
+
+      // Proximity to Bookshelves (x = -10.2 or x = 10.2)
+      this.nearBookshelf = ((curX < -8.0 || curX > 8.0) && Math.abs(curZ) < 6.5);
+
       this.updateHUDControlsText();
     } else {
       this.nearRemote = false;
       this.nearChair = null;
+      this.nearCorkboard = false;
+      this.nearLeaderboard = false;
+      this.nearBookshelf = false;
       const tvActionBtn = document.getElementById('tv-action-btn');
       if (tvActionBtn) tvActionBtn.style.display = 'none';
     }
@@ -4202,6 +4373,461 @@ class CozyGame {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.stroke();
+  }
+
+  // ==========================================
+  // STUDY ROOM INTERACTIVE FEATURES (1, 3, 5, 6)
+  // ==========================================
+  initStudyFeatures() {
+    this.loadStudyStats();
+    this.setupStudyTodo();
+    this.setupStudyFlashcards();
+    this.setupStudyLeaderboard();
+  }
+
+  loadStudyStats() {
+    this.studyTomatoes = parseInt(localStorage.getItem('cozy_study_tomatoes') || '0', 10);
+    this.studyPoints = parseInt(localStorage.getItem('cozy_study_points') || '0', 10);
+    this.studyStreak = parseInt(localStorage.getItem('cozy_study_streak') || '1', 10);
+    this.studyUnlocked = JSON.parse(localStorage.getItem('cozy_study_unlocked') || '[]');
+
+    // Streak check
+    const today = new Date().toISOString().slice(0, 10);
+    const lastDate = localStorage.getItem('cozy_study_last_date');
+    if (lastDate && lastDate !== today) {
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      if (lastDate === yesterday) {
+        this.studyStreak += 1;
+      } else {
+        this.studyStreak = 1;
+      }
+    }
+    localStorage.setItem('cozy_study_last_date', today);
+    this.saveStudyStats();
+  }
+
+  saveStudyStats() {
+    localStorage.setItem('cozy_study_tomatoes', this.studyTomatoes);
+    localStorage.setItem('cozy_study_points', this.studyPoints);
+    localStorage.setItem('cozy_study_streak', this.studyStreak);
+    localStorage.setItem('cozy_study_unlocked', JSON.stringify(this.studyUnlocked));
+  }
+
+  addStudyPoints(pts, reason = '') {
+    this.studyPoints += pts;
+    this.saveStudyStats();
+    this.updateLeaderboardModalUI();
+    this.showToast(`+${pts} 🌟 Điểm Tri Thức (${reason})!`);
+  }
+
+  addPomodoroTomato() {
+    this.studyTomatoes += 1;
+    this.addStudyPoints(25, 'Phiên Pomodoro 25p');
+    this.saveStudyStats();
+    this.updateLeaderboardModalUI();
+  }
+
+  // --- Feature 1: Shared Corkboard Todo List ---
+  setupStudyTodo() {
+    this.roomTodos = [];
+    const closeBtn = document.getElementById('close-todo-modal-btn');
+    const modal = document.getElementById('todo-board-modal');
+    if (closeBtn && modal) {
+      closeBtn.addEventListener('click', () => this.closeTodoModal());
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) this.closeTodoModal();
+      });
+    }
+
+    const form = document.getElementById('todo-add-form');
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('todo-input-text');
+        const text = input ? input.value.trim() : '';
+        if (!text) return;
+        const colorRadio = form.querySelector('input[name="todo-color"]:checked');
+        const color = colorRadio ? colorRadio.value : '#fff3b0';
+        if (this.socket) {
+          this.socket.emit('todo-add', { text, color });
+        }
+        if (input) input.value = '';
+        cozyAudio.playEmote();
+      });
+    }
+  }
+
+  toggleTodoModal() {
+    const modal = document.getElementById('todo-board-modal');
+    if (!modal) return;
+    if (modal.style.display === 'none' || modal.style.display === '') {
+      modal.style.display = 'flex';
+      if (this.socket) this.socket.emit('todo-get');
+      this.renderTodoNotes();
+      cozyAudio.playEmote();
+    } else {
+      this.closeTodoModal();
+    }
+    this.updateTVScreenProjection();
+  }
+
+  closeTodoModal() {
+    const modal = document.getElementById('todo-board-modal');
+    if (modal) modal.style.display = 'none';
+    this.updateTVScreenProjection();
+  }
+
+  renderTodoNotes() {
+    const grid = document.getElementById('todo-notes-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    if (!this.roomTodos || this.roomTodos.length === 0) {
+      grid.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 40px 10px; color: #5a3d28; font-weight: 700;">
+          📌 Chưa có mục tiêu nào trên bảng. Hãy là người đầu tiên dán ghi chú lên nhé!
+        </div>
+      `;
+      return;
+    }
+
+    this.roomTodos.forEach(item => {
+      const card = document.createElement('div');
+      card.className = `sticky-note-card ${item.done ? 'done' : ''}`;
+      card.style.background = item.color || '#fff3b0';
+
+      card.innerHTML = `
+        <div class="sticky-note-pin"></div>
+        <div class="sticky-note-text">${item.done ? '✓ ' : '○ '}${this.escapeHTML(item.text)}</div>
+        <div class="sticky-note-meta">
+          <span>👤 ${this.escapeHTML(item.author || 'Bạn')}</span>
+          <button type="button" class="btn-delete-note" title="Gỡ ghi chú">✕</button>
+        </div>
+      `;
+
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.btn-delete-note')) return;
+        if (this.socket) {
+          this.socket.emit('todo-toggle', { id: item.id });
+          cozyAudio.playEmote();
+        }
+      });
+
+      const delBtn = card.querySelector('.btn-delete-note');
+      if (delBtn) {
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.socket) {
+            this.socket.emit('todo-delete', { id: item.id });
+            this.showToast('Đã gỡ ghi chú khỏi bảng!');
+          }
+        });
+      }
+
+      grid.appendChild(card);
+    });
+  }
+
+  // --- Feature 6: Interactive Bookshelves & Flashcards ---
+  setupStudyFlashcards() {
+    this.currentFCCategory = 'toeic';
+    this.currentFCIndex = 0;
+    this.roomCustomCards = [];
+
+    this.flashcardsData = {
+      toeic: [
+        { q: 'Accomplish (v)', a: 'Hoàn thành, đạt được mục tiêu xuất sắc.<br><em>Ví dụ: She accomplished all her study goals today!</em>', badge: '🇬🇧 TOEIC' },
+        { q: 'Collaborate (v)', a: 'Hợp tác, cùng làm việc trong nhóm để đạt mục đích.<br><em>Ví dụ: We collaborate smoothly on the research assignment.</em>', badge: '🇬🇧 TOEIC' },
+        { q: 'Dedicate (v)', a: 'Cống hiến, tận tâm dành thời gian cho điều gì.<br><em>Ví dụ: Dedicate 25 minutes to uninterrupted deep focus.</em>', badge: '🇬🇧 TOEIC' },
+        { q: 'Innovative (adj)', a: 'Đổi mới, sáng tạo và mang tính đột phá.<br><em>Ví dụ: Duy Tan University encourages innovative study methods.</em>', badge: '🇬🇧 TOEIC' },
+        { q: 'Comprehensive (adj)', a: 'Toàn diện, bao quát và đầy đủ chi tiết.<br><em>Ví dụ: A comprehensive guide to final exam preparation.</em>', badge: '🇬🇧 TOEIC' },
+        { q: 'Persist (v)', a: 'Kiên trì, bền bỉ không bỏ cuộc trước khó khăn.<br><em>Ví dụ: If you persist with flashcard reviews, high scores will follow!</em>', badge: '🇬🇧 TOEIC' }
+      ],
+      dtu: [
+        { q: 'Triết lý giáo dục & Sứ mệnh cốt lõi của ĐH Duy Tân?', a: 'Triết lý: "Nhân văn - Dân tộc - Dân chủ - Đổi mới - Sáng tạo".<br>Sứ mệnh: Đào tạo nhân lực chất lượng cao, hội nhập quốc tế.', badge: '🎓 DTU KNOWLEDGE' },
+        { q: 'Ngày thành lập Đại học Duy Tân là ngày nào?', a: 'Ngày 11 tháng 11 năm 1994, sáng lập bởi NGƯT. Lê Công Cơ.', badge: '🎓 DTU KNOWLEDGE' },
+        { q: 'Quy tắc 30/70 trong ôn thi Đại học là gì?', a: '30% thời gian củng cố lý thuyết trọng tâm, 70% luyện đề thực tế và làm Flashcards ghi nhớ.', badge: '🎓 BÍ KÍP THI CỬ' },
+        { q: 'Khuôn viên Hòa Khánh Nam của DTU quy tụ các ngành nào?', a: 'Khối ngành Công nghệ Thông tin, Kỹ thuật - Xây dựng, Viện Nghiên cứu Đào tạo Việt - Anh.', badge: '🎓 CƠ SỞ DTU' },
+        { q: 'Cổng thông tin MyDTU dùng để làm gì?', a: 'Xem thời khóa biểu, tra cứu điểm thi, đăng ký tín chỉ và theo dõi học bổng sinh viên.', badge: '🎓 HỆ THỐNG DTU' }
+      ],
+      logic: [
+        { q: 'Một con ốc sên trèo cây cau 10m. Ngày trèo 3m, đêm tụt 2m. Hỏi sau mấy ngày ốc sên chạm đỉnh?', a: 'Sau 8 ngày! Vì sang ngày thứ 8 nó leo thêm 3m là chạm đúng đỉnh 10m và không bị tụt nữa.', badge: '🧠 ĐỐ MẸO' },
+        { q: 'Cái gì có thể đi khắp thế gian nhưng cả đời chỉ ở yên một góc?', a: 'Con tem bưu chính (Postage stamp) dán trên góc bao thư!', badge: '🧠 ĐỐ MẸO' },
+        { q: 'Trong một phòng có 3 người, nếu 2 người bắt tay nhau thì có bao nhiêu cái bắt tay?', a: 'Chỉ có 1 cái bắt tay duy nhất giữa 2 người đó!', badge: '🧠 TƯ DUY' },
+        { q: 'Tháng nào trong năm có 28 ngày?', a: 'Tất cả 12 tháng! Vì tháng nào cũng có ít nhất 28 ngày.', badge: '🧠 HỎI XOÁY' }
+      ]
+    };
+
+    const closeBtn = document.getElementById('close-flashcard-modal-btn');
+    const modal = document.getElementById('flashcard-modal');
+    if (closeBtn && modal) {
+      closeBtn.addEventListener('click', () => this.closeFlashcardModal());
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) this.closeFlashcardModal();
+      });
+    }
+
+    // Category Tabs
+    const tabBtns = document.querySelectorAll('.fc-tab-btn');
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.currentFCCategory = btn.getAttribute('data-cat') || 'toeic';
+        this.currentFCIndex = 0;
+        this.renderFlashcard();
+      });
+    });
+
+    // 3D Flip Card Toggle
+    const cardEl = document.getElementById('flashcard-3d-card');
+    const flipBtn = document.getElementById('fc-flip-btn');
+    const doFlip = () => {
+      if (cardEl) {
+        cardEl.classList.toggle('flipped');
+        cozyAudio.playEmote();
+      }
+    };
+    if (cardEl) cardEl.addEventListener('click', doFlip);
+    if (flipBtn) flipBtn.addEventListener('click', doFlip);
+
+    // Prev / Next Navigation
+    const prevBtn = document.getElementById('fc-prev-btn');
+    const nextBtn = document.getElementById('fc-next-btn');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => {
+        const list = this.getFlashcardList();
+        if (list.length === 0) return;
+        this.currentFCIndex = (this.currentFCIndex - 1 + list.length) % list.length;
+        this.renderFlashcard();
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        const list = this.getFlashcardList();
+        if (list.length === 0) return;
+        this.currentFCIndex = (this.currentFCIndex + 1) % list.length;
+        this.renderFlashcard();
+      });
+    }
+
+    // Mastered Card Button
+    const masteredBtn = document.getElementById('fc-mastered-btn');
+    if (masteredBtn) {
+      masteredBtn.addEventListener('click', () => {
+        this.addStudyPoints(5, 'Thuộc thẻ Flashcard');
+        const list = this.getFlashcardList();
+        if (list.length > 0) {
+          this.currentFCIndex = (this.currentFCIndex + 1) % list.length;
+          this.renderFlashcard();
+        }
+      });
+    }
+
+    // Custom Card Form Toggle & Submit
+    const toggleAddBtn = document.getElementById('toggle-add-flashcard-btn');
+    const addForm = document.getElementById('fc-add-form');
+    const cancelAddBtn = document.getElementById('cancel-add-fc-btn');
+    if (toggleAddBtn && addForm) {
+      toggleAddBtn.addEventListener('click', () => {
+        addForm.style.display = (addForm.style.display === 'none') ? 'flex' : 'none';
+      });
+    }
+    if (cancelAddBtn && addForm) {
+      cancelAddBtn.addEventListener('click', () => {
+        addForm.style.display = 'none';
+      });
+    }
+    if (addForm) {
+      addForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const qInput = document.getElementById('fc-new-q');
+        const aInput = document.getElementById('fc-new-a');
+        const question = qInput ? qInput.value.trim() : '';
+        const answer = aInput ? aInput.value.trim() : '';
+        if (!question || !answer) return;
+        if (this.socket) {
+          this.socket.emit('flashcard-add', { question, answer });
+          this.showToast('Đã đóng góp Flashcard mới vào phòng! 📚');
+        }
+        if (qInput) qInput.value = '';
+        if (aInput) aInput.value = '';
+        addForm.style.display = 'none';
+      });
+    }
+  }
+
+  getFlashcardList() {
+    if (this.currentFCCategory === 'custom') {
+      return (this.roomCustomCards && this.roomCustomCards.length > 0)
+        ? this.roomCustomCards.map(c => ({ q: c.question, a: c.answer, badge: '✏️ PHÒNG HỌC', author: c.author }))
+        : [];
+    }
+    return this.flashcardsData[this.currentFCCategory] || [];
+  }
+
+  toggleFlashcardModal() {
+    const modal = document.getElementById('flashcard-modal');
+    if (!modal) return;
+    if (modal.style.display === 'none' || modal.style.display === '') {
+      modal.style.display = 'flex';
+      this.renderFlashcard();
+      cozyAudio.playEmote();
+    } else {
+      this.closeFlashcardModal();
+    }
+    this.updateTVScreenProjection();
+  }
+
+  closeFlashcardModal() {
+    const modal = document.getElementById('flashcard-modal');
+    if (modal) modal.style.display = 'none';
+    this.updateTVScreenProjection();
+  }
+
+  renderFlashcard() {
+    const cardEl = document.getElementById('flashcard-3d-card');
+    if (cardEl) cardEl.classList.remove('flipped');
+
+    const list = this.getFlashcardList();
+    const qEl = document.getElementById('fc-question-text');
+    const aEl = document.getElementById('fc-answer-text');
+    const badgeEl = document.getElementById('fc-category-badge');
+    const authorEl = document.getElementById('fc-author-tag');
+    const counterEl = document.getElementById('fc-counter-display');
+
+    if (list.length === 0) {
+      if (qEl) qEl.innerHTML = 'Chưa có thẻ tự thêm trong phòng này.';
+      if (aEl) aEl.innerHTML = 'Bấm nút "+ Thêm Thẻ Mới Vào Phòng" ở bên dưới để cùng nhau đóng góp câu hỏi & lời giải nhé!';
+      if (badgeEl) badgeEl.textContent = '✏️ TRỐNG';
+      if (authorEl) authorEl.textContent = 'Đóng góp cùng nhóm bạn';
+      if (counterEl) counterEl.textContent = '0 / 0';
+      return;
+    }
+
+    if (this.currentFCIndex >= list.length) this.currentFCIndex = 0;
+    const item = list[this.currentFCIndex];
+
+    if (qEl) qEl.innerHTML = item.q;
+    if (aEl) aEl.innerHTML = item.a;
+    if (badgeEl) badgeEl.textContent = item.badge || '📚 FLASHCARD';
+    if (authorEl) authorEl.textContent = item.author ? `Người tạo: ${item.author}` : 'Biên soạn: Thầy Cú Mèo';
+    if (counterEl) counterEl.textContent = `Thẻ ${this.currentFCIndex + 1} / ${list.length}`;
+  }
+
+  // --- Feature 5: Study Leaderboard & Rewards ---
+  setupStudyLeaderboard() {
+    const closeBtn = document.getElementById('close-leaderboard-modal-btn');
+    const modal = document.getElementById('study-leaderboard-modal');
+    if (closeBtn && modal) {
+      closeBtn.addEventListener('click', () => this.closeLeaderboardModal());
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) this.closeLeaderboardModal();
+      });
+    }
+
+    // Unlock / Equip buttons
+    const items = [
+      { id: 'btn-equip-glasses', acc: 'glasses', cost: 30 },
+      { id: 'btn-equip-gradcap', acc: 'gradcap', cost: 60 },
+      { id: 'btn-equip-lightbulb', acc: 'lightbulb', cost: 100 }
+    ];
+    items.forEach(item => {
+      const btn = document.getElementById(item.id);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          this.unlockOrEquipAccessory(item.acc, item.cost);
+        });
+      }
+    });
+  }
+
+  toggleLeaderboardModal() {
+    const modal = document.getElementById('study-leaderboard-modal');
+    if (!modal) return;
+    if (modal.style.display === 'none' || modal.style.display === '') {
+      modal.style.display = 'flex';
+      this.updateLeaderboardModalUI();
+      cozyAudio.playEmote();
+    } else {
+      this.closeLeaderboardModal();
+    }
+    this.updateTVScreenProjection();
+  }
+
+  closeLeaderboardModal() {
+    const modal = document.getElementById('study-leaderboard-modal');
+    if (modal) modal.style.display = 'none';
+    this.updateTVScreenProjection();
+  }
+
+  updateLeaderboardModalUI() {
+    const tomoEl = document.getElementById('my-tomatoes-count');
+    const ptsEl = document.getElementById('my-study-points');
+    const streakEl = document.getElementById('my-study-streak');
+    const myNameEl = document.getElementById('fame-my-name');
+    const myPtsEl = document.getElementById('fame-my-pts');
+
+    if (tomoEl) tomoEl.textContent = this.studyTomatoes;
+    if (ptsEl) ptsEl.textContent = this.studyPoints;
+    if (streakEl) streakEl.textContent = this.studyStreak;
+
+    const myName = (this.myPlayer ? this.myPlayer.name : 'Bạn nhỏ');
+    if (myNameEl) myNameEl.textContent = myName;
+    if (myPtsEl) myPtsEl.textContent = `${this.studyPoints} 🌟 (${this.studyTomatoes} 🍅)`;
+
+    const configs = [
+      { id: 'btn-equip-glasses', acc: 'glasses', cost: 30, name: 'Kính Cận Tri Thức' },
+      { id: 'btn-equip-gradcap', acc: 'gradcap', cost: 60, name: 'Mũ Cử Nhân DTU' },
+      { id: 'btn-equip-lightbulb', acc: 'lightbulb', cost: 100, name: 'Hào Quang Thông Thái' }
+    ];
+
+    const curAcc = (this.myPlayer ? this.myPlayer.accessory : '');
+    configs.forEach(cfg => {
+      const btn = document.getElementById(cfg.id);
+      if (!btn) return;
+      const isUnlocked = this.studyUnlocked.includes(cfg.acc) || this.studyPoints >= cfg.cost;
+      const isEquipped = (curAcc === cfg.acc);
+
+      if (isEquipped) {
+        btn.textContent = 'Đang đeo ✓';
+        btn.className = 'unlock-btn equipped';
+        btn.disabled = false;
+      } else if (isUnlocked) {
+        btn.textContent = 'Trang bị ✨';
+        btn.className = 'unlock-btn';
+        btn.disabled = false;
+      } else {
+        btn.textContent = `Khóa (${cfg.cost} 🌟)`;
+        btn.className = 'unlock-btn';
+        btn.disabled = true;
+      }
+    });
+  }
+
+  unlockOrEquipAccessory(acc, cost) {
+    if (!this.studyUnlocked.includes(acc)) {
+      if (this.studyPoints < cost) {
+        this.showToast(`Bạn cần tích lũy đủ ${cost} 🌟 Điểm Tri Thức để mở khóa!`);
+        return;
+      }
+      this.studyUnlocked.push(acc);
+      this.saveStudyStats();
+      this.showToast(`🎉 Mở khóa thành công phụ kiện ${getAccessoryEmoji(acc)}!`);
+    }
+
+    if (this.myPlayer) {
+      this.myPlayer.updateAppearance(null, acc, null);
+      if (this.socket) {
+        this.socket.emit('player-update-appearance', {
+          name: this.myPlayer.name,
+          color: this.myPlayer.color,
+          accessory: acc
+        });
+      }
+      this.showToast(`Đã trang bị phụ kiện ${getAccessoryEmoji(acc)}! ✨`);
+    }
+    this.updateLeaderboardModalUI();
   }
 }
 

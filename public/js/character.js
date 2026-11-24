@@ -28,6 +28,7 @@ export class CozyCharacter {
     this.buildMesh();
     this.buildNameTag();
     this.buildChatBubble();
+    this.buildFocusIndicator();
   }
 
   buildMesh() {
@@ -122,6 +123,21 @@ export class CozyCharacter {
     this.rightFoot.position.set(0.22, 0.08, 0.05);
     this.rightFoot.castShadow = true;
     this.modelGroup.add(this.rightFoot);
+
+    // Cute Hands / Paws (For resting, waddling, and typing/writing at desks)
+    const handGeo = new THREE.SphereGeometry(0.09, 12, 10);
+    handGeo.scale(1.1, 0.7, 1.3);
+    const handMat = new THREE.MeshToonMaterial({ color: 0xffffff });
+
+    this.leftHand = new THREE.Mesh(handGeo, handMat);
+    this.leftHand.position.set(-0.34, 0.46, 0.12);
+    this.leftHand.castShadow = true;
+    this.modelGroup.add(this.leftHand);
+
+    this.rightHand = new THREE.Mesh(handGeo, handMat);
+    this.rightHand.position.set(0.34, 0.46, 0.12);
+    this.rightHand.castShadow = true;
+    this.modelGroup.add(this.rightHand);
 
     // 4. Cute Head Accessory
     this.buildAccessory();
@@ -307,6 +323,120 @@ export class CozyCharacter {
         }
         break;
       }
+      case 'glasses': {
+        // Round Golden/Black Academic Glasses on face
+        const glassesGroup = new THREE.Group();
+        glassesGroup.position.set(0, -0.68, 0.44);
+        this.accessoryGroup.add(glassesGroup);
+
+        const frameMat = new THREE.MeshToonMaterial({ color: 0x222f3e });
+        const lensMat = new THREE.MeshBasicMaterial({ color: 0xdff9fb, transparent: true, opacity: 0.5 });
+
+        // Left Rim & Lens
+        const rimGeo = new THREE.TorusGeometry(0.09, 0.016, 8, 16);
+        const lRim = new THREE.Mesh(rimGeo, frameMat);
+        lRim.position.set(-0.16, 0, 0);
+        glassesGroup.add(lRim);
+
+        const lensGeo = new THREE.CircleGeometry(0.08, 16);
+        const lLens = new THREE.Mesh(lensGeo, lensMat);
+        lLens.position.set(-0.16, 0, 0.005);
+        glassesGroup.add(lLens);
+
+        // Right Rim & Lens
+        const rRim = new THREE.Mesh(rimGeo, frameMat);
+        rRim.position.set(0.16, 0, 0);
+        glassesGroup.add(rRim);
+
+        const rLens = new THREE.Mesh(lensGeo, lensMat);
+        rLens.position.set(0.16, 0, 0.005);
+        glassesGroup.add(rLens);
+
+        // Center Bridge
+        const bridgeGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6);
+        bridgeGeo.rotateZ(Math.PI / 2);
+        const bridge = new THREE.Mesh(bridgeGeo, frameMat);
+        bridge.position.set(0, 0.02, 0);
+        glassesGroup.add(bridge);
+        break;
+      }
+      case 'gradcap': {
+        // Classic Academic Mortarboard Graduation Cap
+        const capGroup = new THREE.Group();
+        capGroup.position.set(0, 0.04, 0);
+        this.accessoryGroup.add(capGroup);
+
+        const capMat = new THREE.MeshToonMaterial({ color: 0x1e272e });
+        const skullGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.14, 16);
+        const skull = new THREE.Mesh(skullGeo, capMat);
+        skull.position.y = 0.07;
+        capGroup.add(skull);
+
+        // Square Board tilted slightly
+        const boardGeo = new THREE.BoxGeometry(0.58, 0.035, 0.58);
+        const board = new THREE.Mesh(boardGeo, capMat);
+        board.position.y = 0.15;
+        board.rotation.y = Math.PI / 4;
+        board.rotation.z = -0.06;
+        capGroup.add(board);
+
+        // Golden Button & Tassel
+        const goldMat = new THREE.MeshToonMaterial({ color: 0xfbc531 });
+        const btnGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.02, 8);
+        const btn = new THREE.Mesh(btnGeo, goldMat);
+        btn.position.y = 0.17;
+        capGroup.add(btn);
+
+        // Tassel cord hanging off left side
+        const cordGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.24, 4);
+        const cord = new THREE.Mesh(cordGeo, goldMat);
+        cord.position.set(-0.22, 0.08, 0.1);
+        cord.rotation.z = 0.45;
+        capGroup.add(cord);
+
+        const tasselGeo = new THREE.ConeGeometry(0.035, 0.1, 8);
+        const tassel = new THREE.Mesh(tasselGeo, goldMat);
+        tassel.position.set(-0.30, -0.02, 0.1);
+        capGroup.add(tassel);
+        break;
+      }
+      case 'lightbulb': {
+        // Glowing Wisdom Bulb / Eureka Idea Halo hovering softly
+        const bulbGroup = new THREE.Group();
+        bulbGroup.position.set(0, 0.18, 0);
+        this.accessoryGroup.add(bulbGroup);
+
+        // Glass Bulb sphere + cone base
+        const glassMat = new THREE.MeshBasicMaterial({ color: 0xfffa65, transparent: true, opacity: 0.9 });
+        const sphereGeo = new THREE.SphereGeometry(0.16, 14, 12);
+        const sphere = new THREE.Mesh(sphereGeo, glassMat);
+        sphere.position.y = 0.16;
+        bulbGroup.add(sphere);
+
+        // Base screw
+        const baseMat = new THREE.MeshToonMaterial({ color: 0x718093 });
+        const baseGeo = new THREE.CylinderGeometry(0.07, 0.06, 0.08, 10);
+        const base = new THREE.Mesh(baseGeo, baseMat);
+        base.position.y = 0.04;
+        bulbGroup.add(base);
+
+        // Filament inside
+        const filMat = new THREE.MeshBasicMaterial({ color: 0xff9f1a });
+        const filGeo = new THREE.TorusGeometry(0.06, 0.015, 6, 8, Math.PI);
+        const fil = new THREE.Mesh(filGeo, filMat);
+        fil.position.y = 0.16;
+        fil.rotation.x = Math.PI / 2;
+        bulbGroup.add(fil);
+
+        // Radiant halo ring
+        const haloGeo = new THREE.RingGeometry(0.24, 0.28, 24);
+        const haloMat = new THREE.MeshBasicMaterial({ color: 0xfffa65, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+        const halo = new THREE.Mesh(haloGeo, haloMat);
+        halo.position.y = 0.16;
+        halo.rotation.x = Math.PI / 2;
+        bulbGroup.add(halo);
+        break;
+      }
     }
   }
 
@@ -371,6 +501,55 @@ export class CozyCharacter {
     if (this.voiceSprite) {
       this.voiceSprite.visible = isSpeaking;
     }
+  }
+
+  buildFocusIndicator() {
+    this.focusCanvas = document.createElement('canvas');
+    this.focusCanvas.width = 280;
+    this.focusCanvas.height = 64;
+    this.focusCtx = this.focusCanvas.getContext('2d');
+
+    this.focusTexture = new THREE.CanvasTexture(this.focusCanvas);
+    this.focusTexture.minFilter = THREE.LinearFilter;
+
+    const spriteMat = new THREE.SpriteMaterial({ map: this.focusTexture, transparent: true });
+    this.focusSprite = new THREE.Sprite(spriteMat);
+    this.focusSprite.scale.set(1.65, 0.38, 1);
+    this.focusSprite.position.set(0, 2.38, 0);
+    this.focusSprite.visible = false;
+    this.group.add(this.focusSprite);
+  }
+
+  setFocusStatus(text) {
+    if (!this.focusSprite || !this.focusCtx) return;
+    if (!text) {
+      this.focusSprite.visible = false;
+      this.focusStatus = null;
+      return;
+    }
+    this.focusStatus = text;
+    const ctx = this.focusCtx;
+    ctx.clearRect(0, 0, 280, 64);
+
+    // Glowing warm focus badge (tomato orange / gold gradient)
+    const grad = ctx.createLinearGradient(0, 0, 280, 0);
+    grad.addColorStop(0, 'rgba(235, 77, 75, 0.95)');
+    grad.addColorStop(1, 'rgba(240, 147, 43, 0.95)');
+    ctx.fillStyle = grad;
+    this.roundRect(ctx, 6, 8, 268, 48, 24, true, false);
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, 6, 8, 268, 48, 24, false, true);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px "Quicksand", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 140, 32);
+
+    this.focusTexture.needsUpdate = true;
+    this.focusSprite.visible = true;
   }
 
   buildChatBubble() {
@@ -745,6 +924,12 @@ export class CozyCharacter {
       this.leftFoot.position.y = 0.08 + Math.max(0, -Math.cos(this.walkAnimTime)) * 0.1;
       this.rightFoot.position.y = 0.08 + Math.max(0, Math.cos(this.walkAnimTime)) * 0.1;
 
+      // Hands swinging motion when walking
+      if (this.leftHand && this.rightHand) {
+        this.leftHand.position.set(-0.34, 0.46 - Math.sin(this.walkAnimTime) * 0.08, 0.12 - Math.sin(this.walkAnimTime) * 0.16);
+        this.rightHand.position.set(0.34, 0.46 + Math.sin(this.walkAnimTime) * 0.08, 0.12 + Math.sin(this.walkAnimTime) * 0.16);
+      }
+
       // Shadow squish
       this.shadowMesh.scale.setScalar(0.95 + Math.sin(this.walkAnimTime * 2) * 0.05);
     } else {
@@ -764,6 +949,28 @@ export class CozyCharacter {
         this.modelGroup.position.y = (this.sitY && this.sitY > 0.1) ? -0.06 : -0.22;
         this.leftFoot.position.set(-0.18, 0.10, 0.28);
         this.rightFoot.position.set(0.18, 0.10, 0.28);
+
+        // If sitting at study desk or typing/writing:
+        if (this.isTyping || this.isAtDesk) {
+          this.modelGroup.rotation.x = THREE.MathUtils.lerp(this.modelGroup.rotation.x, 0.15, 0.1);
+          if (this.leftHand && this.rightHand) {
+            const typeSpeed = this.walkAnimTime * 12;
+            this.leftHand.position.set(-0.16, 0.44 + Math.sin(typeSpeed) * 0.025, 0.44);
+            this.rightHand.position.set(0.16, 0.44 + Math.cos(typeSpeed) * 0.025, 0.44);
+          }
+        } else {
+          this.modelGroup.rotation.x = THREE.MathUtils.lerp(this.modelGroup.rotation.x, 0, 0.1);
+          if (this.leftHand && this.rightHand) {
+            this.leftHand.position.set(-0.30, 0.38, 0.24);
+            this.rightHand.position.set(0.30, 0.38, 0.24);
+          }
+        }
+      } else {
+        this.modelGroup.rotation.x = THREE.MathUtils.lerp(this.modelGroup.rotation.x, 0, 0.1);
+        if (this.leftHand && this.rightHand) {
+          this.leftHand.position.set(-0.34, 0.46 + breathe * 0.6, 0.12);
+          this.rightHand.position.set(0.34, 0.46 + breathe * 0.6, 0.12);
+        }
       }
 
       if (this.isFishing && this.rodGroup && !this.isCastingAnim && !this.isJerkingAnim) {

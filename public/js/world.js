@@ -932,6 +932,11 @@ export class CozyWorld {
     this.studyRoomGroup.visible = false;
     this.scene.add(this.studyRoomGroup);
     this.studyChairs = [];
+    this.studyBookshelves = [];
+    this.studyCorkboardMeshes = [];
+    this.studyLeaderboardMeshes = [];
+    this.studyLaptops = [];
+    this.studyLamps = [];
 
     // 1. Spacious Warm Parquet Wooden Floor (22m x 16m - Accommodates 8+ students)
     const floorGeo = new THREE.BoxGeometry(22, 0.2, 16);
@@ -1049,7 +1054,7 @@ export class CozyWorld {
     clockGroup.add(clockRim);
     this.studyRoomGroup.add(clockGroup);
 
-    // 4. Stately Tall Bookshelves (4 stacks lining Left & Right walls)
+    // 4. Stately Tall Bookshelves (4 stacks lining Left & Right walls) - Interactive Flashcards
     const shelfMat = new THREE.MeshToonMaterial({ color: 0x4a2e18 });
     const bookColors = [0xe63946, 0x457b9d, 0x2a9d8f, 0xe76f51, 0x9b5de5, 0xf15bb5, 0x3aafa9];
 
@@ -1062,7 +1067,22 @@ export class CozyWorld {
         const cabinet = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.8, 2.6), shelfMat);
         cabinet.position.y = 2.4;
         cabinet.castShadow = true;
+        cabinet.userData = { type: 'bookshelf', label: '📚 Kệ Sách Tri Thức & Flashcards [E]' };
         shelfGroup.add(cabinet);
+        this.studyBookshelves.push(cabinet);
+
+        // Sign on top of Bookshelf
+        const signCanvas = document.createElement('canvas');
+        signCanvas.width = 256; signCanvas.height = 64;
+        const sCtx = signCanvas.getContext('2d');
+        sCtx.fillStyle = '#2b7a78'; sCtx.fillRect(0, 0, 256, 64);
+        sCtx.fillStyle = '#ffffff'; sCtx.font = 'bold 22px Quicksand, sans-serif';
+        sCtx.textAlign = 'center'; sCtx.fillText('📚 FLASHCARDS', 128, 40);
+        const signTex = new THREE.CanvasTexture(signCanvas);
+        const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: signTex }));
+        signMesh.position.set(0.36, 4.5, 0);
+        signMesh.rotation.y = Math.PI / 2;
+        shelfGroup.add(signMesh);
 
         for (let row = 0; row < 5; row++) {
           const rowY = 0.6 + row * 0.9;
@@ -1071,12 +1091,111 @@ export class CozyWorld {
             const bMat = new THREE.MeshToonMaterial({ color: bookColors[(row * 8 + b) % bookColors.length] });
             const book = new THREE.Mesh(bGeo, bMat);
             book.position.set(0.05, rowY, -1.0 + b * 0.28);
+            book.userData = { type: 'bookshelf', label: '📚 Kệ Sách Tri Thức & Flashcards [E]' };
             shelfGroup.add(book);
           }
         }
+        shelfGroup.userData = { type: 'bookshelf', label: '📚 Kệ Sách Tri Thức & Flashcards [E]' };
         this.studyRoomGroup.add(shelfGroup);
       });
     });
+
+    // 4.1 3D Corkboard on Back Wall (Right of TV: x = 7.2, y = 3.2, z = -7.78) - Shared Todo List
+    const corkGroup = new THREE.Group();
+    corkGroup.position.set(7.2, 3.2, -7.78);
+
+    const corkFrameMat = new THREE.MeshToonMaterial({ color: 0x8d5b4c });
+    const corkFrame = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.4, 0.1), corkFrameMat);
+    corkGroup.add(corkFrame);
+
+    const corkMat = new THREE.MeshToonMaterial({ color: 0xd4a373 });
+    const corkSurface = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), corkMat);
+    corkSurface.position.z = 0.055;
+    corkGroup.add(corkSurface);
+
+    // Canvas Texture for Corkboard Header
+    const corkCanvas = document.createElement('canvas');
+    corkCanvas.width = 512; corkCanvas.height = 128;
+    const cCtx = corkCanvas.getContext('2d');
+    cCtx.fillStyle = '#17252a'; cCtx.fillRect(0, 0, 512, 128);
+    cCtx.fillStyle = '#feffff'; cCtx.font = 'bold 28px Quicksand, sans-serif';
+    cCtx.textAlign = 'center'; cCtx.fillText('📋 MỤC TIÊU HỌC TẬP NHÓM', 256, 52);
+    cCtx.fillStyle = '#3aafa9'; cCtx.font = 'bold 20px Quicksand, sans-serif';
+    cCtx.fillText('Todo List & Sticky Notes • Nhấn [E]', 256, 92);
+    const corkTitleTex = new THREE.CanvasTexture(corkCanvas);
+    const corkTitleMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.7), new THREE.MeshBasicMaterial({ map: corkTitleTex }));
+    corkTitleMesh.position.set(0, 0.72, 0.06);
+    corkGroup.add(corkTitleMesh);
+
+    // 5 Decorative 3D Sticky Notes with Colored Pushpins on Corkboard
+    const noteConfigs = [
+      { x: -1.0, y: -0.15, rot: 0.05, color: 0xfff3b0, pinColor: 0xe63946 }, // Yellow
+      { x: 0.0, y: -0.1, rot: -0.04, color: 0xcbf3f0, pinColor: 0x2b7a78 }, // Mint
+      { x: 1.0, y: -0.18, rot: 0.06, color: 0xffcbf2, pinColor: 0x9b5de5 }, // Pink
+      { x: -0.7, y: -0.68, rot: -0.05, color: 0xe8dff5, pinColor: 0xf15bb5 }, // Lavender
+      { x: 0.6, y: -0.65, rot: 0.03, color: 0xfde2e4, pinColor: 0xe76f51 }  // Peach
+    ];
+    noteConfigs.forEach(nc => {
+      const noteMat = new THREE.MeshToonMaterial({ color: nc.color, side: THREE.DoubleSide });
+      const noteMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.42), noteMat);
+      noteMesh.position.set(nc.x, nc.y, 0.062);
+      noteMesh.rotation.z = nc.rot;
+      corkGroup.add(noteMesh);
+
+      // Spherical Pushpin at top center
+      const pinMat = new THREE.MeshToonMaterial({ color: nc.pinColor });
+      const pin = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), pinMat);
+      pin.position.set(nc.x, nc.y + 0.18, 0.08);
+      corkGroup.add(pin);
+    });
+
+    corkGroup.userData = { type: 'corkboard', label: '📋 Bảng Mục Tiêu Nhóm [E]' };
+    corkSurface.userData = { type: 'corkboard', label: '📋 Bảng Mục Tiêu Nhóm [E]' };
+    corkFrame.userData = { type: 'corkboard', label: '📋 Bảng Mục Tiêu Nhóm [E]' };
+    this.studyCorkboardGroup = corkGroup;
+    this.studyCorkboardMeshes.push(corkSurface, corkFrame);
+    this.studyRoomGroup.add(corkGroup);
+
+    // 4.2 3D Study Leaderboard Plaque on Back Wall (Left of TV: x = -7.2, y = 3.2, z = -7.78)
+    const lbGroup = new THREE.Group();
+    lbGroup.position.set(-7.2, 3.2, -7.78);
+
+    const lbFrameMat = new THREE.MeshToonMaterial({ color: 0x2d3436 });
+    const lbFrame = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.4, 0.1), lbFrameMat);
+    lbGroup.add(lbFrame);
+
+    // Canvas Texture for Leaderboard
+    const lbCanvas = document.createElement('canvas');
+    lbCanvas.width = 512; lbCanvas.height = 340;
+    const lCtx = lbCanvas.getContext('2d');
+    lCtx.fillStyle = '#1e272e'; lCtx.fillRect(0, 0, 512, 340);
+    lCtx.fillStyle = '#ffd32a'; lCtx.font = 'bold 28px Quicksand, sans-serif';
+    lCtx.textAlign = 'center'; lCtx.fillText('🏆 BẢNG VÀNG SIÊNG NĂNG', 256, 45);
+    lCtx.fillStyle = '#0be881'; lCtx.font = 'bold 20px Quicksand, sans-serif';
+    lCtx.fillText('Streak Cà Chua & Điểm Tri Thức', 256, 85);
+
+    // Cute Ranking Preview
+    lCtx.fillStyle = '#feffff'; lCtx.font = '18px Quicksand, sans-serif';
+    lCtx.fillText('🥇 Top 1: Bác Học Siêng Năng (+120 🌟)', 256, 135);
+    lCtx.fillText('🥈 Top 2: Thủ Khoa Chăm Chỉ (+95 🌟)', 256, 175);
+    lCtx.fillText('🥉 Top 3: Mọt Sách Dễ Thương (+70 🌟)', 256, 215);
+
+    lCtx.fillStyle = '#ff5e57'; lCtx.font = 'bold 18px Quicksand, sans-serif';
+    lCtx.fillText('🍅 Đổi phụ kiện: Kính Cận • Mũ Cử Nhân', 256, 275);
+    lCtx.fillStyle = '#0fbcf9'; lCtx.font = '16px Quicksand, sans-serif';
+    lCtx.fillText('Bấm phím [E] để xem chi tiết', 256, 310);
+
+    const lbTex = new THREE.CanvasTexture(lbCanvas);
+    const lbSurface = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), new THREE.MeshBasicMaterial({ map: lbTex }));
+    lbSurface.position.z = 0.055;
+    lbGroup.add(lbSurface);
+
+    lbGroup.userData = { type: 'leaderboard', label: '🏆 Bảng Vàng Siêng Năng [E]' };
+    lbSurface.userData = { type: 'leaderboard', label: '🏆 Bảng Vàng Siêng Năng [E]' };
+    lbFrame.userData = { type: 'leaderboard', label: '🏆 Bảng Vàng Siêng Năng [E]' };
+    this.studyLeaderboardGroup = lbGroup;
+    this.studyLeaderboardMeshes.push(lbSurface, lbFrame);
+    this.studyRoomGroup.add(lbGroup);
 
     // 5. Build 2 Collaborative Study Pods (8 Workstations Total for Multiplayer)
     const tableMat = new THREE.MeshToonMaterial({ color: 0x5a3d28, roughness: 0.8 });
@@ -1208,6 +1327,7 @@ export class CozyWorld {
         screenGroup.rotation.x = isNorthSeat ? 0.28 : -0.28;
         lapGroup.add(screenGroup);
 
+        this.studyLaptops.push({ group: lapGroup, screenGlow, seatId: s.id });
         this.studyRoomGroup.add(lapGroup);
 
         // 5.4 Study Notebook & Coffee Mug
@@ -1240,6 +1360,7 @@ export class CozyWorld {
         lampLight.position.set(0, 0.42, 0);
         lampGroup.add(lampLight);
 
+        this.studyLamps.push({ group: lampGroup, light: lampLight });
         this.studyRoomGroup.add(lampGroup);
       });
 

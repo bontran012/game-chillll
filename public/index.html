@@ -927,6 +927,218 @@
     </div>
   </div>
 
+  <!-- ==============================================
+       SHARED TODO / CORKBOARD MODAL (FEATURE 1)
+  ============================================== -->
+  <div id="todo-board-modal" style="display: none;">
+    <div class="modal-box glass-panel corkboard-modal-box">
+      <div class="corkboard-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 28px;">📋</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 20px; color: #2d3436;">Bảng Mục Tiêu Nhóm</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0; color: #636e72;">Ghi chú dán tường thời gian thực & Todo List đồng bộ cả phòng</p>
+          </div>
+        </div>
+        <button type="button" id="close-todo-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
+      </div>
+
+      <!-- Add New Note Form -->
+      <form id="todo-add-form" class="todo-form-bar">
+        <input type="text" id="todo-input-text" class="text-input" placeholder="Viết mục tiêu mới (VD: Ôn 15 từ vựng TOEIC, giải 3 bài code)..." maxlength="90" required>
+        <div class="todo-color-picker">
+          <label class="color-dot" style="background: #fff3b0;"><input type="radio" name="todo-color" value="#fff3b0" checked></label>
+          <label class="color-dot" style="background: #cbf3f0;"><input type="radio" name="todo-color" value="#cbf3f0"></label>
+          <label class="color-dot" style="background: #ffcbf2;"><input type="radio" name="todo-color" value="#ffcbf2"></label>
+          <label class="color-dot" style="background: #e8dff5;"><input type="radio" name="todo-color" value="#e8dff5"></label>
+          <label class="color-dot" style="background: #fde2e4;"><input type="radio" name="todo-color" value="#fde2e4"></label>
+        </div>
+        <button type="submit" class="submit-btn" style="padding: 0 16px; white-space: nowrap;">Dán Thẻ 📌</button>
+      </form>
+
+      <!-- Corkboard Sticky Notes Grid -->
+      <div class="corkboard-surface-container">
+        <div id="todo-notes-grid" class="todo-notes-grid">
+          <!-- Dynamically populated sticky notes -->
+        </div>
+      </div>
+
+      <div class="corkboard-modal-footer">
+        <span>💡 <em>Bấm vào thẻ để đánh dấu hoàn thành [✓], bấm dấu [✕] để gỡ giấy note.</em></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       INTERACTIVE FLASHCARD MODAL (FEATURE 6)
+  ============================================== -->
+  <div id="flashcard-modal" style="display: none;">
+    <div class="modal-box glass-panel flashcard-modal-box">
+      <div class="flashcard-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 28px;">📚</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 20px;">Kệ Sách Tri Thức • Flashcards Ôn Thi</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0;">Luyện trí nhớ 3D, từ vựng TOEIC, mẹo thi cử DTU & câu đố logic</p>
+          </div>
+        </div>
+        <button type="button" id="close-flashcard-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
+      </div>
+
+      <!-- Category Filter Tabs -->
+      <div class="flashcard-tabs">
+        <button type="button" class="fc-tab-btn active" data-cat="toeic">🇬🇧 TOEIC Thường Gặp</button>
+        <button type="button" class="fc-tab-btn" data-cat="dtu">🎓 Bí Kíp Đại Học DTU</button>
+        <button type="button" class="fc-tab-btn" data-cat="logic">🧠 Đố Mẹo & Logic</button>
+        <button type="button" class="fc-tab-btn" data-cat="custom">✏️ Thẻ Tự Thêm Trong Phòng</button>
+      </div>
+
+      <!-- 3D Flipping Card Container -->
+      <div class="flashcard-scene">
+        <div id="flashcard-3d-card" class="flashcard-card-3d" title="Nhấp chuột để lật thẻ">
+          <!-- FRONT FACE -->
+          <div class="flashcard-face flashcard-front">
+            <div class="fc-badge-tag" id="fc-category-badge">🇬🇧 TOEIC</div>
+            <div class="fc-question-content" id="fc-question-text">
+              Accomplish (v)
+            </div>
+            <div class="fc-hint-text" id="fc-hint-text">
+              💡 Bấm vào thẻ hoặc nút "Lật thẻ" để xem nghĩa & cách dùng
+            </div>
+          </div>
+
+          <!-- BACK FACE -->
+          <div class="flashcard-face flashcard-back">
+            <div class="fc-badge-tag" style="background: rgba(46, 204, 113, 0.25); color: #2ecc71;">Lời giải & Ý nghĩa</div>
+            <div class="fc-answer-content" id="fc-answer-text">
+              Hoàn thành, đạt được mục tiêu.<br>
+              <em>Ví dụ: She accomplished all her study goals today!</em>
+            </div>
+            <div class="fc-author-tag" id="fc-author-tag">Biên soạn: Thầy Cú Mèo</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card Action Controls -->
+      <div class="flashcard-controls">
+        <button type="button" id="fc-prev-btn" class="fc-nav-btn">◀ Thẻ trước</button>
+        <button type="button" id="fc-flip-btn" class="submit-btn" style="padding: 10px 24px;">Lật thẻ ↻</button>
+        <button type="button" id="fc-mastered-btn" class="fc-mastered-btn">Đã thuộc (+5 🌟)</button>
+        <button type="button" id="fc-next-btn" class="fc-nav-btn">Thẻ tiếp ▶</button>
+      </div>
+
+      <!-- Custom Card Creator Toggle / Panel -->
+      <div class="fc-custom-bar">
+        <span id="fc-counter-display" class="fc-counter-label">Thẻ 1 / 15</span>
+        <button type="button" id="toggle-add-flashcard-btn" class="btn-copy-sm">+ Thêm Thẻ Mới Vào Phòng</button>
+      </div>
+
+      <form id="fc-add-form" class="fc-add-form" style="display: none;">
+        <input type="text" id="fc-new-q" class="text-input" placeholder="Câu hỏi / Thuật ngữ / Từ vựng..." required maxlength="120">
+        <input type="text" id="fc-new-a" class="text-input" placeholder="Ý nghĩa / Giải thích / Ví dụ..." required maxlength="180">
+        <div style="display: flex; gap: 8px; justify-content: flex-end;">
+          <button type="button" id="cancel-add-fc-btn" class="icon-small-btn" style="width: auto; padding: 0 12px; font-size: 13px;">Hủy</button>
+          <button type="submit" class="submit-btn" style="padding: 6px 16px;">Tạo Thẻ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       STUDY LEADERBOARD & REWARDS MODAL (FEATURE 5)
+  ============================================== -->
+  <div id="study-leaderboard-modal" style="display: none;">
+    <div class="modal-box glass-panel leaderboard-modal-box">
+      <div class="leaderboard-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 28px;">🏆</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 20px; color: #ffd32a;">Bảng Vàng Siêng Năng & Điểm Tri Thức</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0;">Theo dõi chuỗi Pomodoro, tích lũy điểm tri thức & mở khóa phụ kiện vinh danh</p>
+          </div>
+        </div>
+        <button type="button" id="close-leaderboard-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
+      </div>
+
+      <!-- User Stats Overview Cards -->
+      <div class="study-stats-grid">
+        <div class="study-stat-card">
+          <div class="stat-icon">🍅</div>
+          <div class="stat-val" id="my-tomatoes-count">0</div>
+          <div class="stat-lbl">Cà Chua Pomodoro</div>
+        </div>
+        <div class="study-stat-card">
+          <div class="stat-icon">🌟</div>
+          <div class="stat-val" id="my-study-points">0</div>
+          <div class="stat-lbl">Điểm Tri Thức</div>
+        </div>
+        <div class="study-stat-card">
+          <div class="stat-icon">🔥</div>
+          <div class="stat-val" id="my-study-streak">1</div>
+          <div class="stat-lbl">Chuỗi Siêng Năng (Ngày)</div>
+        </div>
+      </div>
+
+      <!-- Exclusive Study Unlocks / Accessories -->
+      <div class="study-unlocks-section">
+        <h3 class="section-title">🎁 Phụ Kiện Vinh Danh Độc Quyền (Nhận Bằng Điểm Tri Thức)</h3>
+        <div class="unlock-items-grid">
+          <div class="unlock-item-card" id="card-acc-glasses">
+            <span class="unlock-icon">👓</span>
+            <div class="unlock-info">
+              <strong>Kính Cận Tri Thức</strong>
+              <small>Mở khóa khi đạt 30 🌟 Điểm Tri Thức</small>
+            </div>
+            <button type="button" class="unlock-btn" id="btn-equip-glasses" data-acc="glasses">Mở khóa (30 🌟)</button>
+          </div>
+          <div class="unlock-item-card" id="card-acc-gradcap">
+            <span class="unlock-icon">🎓</span>
+            <div class="unlock-info">
+              <strong>Mũ Cử Nhân DTU</strong>
+              <small>Mở khóa khi đạt 60 🌟 Điểm Tri Thức</small>
+            </div>
+            <button type="button" class="unlock-btn" id="btn-equip-gradcap" data-acc="gradcap">Mở khóa (60 🌟)</button>
+          </div>
+          <div class="unlock-item-card" id="card-acc-lightbulb">
+            <span class="unlock-icon">💡</span>
+            <div class="unlock-info">
+              <strong>Hào Quang Thông Thái</strong>
+              <small>Mở khóa khi đạt 100 🌟 Điểm Tri Thức</small>
+            </div>
+            <button type="button" class="unlock-btn" id="btn-equip-lightbulb" data-acc="lightbulb">Mở khóa (100 🌟)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Students Hall of Fame -->
+      <div class="hall-of-fame-section">
+        <h3 class="section-title">🌟 Bảng Xếp Hạng Bạn Học Gương Mẫu</h3>
+        <div class="hall-of-fame-list">
+          <div class="fame-row rank-1">
+            <span class="fame-rank">🥇 1</span>
+            <span class="fame-name">Bác Học Siêng Năng 👓</span>
+            <span class="fame-pts">280 🌟 (14 🍅)</span>
+          </div>
+          <div class="fame-row rank-2">
+            <span class="fame-rank">🥈 2</span>
+            <span class="fame-name">Thủ Khoa Chăm Chỉ 🎓</span>
+            <span class="fame-pts">210 🌟 (10 🍅)</span>
+          </div>
+          <div class="fame-row rank-3">
+            <span class="fame-rank">🥉 3</span>
+            <span class="fame-name">Mọt Sách Dễ Thương 💡</span>
+            <span class="fame-pts">155 🌟 (7 🍅)</span>
+          </div>
+          <div class="fame-row rank-me" id="fame-row-me">
+            <span class="fame-rank">⭐ Bạn</span>
+            <span class="fame-name" id="fame-my-name">Bạn nhỏ</span>
+            <span class="fame-pts" id="fame-my-pts">0 🌟 (0 🍅)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Game Script (ES Module) -->
   <script type="module" src="js/main.js?v=3.5"></script>
 </body>

@@ -517,13 +517,30 @@ function getLocalIP() {
 // players[socket.id] = { id, username, name, color, accessory, room, x, y, z, rotation, isMoving, isSitting }
 const players = {};
 
-// In-memory shared Smart TV state per room
-const roomTVState = {
-  study: { videoId: '5qap5aO4i9A', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' },
-  lounge: { videoId: 'q2lyc25VAR8', title: 'Ghibli Studio Chill Piano Music', senderName: 'Hệ thống' },
-  island: { videoId: 'mPZkdNFkNps', title: 'Tiếng Mưa Rơi Thư Viện (Deep Study Focus)', senderName: 'Hệ thống' },
-  'chill-hub': { videoId: '5qap5aO4i9A', title: 'Lofi Girl 24/7 - Beats to relax/study to', senderName: 'Hệ thống' }
-};
+// In-memory shared Smart TV state per room (standby by default until played via remote)
+const roomTVState = {};
+
+// In-memory Shared Todo List per room (Feature 1)
+const roomTodos = {};
+
+function getRoomTodos(room) {
+  if (!roomTodos[room]) {
+    roomTodos[room] = [
+      { id: 'todo-1', text: '📖 Ôn bài tập giải tích / Cấu trúc dữ liệu', done: false, author: 'Thầy Cú Mèo', color: '#fff3b0', createdAt: Date.now() - 3600000 },
+      { id: 'todo-2', text: '🍅 Hoàn thành 2 phiên Pomodoro 25p', done: false, author: 'Thầy Cú Mèo', color: '#cbf3f0', createdAt: Date.now() - 1800000 },
+      { id: 'todo-3', text: '📚 Luyện 10 Flashcards tiếng Anh TOEIC', done: false, author: 'Thầy Cú Mèo', color: '#ffcbf2', createdAt: Date.now() - 900000 }
+    ];
+  }
+  return roomTodos[room];
+}
+
+const roomCustomFlashcards = {};
+function getRoomFlashcards(room) {
+  if (!roomCustomFlashcards[room]) {
+    roomCustomFlashcards[room] = [];
+  }
+  return roomCustomFlashcards[room];
+}
 
 // Room and Space Configuration Helper
 function parseRoomConfig(data = {}) {
@@ -633,8 +650,11 @@ io.on('connection', (socket) => {
       isPrivate: roomConfig.isPrivate
     });
 
-    // Sync TV state in room
-    socket.emit('tv-video-sync', roomTVState[room] || roomTVState.study);
+    // Sync TV state in room (defaults to standby)
+    socket.emit('tv-video-sync', roomTVState[room] || { videoId: null, title: 'Chế độ chờ' });
+    // Sync Shared Todo List & Custom Flashcards
+    socket.emit('todo-sync', getRoomTodos(room));
+    socket.emit('flashcard-custom-sync', getRoomFlashcards(room));
 
     // Notify others in room
     socket.to(room).emit('player-joined', players[socket.id]);
@@ -781,8 +801,11 @@ io.on('connection', (socket) => {
       players: roomPlayers
     });
 
-    // Sync TV state in new room
-    socket.emit('tv-video-sync', roomTVState[newRoom] || roomTVState.study);
+    // Sync TV state in new room (defaults to standby)
+    socket.emit('tv-video-sync', roomTVState[newRoom] || { videoId: null, title: 'Chế độ chờ' });
+    // Sync Shared Todo List & Custom Flashcards
+    socket.emit('todo-sync', getRoomTodos(newRoom));
+    socket.emit('flashcard-custom-sync', getRoomFlashcards(newRoom));
 
     socket.to(newRoom).emit('player-joined', players[socket.id]);
     console.log(`[~] ${players[socket.id].name} đã chuyển phòng: "${oldRoom}" -> "${newRoom}" [${targetConfig.roomCode}]`);
@@ -835,6 +858,102 @@ io.on('connection', (socket) => {
       name: '📺 Smart TV',
       message: `${players[socket.id].name} đã chuyển kênh: "${title}"!`,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+  });
+
+  // Shared Todo List Sync (Feature 1)
+  socket.on('todo-get', () => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    socket.emit('todo-sync', getRoomTodos(room));
+  });
+
+  socket.on('todo-add', (data) => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    const text = (data.text || '').trim();
+    if (!text) return;
+    const colors = ['#fff3b0', '#cbf3f0', '#ffcbf2', '#e8dff5', '#fde2e4'];
+    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const newTodo = {
+      id: 'todo-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+      text: text.slice(0, 100),
+      done: false,
+      author: players[socket.id].name,
+      color: data.color || randomColor,
+      createdAt: Date.now()
+    };
+    const list = getRoomTodos(room);
+    list.push(newTodo);
+    io.to(room).emit('todo-sync', list);
+    io.to(room).emit('player-chatted', {
+      id: 'system',
+      name: '📋 Mục Tiêu Nhóm',
+      message: `${players[socket.id].name} vừa dán ghi chú mới: "${text.slice(0, 45)}"`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+  });
+
+  socket.on('todo-toggle', (data) => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    const list = getRoomTodos(room);
+    const item = list.find(t => t.id === data.id);
+    if (item) {
+      item.done = !item.done;
+      io.to(room).emit('todo-sync', list);
+      if (item.done) {
+        io.to(room).emit('player-chatted', {
+          id: 'system',
+          name: '🎉 Chúc Mừng',
+          message: `${players[socket.id].name} đã hoàn thành mục tiêu: "${item.text.slice(0, 45)}" [✓]`,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+    }
+  });
+
+  socket.on('todo-delete', (data) => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    const list = getRoomTodos(room);
+    roomTodos[room] = list.filter(t => t.id !== data.id);
+    io.to(room).emit('todo-sync', roomTodos[room]);
+  });
+
+  // Custom Shared Flashcards (Feature 6)
+  socket.on('flashcard-add', (data) => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    const question = (data.question || '').trim();
+    const answer = (data.answer || '').trim();
+    if (!question || !answer) return;
+    const cards = getRoomFlashcards(room);
+    const newCard = {
+      id: 'fc-' + Date.now(),
+      question: question.slice(0, 150),
+      answer: answer.slice(0, 200),
+      category: 'custom',
+      author: players[socket.id].name
+    };
+    cards.push(newCard);
+    io.to(room).emit('flashcard-custom-sync', cards);
+    io.to(room).emit('player-chatted', {
+      id: 'system',
+      name: '📚 Kệ Sách Tri Thức',
+      message: `${players[socket.id].name} đã đóng góp 1 Flashcard ôn thi mới!`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+  });
+
+  // Deep Focus Status Sync (Feature 3)
+  socket.on('study-focus-status', (data) => {
+    if (!players[socket.id]) return;
+    const room = players[socket.id].room || 'study';
+    players[socket.id].focusStatus = data.status || null;
+    socket.to(room).emit('player-focus-status', {
+      id: socket.id,
+      status: data.status || null
     });
   });
 
