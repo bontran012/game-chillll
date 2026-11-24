@@ -1484,19 +1484,35 @@ export class CozyWorld {
       const armRot = idx === 0 ? Math.PI / 4 : -Math.PI / 4;
       armGroup.rotation.y = armRot;
 
-      const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 1.1), new THREE.MeshToonMaterial({ color: 0xd4a373 }));
-      chairSeat.position.y = 0.22;
+      // Real armchair seat cushion: 0.85m wide x 0.60m deep x 0.40m high
+      const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.40, 0.60), new THREE.MeshToonMaterial({ color: 0xd4a373 }));
+      chairSeat.position.set(0, 0.20, 0.05);
       armGroup.add(chairSeat);
 
-      const chairBack = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.3), new THREE.MeshToonMaterial({ color: 0xd4a373 }));
-      chairBack.position.set(0, 0.6, -0.4);
+      // Backrest
+      const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.65, 0.20), new THREE.MeshToonMaterial({ color: 0xd4a373 }));
+      chairBack.position.set(0, 0.58, -0.25);
       armGroup.add(chairBack);
+
+      // Armrests (Pillows on sides)
+      const armrestGeo = new THREE.BoxGeometry(0.16, 0.24, 0.60);
+      const lArm = new THREE.Mesh(armrestGeo, new THREE.MeshToonMaterial({ color: 0xc89665 }));
+      lArm.position.set(-0.44, 0.36, 0.05);
+      armGroup.add(lArm);
+      const rArm = new THREE.Mesh(armrestGeo, new THREE.MeshToonMaterial({ color: 0xc89665 }));
+      rArm.position.set(0.44, 0.36, 0.05);
+      armGroup.add(rArm);
+
+      // Sit spot aligned so knees bend cleanly past front edge
+      const sitLocalZ = 0.18;
+      const spotWorldX = armX + Math.sin(armRot) * sitLocalZ;
+      const spotWorldZ = 5.2 + Math.cos(armRot) * sitLocalZ;
 
       const armSpot = {
         id: `study-armchair-${idx + 1}`,
-        x: armX,
-        y: 0.42,
-        z: 5.2,
+        x: spotWorldX,
+        y: 0.40,
+        z: spotWorldZ,
         rot: armRot,
         room: 'study',
         label: `Ghế bành thư giãn ${idx + 1}`
