@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Đảo Bình Yên 3D (Cozy Island) - Cùng Bạn Bè Thư Giãn</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
-  <link rel="stylesheet" href="css/style.css?v=2.6">
+  <link rel="stylesheet" href="css/style.css?v=5.7">
   
   <!-- Socket.io Client -->
   <script src="/socket.io/socket.io.js"></script>
@@ -15,7 +15,8 @@
     {
       "imports": {
         "three": "/three/build/three.module.js",
-        "three/addons/": "/three/examples/jsm/"
+        "three/addons/": "/three/examples/jsm/",
+        "three/examples/jsm/": "/three/examples/jsm/"
       }
     }
   </script>
@@ -96,9 +97,115 @@
           <input type="text" id="reg-display-name" class="text-input" placeholder="Ví dụ: Bé Mèo, Gấu Nâu..." maxlength="14" required>
         </div>
 
+        <!-- Cozy Companion / Species Selection -->
+        <div class="form-group">
+          <label class="form-label">Chọn loài sinh vật / Bạn đồng hành Cozy (18 mẫu cực xịn)</label>
+          <div class="species-selection-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px;">
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="cat" checked>
+              <div class="species-card">
+                <span class="opt-icon">🐱</span>
+                <span class="opt-name">Mèo Con</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="dog">
+              <div class="species-card">
+                <span class="opt-icon">🐶</span>
+                <span class="opt-name">Cún Shiba</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="bear">
+              <div class="species-card">
+                <span class="opt-icon">🐻</span>
+                <span class="opt-name">Gấu Tròn</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="bunny">
+              <div class="species-card">
+                <span class="opt-icon">🐰</span>
+                <span class="opt-name">Thỏ Ngọc</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="frog">
+              <div class="species-card">
+                <span class="opt-icon">🐸</span>
+                <span class="opt-name">Ếch Cốm</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="penguin">
+              <div class="species-card">
+                <span class="opt-icon">🐧</span>
+                <span class="opt-name">Cánh Cụt</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="bean">
+              <div class="species-card">
+                <span class="opt-icon">🌰</span>
+                <span class="opt-name">Hạt Đậu</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="chibi_boy">
+              <div class="species-card">
+                <span class="opt-icon">👦</span>
+                <span class="opt-name">Chibi Nam</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="chibi_girl">
+              <div class="species-card">
+                <span class="opt-icon">👧</span>
+                <span class="opt-name">Chibi Nữ</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="fox">
+              <div class="species-card"><span class="opt-icon">🦊</span><span class="opt-name">Cáo Cửu Vĩ</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="panda">
+              <div class="species-card"><span class="opt-icon">🐼</span><span class="opt-name">Gấu Trúc</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="dragon">
+              <div class="species-card"><span class="opt-icon">🐉</span><span class="opt-name">Rồng Nhỏ</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="unicorn">
+              <div class="species-card"><span class="opt-icon">🦄</span><span class="opt-name">Kỳ Lân</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="astronaut">
+              <div class="species-card"><span class="opt-icon">🤖</span><span class="opt-name">Phi Hành Gia</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="ninja">
+              <div class="species-card"><span class="opt-icon">🥷</span><span class="opt-name">Ninja</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="wizard">
+              <div class="species-card"><span class="opt-icon">🧙</span><span class="opt-name">Pháp Sư</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="shark">
+              <div class="species-card"><span class="opt-icon">🦈</span><span class="opt-name">Cá Mập</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="reg-species" value="ghost">
+              <div class="species-card"><span class="opt-icon">👻</span><span class="opt-name">Bóng Ma</span></div>
+            </label>
+          </div>
+        </div>
+
         <!-- Color Swatches -->
         <div class="form-group">
-          <label class="form-label">Chọn màu sắc trang phục</label>
+          <label class="form-label">Chọn màu sắc thân thiện</label>
           <div class="color-picker-grid">
             <label class="color-option">
               <input type="radio" name="reg-color" value="#ffaaa5" checked>
@@ -124,40 +231,60 @@
               <input type="radio" name="reg-color" value="#d4a373">
               <span class="color-swatch" style="background: #d4a373;" title="Nâu hạt dẻ"></span>
             </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#f7f1e3">
+              <span class="color-swatch" style="background: #f7f1e3;" title="Trắng sữa"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="reg-color" value="#ff9f43">
+              <span class="color-swatch" style="background: #ff9f43;" title="Cam cà rốt"></span>
+            </label>
           </div>
         </div>
 
-        <!-- Accessories (Human Student) -->
+        <!-- Accessories -->
         <div class="form-group">
-          <label class="form-label">Phụ kiện & Mũ (Tùy chọn)</label>
-          <div class="accessory-grid">
+          <label class="form-label">Phụ kiện trên đầu</label>
+          <div class="accessory-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
             <label class="acc-option">
-              <input type="radio" name="reg-accessory" value="none" checked>
-              <div class="acc-card">
-                <span class="emoji">👤</span>
-                <span class="label">Tự nhiên</span>
-              </div>
+              <input type="radio" name="reg-accessory" value="sprout" checked>
+              <div class="acc-card"><span class="emoji">🌿</span><span class="label">Mầm non</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="cat">
+              <div class="acc-card"><span class="emoji">🐱</span><span class="label">Tai mèo</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="mushroom">
+              <div class="acc-card"><span class="emoji">🍄</span><span class="label">Mũ nấm</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="flower">
+              <div class="acc-card"><span class="emoji">🌼</span><span class="label">Hoa cúc</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="frog">
+              <div class="acc-card"><span class="emoji">🐸</span><span class="label">Mắt ếch</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="crown">
+              <div class="acc-card"><span class="emoji">👑</span><span class="label">Vương miện</span></div>
             </label>
             <label class="acc-option">
               <input type="radio" name="reg-accessory" value="glasses">
-              <div class="acc-card">
-                <span class="emoji">👓</span>
-                <span class="label">Kính cận</span>
-              </div>
+              <div class="acc-card"><span class="emoji">👓</span><span class="label">Kính cận</span></div>
             </label>
             <label class="acc-option">
               <input type="radio" name="reg-accessory" value="gradcap">
-              <div class="acc-card">
-                <span class="emoji">🎓</span>
-                <span class="label">Mũ Cử Nhân</span>
-              </div>
+              <div class="acc-card"><span class="emoji">🎓</span><span class="label">Cử nhân</span></div>
             </label>
             <label class="acc-option">
               <input type="radio" name="reg-accessory" value="lightbulb">
-              <div class="acc-card">
-                <span class="emoji">💡</span>
-                <span class="label">Bóng đèn</span>
-              </div>
+              <div class="acc-card"><span class="emoji">💡</span><span class="label">Bóng đèn</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="reg-accessory" value="none">
+              <div class="acc-card"><span class="emoji">❌</span><span class="label">Không</span></div>
             </label>
           </div>
         </div>
@@ -202,7 +329,7 @@
           <div class="invite-banner-text">
             <div class="invite-banner-badge">LỜI MỜI VÀO PHÒNG RIÊNG</div>
             <div class="invite-banner-title">Mã phòng: <span id="invite-room-code-badge" class="room-code-tag">chill-4821</span></div>
-            <div class="invite-banner-desc">Không gian: <strong id="invite-space-badge">📚 Phòng Học 3D</strong></div>
+            <div class="invite-banner-desc">Không gian: <strong id="invite-space-badge">📚 Thư Viện 3D</strong></div>
           </div>
           <button type="button" id="lobby-accept-invite-btn" class="submit-btn invite-banner-btn">Vào Ngay 🚀</button>
         </div>
@@ -226,7 +353,7 @@
                 <div class="space-opt-card">
                   <span class="space-opt-icon">📚</span>
                   <div class="space-opt-info">
-                    <strong>Phòng Học 3D</strong>
+                    <strong>Thư Viện 3D</strong>
                     <small>Smart TV, Pomodoro</small>
                   </div>
                 </div>
@@ -239,17 +366,6 @@
                   <div class="space-opt-info">
                     <strong>Đảo Sinh Thái</strong>
                     <small>Ngoài trời, câu cá</small>
-                  </div>
-                </div>
-              </label>
-
-              <label class="private-space-opt">
-                <input type="radio" name="create-space" value="lounge">
-                <div class="space-opt-card">
-                  <span class="space-opt-icon">🎮</span>
-                  <div class="space-opt-info">
-                    <strong>Game Lounge</strong>
-                    <small>Arcade, Bida 3D</small>
                   </div>
                 </div>
               </label>
@@ -293,14 +409,14 @@
       <!-- User's Saved 3 Rooms (Mandatory & Direct Entry) -->
       <div id="user-saved-rooms-box" class="saved-rooms-card" style="margin-top: 10px; display: none;">
         <div class="saved-rooms-header">
-          <div style="font-weight: 700; font-size: 13px; color: #2b7a78;">🏠 PHÒNG RIÊNG CỦA BẠN (Tối đa 3/3 phòng)</div>
-          <span id="saved-rooms-count" class="badge-tag">3 phòng</span>
+          <div style="font-weight: 700; font-size: 13px; color: #2b7a78;">🏠 PHÒNG RIÊNG CỦA BẠN (Tối đa 2/2 phòng)</div>
+          <span id="saved-rooms-count" class="badge-tag">2 phòng</span>
         </div>
         <div class="saved-rooms-list">
           <div class="saved-room-row">
             <span class="room-icon">📚</span>
             <div class="room-info">
-              <span class="room-title">Phòng Học 3D</span>
+              <span class="room-title">Thư Viện 3D</span>
               <span id="slot-code-study" class="room-subcode">Chưa tạo</span>
             </div>
             <button type="button" class="btn-room-action" id="btn-enter-study">Vào ngay ❯</button>
@@ -313,14 +429,6 @@
             </div>
             <button type="button" class="btn-room-action" id="btn-enter-island">Vào ngay ❯</button>
           </div>
-          <div class="saved-room-row">
-            <span class="room-icon">🎮</span>
-            <div class="room-info">
-              <span class="room-title">Game Lounge</span>
-              <span id="slot-code-lounge" class="room-subcode">Chưa tạo</span>
-            </div>
-            <button type="button" class="btn-room-action" id="btn-enter-lounge">Vào ngay ❯</button>
-          </div>
         </div>
       </div>
     </div>
@@ -330,19 +438,19 @@
        EDIT PROFILE / APPEARANCE MODAL (IN-GAME)
   ============================================== -->
   <div id="profile-modal" style="display: none;">
-    <div class="modal-box glass-panel" style="max-height: 88vh; overflow-y: auto;">
-      <h2 class="modal-title" style="font-size: 22px;">🎨 Đổi Diện Mạo Nhân Vật</h2>
-      <p class="modal-desc">Tùy biến tóc, trang phục sinh viên & phụ kiện 3D</p>
+    <div class="modal-box glass-panel" style="max-width: 500px; max-height: 90vh; overflow-y: auto;">
+      <h2 class="modal-title" style="font-size: 22px;">🎨 Đổi Diện Mạo Nhân Vật Cozy</h2>
+      <p class="modal-desc">Tùy biến nhân vật động vật & bạn nhỏ chibi đáng yêu</p>
 
       <form id="profile-form">
         <!-- Live Avatar Preview in Modal -->
-        <div class="avatar-preview-box">
-          <div id="profile-avatar-circle" class="avatar-circle-preview" style="background-color: #2b5c8f;">
-            <span id="profile-avatar-acc-emoji">👓</span>
+        <div class="avatar-preview-box" style="margin-bottom: 15px;">
+          <div id="profile-avatar-circle" class="avatar-circle-preview" style="background-color: #ffaaa5;">
+            <span id="profile-avatar-acc-emoji">🐱</span>
           </div>
           <div class="avatar-preview-text">
             <span style="font-size: 11px; color: #888; font-weight: 600;">Xem trước nhân vật</span>
-            <strong id="profile-preview-name" style="font-size: 14px; color: #2b7a78;">Bạn nhỏ</strong>
+            <strong id="profile-preview-name" style="font-size: 15px; color: #2b7a78;">Bạn nhỏ</strong>
           </div>
         </div>
 
@@ -351,152 +459,178 @@
           <input type="text" id="profile-name-input" class="text-input" maxlength="14" required>
         </div>
 
-        <!-- 1. Hairstyle Selection -->
+        <!-- Companion / Species Selection -->
         <div class="form-group">
-          <label class="form-label">Kiểu tóc (Hairstyle)</label>
-          <div class="style-grid-compact">
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-hair-style" value="short_part" checked>
-              <div class="style-card-compact">
+          <label class="form-label">Chọn loài sinh vật / Bạn đồng hành Cozy (18 mẫu cực xịn)</label>
+          <div class="species-selection-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;">
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="cat" checked>
+              <div class="species-card">
+                <span class="opt-icon">🐱</span>
+                <span class="opt-name">Mèo Con</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="dog">
+              <div class="species-card">
+                <span class="opt-icon">🐶</span>
+                <span class="opt-name">Cún Shiba</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="bear">
+              <div class="species-card">
+                <span class="opt-icon">🐻</span>
+                <span class="opt-name">Gấu Tròn</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="bunny">
+              <div class="species-card">
+                <span class="opt-icon">🐰</span>
+                <span class="opt-name">Thỏ Ngọc</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="frog">
+              <div class="species-card">
+                <span class="opt-icon">🐸</span>
+                <span class="opt-name">Ếch Cốm</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="penguin">
+              <div class="species-card">
+                <span class="opt-icon">🐧</span>
+                <span class="opt-name">Cánh Cụt</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="bean">
+              <div class="species-card">
+                <span class="opt-icon">🌰</span>
+                <span class="opt-name">Hạt Đậu</span>
+              </div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="chibi_boy">
+              <div class="species-card">
                 <span class="opt-icon">👦</span>
-                <span class="opt-name">Rẽ ngôi K-Pop</span>
+                <span class="opt-name">Chibi Nam</span>
               </div>
             </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-hair-style" value="messy_anime">
-              <div class="style-card-compact">
-                <span class="opt-icon">⚡</span>
-                <span class="opt-name">Layer Anime</span>
-              </div>
-            </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-hair-style" value="bob_cut">
-              <div class="style-card-compact">
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="chibi_girl">
+              <div class="species-card">
                 <span class="opt-icon">👧</span>
-                <span class="opt-name">Tóc ngắn Bob</span>
+                <span class="opt-name">Chibi Nữ</span>
               </div>
             </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-hair-style" value="ponytail">
-              <div class="style-card-compact">
-                <span class="opt-icon">🎀</span>
-                <span class="opt-name">Đuôi ngựa</span>
-              </div>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="fox">
+              <div class="species-card"><span class="opt-icon">🦊</span><span class="opt-name">Cáo Cửu Vĩ</span></div>
             </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-hair-style" value="curly">
-              <div class="style-card-compact">
-                <span class="opt-icon">✨</span>
-                <span class="opt-name">Xoăn bồng</span>
-              </div>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="panda">
+              <div class="species-card"><span class="opt-icon">🐼</span><span class="opt-name">Gấu Trúc</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="dragon">
+              <div class="species-card"><span class="opt-icon">🐉</span><span class="opt-name">Rồng Nhỏ</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="unicorn">
+              <div class="species-card"><span class="opt-icon">🦄</span><span class="opt-name">Kỳ Lân</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="astronaut">
+              <div class="species-card"><span class="opt-icon">🤖</span><span class="opt-name">Phi Hành Gia</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="ninja">
+              <div class="species-card"><span class="opt-icon">🥷</span><span class="opt-name">Ninja</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="wizard">
+              <div class="species-card"><span class="opt-icon">🧙</span><span class="opt-name">Pháp Sư</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="shark">
+              <div class="species-card"><span class="opt-icon">🦈</span><span class="opt-name">Cá Mập</span></div>
+            </label>
+            <label class="species-opt-btn">
+              <input type="radio" name="profile-species" value="ghost">
+              <div class="species-card"><span class="opt-icon">👻</span><span class="opt-name">Bóng Ma</span></div>
             </label>
           </div>
         </div>
 
-        <!-- 2. Hair Color Selection -->
+        <!-- Color Swatches -->
         <div class="form-group">
-          <label class="form-label">Màu tóc</label>
+          <label class="form-label">Màu sắc</label>
           <div class="color-picker-grid">
             <label class="color-option">
-              <input type="radio" name="profile-hair-color" value="#2c2420" checked>
-              <span class="color-swatch" style="background: #2c2420;" title="Đen huyền"></span>
+              <input type="radio" name="profile-color" value="#ffaaa5">
+              <span class="color-swatch" style="background: #ffaaa5;"></span>
             </label>
             <label class="color-option">
-              <input type="radio" name="profile-hair-color" value="#4a2c11">
-              <span class="color-swatch" style="background: #4a2c11;" title="Nâu hạt dẻ"></span>
+              <input type="radio" name="profile-color" value="#a8e6cf">
+              <span class="color-swatch" style="background: #a8e6cf;"></span>
             </label>
             <label class="color-option">
-              <input type="radio" name="profile-hair-color" value="#8b5a2b">
-              <span class="color-swatch" style="background: #8b5a2b;" title="Vàng nâu tây"></span>
+              <input type="radio" name="profile-color" value="#ffd3b6">
+              <span class="color-swatch" style="background: #ffd3b6;"></span>
             </label>
             <label class="color-option">
-              <input type="radio" name="profile-hair-color" value="#e6c280">
-              <span class="color-swatch" style="background: #e6c280;" title="Bạch kim"></span>
+              <input type="radio" name="profile-color" value="#c5a3ff">
+              <span class="color-swatch" style="background: #c5a3ff;"></span>
             </label>
             <label class="color-option">
-              <input type="radio" name="profile-hair-color" value="#e056fd">
-              <span class="color-swatch" style="background: #e056fd;" title="Hồng pastel"></span>
+              <input type="radio" name="profile-color" value="#a0c4ff">
+              <span class="color-swatch" style="background: #a0c4ff;"></span>
             </label>
             <label class="color-option">
-              <input type="radio" name="profile-hair-color" value="#1e3a5f">
-              <span class="color-swatch" style="background: #1e3a5f;" title="Xanh khói"></span>
+              <input type="radio" name="profile-color" value="#d4a373">
+              <span class="color-swatch" style="background: #d4a373;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#f7f1e3">
+              <span class="color-swatch" style="background: #f7f1e3;"></span>
+            </label>
+            <label class="color-option">
+              <input type="radio" name="profile-color" value="#ff9f43">
+              <span class="color-swatch" style="background: #ff9f43;"></span>
             </label>
           </div>
         </div>
 
-        <!-- 3. Outfit Type Selection -->
+        <!-- Accessories -->
         <div class="form-group">
-          <label class="form-label">Trang phục (Outfit)</label>
-          <div class="style-grid-compact">
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-outfit-type" value="student_uniform" checked>
-              <div class="style-card-compact">
-                <span class="opt-icon">🎓</span>
-                <span class="opt-name">Áo DTU Polo</span>
-              </div>
-            </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-outfit-type" value="cozy_hoodie">
-              <div class="style-card-compact">
-                <span class="opt-icon">🧥</span>
-                <span class="opt-name">Hoodie Ấm Áp</span>
-              </div>
-            </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-outfit-type" value="casual_shirt">
-              <div class="style-card-compact">
-                <span class="opt-icon">👔</span>
-                <span class="opt-name">Sơ mi Trẻ</span>
-              </div>
-            </label>
-            <label class="style-opt-btn">
-              <input type="radio" name="profile-outfit-type" value="varsity_jacket">
-              <div class="style-card-compact">
-                <span class="opt-icon">⚾</span>
-                <span class="opt-name">Bomber Thể Thao</span>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <!-- 4. Outfit Color Selection -->
-        <div class="form-group">
-          <label class="form-label">Màu áo chính</label>
-          <div class="color-picker-grid">
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#2b5c8f" checked>
-              <span class="color-swatch" style="background: #2b5c8f;" title="Xanh Navy DTU"></span>
-            </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#9e1b32">
-              <span class="color-swatch" style="background: #9e1b32;" title="Đỏ Đô DTU"></span>
-            </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#2d3436">
-              <span class="color-swatch" style="background: #2d3436;" title="Đen Basic"></span>
-            </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#00b894">
-              <span class="color-swatch" style="background: #00b894;" title="Xanh Mint"></span>
-            </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#e17055">
-              <span class="color-swatch" style="background: #e17055;" title="Cam San Hô"></span>
-            </label>
-            <label class="color-option">
-              <input type="radio" name="profile-color" value="#6c5ce7">
-              <span class="color-swatch" style="background: #6c5ce7;" title="Tím Pastel"></span>
-            </label>
-          </div>
-        </div>
-
-        <!-- 5. Accessories Selection -->
-        <div class="form-group">
-          <label class="form-label">Phụ kiện & Mũ nón</label>
-          <div class="accessory-grid">
+          <label class="form-label">Phụ kiện trên đầu</label>
+          <div class="accessory-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;">
             <label class="acc-option">
-              <input type="radio" name="profile-accessory" value="none" checked>
-              <div class="acc-card"><span class="emoji">👤</span><span class="label">Tự nhiên</span></div>
+              <input type="radio" name="profile-accessory" value="sprout">
+              <div class="acc-card"><span class="emoji">🌿</span><span class="label">Mầm non</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="cat">
+              <div class="acc-card"><span class="emoji">🐱</span><span class="label">Tai mèo</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="mushroom">
+              <div class="acc-card"><span class="emoji">🍄</span><span class="label">Mũ nấm</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="flower">
+              <div class="acc-card"><span class="emoji">🌼</span><span class="label">Hoa cúc</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="frog">
+              <div class="acc-card"><span class="emoji">🐸</span><span class="label">Mắt ếch</span></div>
+            </label>
+            <label class="acc-option">
+              <input type="radio" name="profile-accessory" value="crown">
+              <div class="acc-card"><span class="emoji">👑</span><span class="label">Vương miện</span></div>
             </label>
             <label class="acc-option">
               <input type="radio" name="profile-accessory" value="glasses">
@@ -504,15 +638,15 @@
             </label>
             <label class="acc-option">
               <input type="radio" name="profile-accessory" value="gradcap">
-              <div class="acc-card"><span class="emoji">🎓</span><span class="label">Mũ Cử Nhân</span></div>
+              <div class="acc-card"><span class="emoji">🎓</span><span class="label">Cử nhân</span></div>
             </label>
             <label class="acc-option">
               <input type="radio" name="profile-accessory" value="lightbulb">
               <div class="acc-card"><span class="emoji">💡</span><span class="label">Bóng đèn</span></div>
             </label>
             <label class="acc-option">
-              <input type="radio" name="profile-accessory" value="crown">
-              <div class="acc-card"><span class="emoji">👑</span><span class="label">Vương miện</span></div>
+              <input type="radio" name="profile-accessory" value="none">
+              <div class="acc-card"><span class="emoji">❌</span><span class="label">Không</span></div>
             </label>
           </div>
         </div>
@@ -551,30 +685,26 @@
             <div class="room-option" data-room="study">
               <span class="room-opt-icon">📚</span>
               <div class="room-opt-info">
-                <strong>Phòng Học Tập 3D</strong>
+                <strong>Thư Viện 3D</strong>
                 <span>Học nhóm, Pomodoro Focus, Cố vấn AI</span>
               </div>
             </div>
-            <div class="room-option" data-room="lounge">
-              <span class="room-opt-icon">🎮</span>
-              <div class="room-opt-info">
-                <strong>Phòng Trò Chơi (Game Lounge)</strong>
-                <span>Minigame, Arcade, NPC Đố vui AI</span>
-              </div>
-            </div>
+            
+
             <div id="dropdown-private-actions" style="display: none;">
               <div class="dropdown-divider"></div>
               <button type="button" id="dropdown-copy-link-btn" class="dropdown-action-btn">
                 📋 Sao chép link mời phòng
               </button>
               <button type="button" id="dropdown-leave-room-btn" class="dropdown-action-btn danger-text">
-                🚪 Đổi phòng / Quản lý 3 phòng của bạn
+                🚪 Đổi phòng / Quản lý phòng của bạn
               </button>
             </div>
           </div>
         </div>
 
         <span id="player-count-text" class="player-count">👥 1 online</span>
+        <span id="net-ping-badge" class="player-count" title="Độ trễ mạng Real-Time (WebSocket Ping)">🟢 --ms</span>
         <button id="fish-basket-badge" class="btn-pill fish-basket-badge" style="display: none;" title="Bấm để mở Giỏ cá & Bộ sưu tập Thủy Cung">
           🎒 <span id="fish-count-text">0</span> cá
         </button>
@@ -583,14 +713,16 @@
         </button>
       </div>
 
-      <!-- Center: Compact Inline Pomodoro Pill (Active in Study Room) -->
+      <!-- Center: Compact Inline Focus Timer Pill (Active ONLY when seated in Library 3D) -->
       <div id="pomodoro-bar" class="pomo-pill glass-panel" style="display: none;">
         <span class="pomo-pill-icon">🍅</span>
         <span class="pomo-pill-label" id="pomo-mode-label">Tập trung:</span>
-        <span class="pomo-timer" id="pomo-time-display">25:00</span>
-        <button type="button" id="pomo-toggle-btn" class="pomo-pill-btn" title="Bắt đầu / Tạm dừng Pomodoro">Bắt đầu ⏱️</button>
-        <button type="button" id="pomo-reset-btn" class="pomo-pill-reset" title="Đặt lại 25 phút">🔄</button>
+        <span class="pomo-timer" id="pomo-time-display">00:00</span>
+        <button type="button" id="pomo-toggle-btn" class="pomo-pill-btn" title="Ngồi vào ghế Thư Viện để bật đồng hồ tập trung (tính từ 00:00)">Bắt đầu ⏱️</button>
+        <button type="button" id="pomo-reset-btn" class="pomo-pill-reset" title="Đặt lại về 00:00">🔄</button>
       </div>
+      <button type="button" id="library-mood-btn" class="btn-pill" style="display: none; background: rgba(255, 243, 214, 0.92); color: #5a351a; font-weight: 700;" title="Đổi ánh sáng & thời tiết ngoài cửa sổ Thư Viện">🌅 Hoàng hôn</button>
+      <span id="island-season-btn" class="btn-pill" style="display: none; background: rgba(255, 241, 246, 0.94); color: #9d174d; font-weight: 800; cursor: default; user-select: none;" title="Thời tiết Đảo Sinh Thái tự động đổi đồng bộ mỗi 5 phút">🌸 Mùa Xuân</span>
 
       <!-- Right: Voice Chat, Radio Player & User Badge -->
       <div style="display: flex; gap: 8px; align-items: center;">
@@ -642,11 +774,7 @@
       </div>
     </div>
 
-    <!-- Friendly Dismissable Control Hint -->
-    <div id="hint-pill" class="hint-badge">
-      <span>🍃 <strong>Đi lại:</strong> Click chuột hoặc <strong>WASD</strong> | <strong>Xoay góc nhìn:</strong> Kéo chuột phải | <strong>Phân khu:</strong> Chọn ở góc trên</span>
-      <button id="close-hint-btn" class="close-hint-btn" title="Đóng hướng dẫn">✕</button>
-    </div>
+    
 
     <!-- Mini-Map Radar Panel -->
     <div id="minimap-container" class="minimap-panel glass-panel" title="Bản đồ đảo (Bấm để phóng to/thu nhỏ)">
@@ -671,7 +799,7 @@
       </div>
       <div id="chat-messages" class="chat-messages">
         <div class="chat-item system-msg">
-          <em>Hệ thống: Chào bạn đến đảo. Bấm 1-6 hoặc các icon để thả cảm xúc!</em>
+          <em>Hệ thống: Chào mừng bạn đến với Đảo Bình Yên!</em>
         </div>
       </div>
       <form id="chat-form" class="chat-form">
@@ -680,46 +808,48 @@
       </form>
     </div>
 
+    <!-- Fishing Action Button (Island Pond / Pier) & Realistic Tug-of-War Fight HUD -->
+    <button type="button" id="fish-btn" class="action-btn action-fish-btn floating-island-fish-btn" style="display: none;" title="Buông cần / Giật cần / Kéo dây câu cá (Space)">
+      🎣 Buông cần [Space]
+    </button>
+
+    <div id="fishing-fight-hud" class="fishing-fight-hud" style="display: none;">
+      <div class="fight-header">
+        <span class="fight-fish-title" id="fight-fish-label">🐟 Cá đang giằng co!</span>
+        <span id="fight-distance-text" class="fight-distance-val">18.0m</span>
+      </div>
+      <div class="fight-bar-track">
+        <div id="fight-meter-fill" class="fight-meter-fill" style="width: 10%;"></div>
+        <span id="fight-fish-marker" class="fight-fish-marker">🐟</span>
+      </div>
+      <div class="fight-tension-row">
+        <span class="fight-tension-label">🧵 Căng dây</span>
+        <div class="fight-tension-track">
+          <div id="fight-tension-fill" class="fight-tension-fill" style="width: 20%;"></div>
+        </div>
+        <span id="fight-tension-pct" class="fight-tension-pct">20%</span>
+      </div>
+      <div id="fight-status-badge" class="fight-status-badge tired">⚡ CÁ ĐANG ĐUỐI SỨC! NHẤP [Space] KÉO!</div>
+      <button type="button" id="fishing-reel-action-btn" class="fight-reel-btn">🎣 Kéo Cần [Space]</button>
+    </div>
+
     <!-- Center Bottom: Quick Emotes Launcher (Collapsible) -->
     <div class="emote-launcher">
       <div id="emote-drawer" class="emote-drawer glass-panel" style="display: none;">
-        <button class="emote-btn" data-emote="❤️" title="Thả tim [1]"><span class="emote-key">1</span>❤️</button>
-        <button class="emote-btn" data-emote="👋" title="Vẫy tay [2]"><span class="emote-key">2</span>👋</button>
-        <button class="emote-btn" data-emote="☕" title="Uống trà [3]"><span class="emote-key">3</span>☕</button>
-        <button class="emote-btn" data-emote="💤" title="Ngủ khò [4]"><span class="emote-key">4</span>💤</button>
-        <button class="emote-btn" data-emote="🎵" title="Nghe nhạc [5]"><span class="emote-key">5</span>🎵</button>
-        <button class="emote-btn" data-emote="🌸" title="Tặng hoa [6]"><span class="emote-key">6</span>🌸</button>
+        <button class="emote-btn" data-emote="❤️" title="Thả tim"><span class="emote-key">1</span>❤️</button>
+        <button class="emote-btn" data-emote="👋" title="Vẫy tay"><span class="emote-key">2</span>👋</button>
+        <button class="emote-btn" data-emote="☕" title="Uống trà"><span class="emote-key">3</span>☕</button>
+        <button class="emote-btn" data-emote="💤" title="Ngủ khò"><span class="emote-key">4</span>💤</button>
+        <button class="emote-btn" data-emote="🎵" title="Nghe nhạc"><span class="emote-key">5</span>🎵</button>
+        <button class="emote-btn" data-emote="🌸" title="Tặng hoa"><span class="emote-key">6</span>🌸</button>
         <button class="emote-btn" data-emote="⭐" title="Ngôi sao">⭐</button>
         <button class="emote-btn" data-emote="🐱" title="Mèo cưng">🐱</button>
       </div>
-      <button id="emote-toggle-btn" class="emote-toggle-pill glass-panel" title="Mở danh sách biểu cảm (Phím 1-6)">
+      <button id="emote-toggle-btn" class="emote-toggle-pill glass-panel" title="Biểu cảm">
         <span class="emote-pill-emoji">😊</span>
         <span class="emote-pill-text">Biểu cảm</span>
       </button>
     </div>
-
-    <!-- Right Bottom: Action Buttons -->
-    <div class="action-controls">
-      <button id="admin-hud-btn" class="action-btn" style="display: none; background: #e74c3c; color: white;" title="Bảng Quản Trị Hệ Thống">
-        👑 Admin
-      </button>
-      <button id="npc-btn" class="action-btn action-npc-btn" style="display: none;" title="Trò chuyện hoặc Thử thách câu đố (Phím E)">
-        💬 Trò chuyện [E]
-      </button>
-      <button id="tv-action-btn" class="action-btn action-tv-btn" style="display: none;" title="Mở điều khiển Smart TV 3D (Phím E)">
-        📺 Điều Khiển TV [E]
-      </button>
-      <button id="fish-btn" class="action-btn action-fish-btn" style="display: none;" title="Câu cá thư giãn (Phím F)">
-        🎣 Buông cần [F]
-      </button>
-      <button id="sit-btn" class="action-btn" title="Ngồi thư giãn (Phím E)">
-        🍃 Ngồi [E]
-      </button>
-      <button id="jump-btn" class="action-btn action-jump-btn" title="Nhảy tưng tưng (Phím Space)">
-        🚀 Nhảy [Space]
-      </button>
-    </div>
-  </div>
 
   <!-- ==============================================
        NPC AI STUDY MENTOR & QUIZ GAME MODAL
@@ -789,7 +919,7 @@
                 <h3 class="dtu-name">ĐẠI HỌC DUY TÂN (DTU)</h3>
                 <span class="dtu-rank-pill">Top 500 Thế Giới</span>
               </div>
-              <p class="dtu-slogan">"Bản lĩnh Việt Nam - Đổi mới, Sáng tạo, Vươn tầm cao!"</p>
+              <p class="dtu-slogan">"Bản lĩnh Việt Nam - Đổi mới, Sáng tạo, Vươn tới những tầm cao!"</p>
             </div>
           </div>
           <div class="dtu-philosophy-bar">
@@ -930,10 +1060,14 @@
   <div id="catch-modal" style="display: none;">
     <div class="modal-box glass-panel catch-popup-box">
       <div id="catch-emoji" class="catch-big-emoji">🐟</div>
-      <h3 id="catch-title" style="font-size: 14px; color: #2b7a78; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">🎉 Tuyệt vời! Bạn vừa câu được:</h3>
-      <h2 id="catch-name" style="font-size: 24px; color: #17252a; margin: 6px 0;">Cá Chép Vàng</h2>
-      <p id="catch-desc" style="font-size: 13px; color: #636e72; margin-bottom: 18px;">+10 Điểm thư giãn tâm hồn ✨</p>
-      <button id="close-catch-btn" class="submit-btn" style="padding: 11px;">Cất vào túi đồ 🎒</button>
+      <div style="margin: 2px 0 6px 0;">
+        <span id="catch-rarity-badge" class="fish-card-rarity rarity-common" style="display: inline-block; padding: 3px 12px; border-radius: 12px; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Phổ biến</span>
+      </div>
+      <h3 id="catch-title" style="font-size: 13px; color: #0284c7; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin: 0;">🎉 TUYỆT VỜI! BẠN VỪA CÂU ĐƯỢC:</h3>
+      <h2 id="catch-name" style="font-size: 22px; color: #17252a; margin: 6px 0 2px 0; font-weight: 800;">Cá Chép Vàng</h2>
+      <div id="catch-weight" style="font-size: 13px; font-weight: 700; color: #2563eb; margin-bottom: 8px;">⚖️ Cân nặng: 2.4 kg</div>
+      <p id="catch-desc" style="font-size: 13px; color: #64748b; margin-bottom: 16px; line-height: 1.4;">Lấp lánh dưới ánh nắng hồ nước! (+10 Thư giãn tâm hồn)</p>
+      <button id="close-catch-btn" class="submit-btn" style="padding: 11px; font-weight: 700;">Cất vào túi đồ 🎒</button>
     </div>
   </div>
 
@@ -953,9 +1087,14 @@
         <button id="close-basket-btn" class="icon-small-btn" title="Đóng giỏ đồ">✕</button>
       </div>
 
+      <div class="basket-tabs">
+        <button type="button" id="basket-tab-fish" class="basket-tab-btn active">🐟 Bộ Sưu Tập Cá</button>
+        <button type="button" id="basket-tab-rods" class="basket-tab-btn">🎣 Xưởng Skin Cần Câu (6 Skin)</button>
+      </div>
       <div id="fish-grid" class="fish-collection-grid">
         <!-- Rendered dynamically via JavaScript -->
       </div>
+      <div id="rod-skins-grid" class="rod-skins-grid" style="display: none;"></div>
 
       <div class="basket-modal-footer">
         <span class="basket-tip">💡 Buông cần tại hồ nước sinh thái đảo để câu các loài sinh vật quý hiếm!</span>
@@ -974,13 +1113,18 @@
         <div style="display: flex; align-items: center; gap: 10px;">
           <span class="tv-modal-icon">📺</span>
           <div>
-            <h2 class="tv-modal-title">Điều Khiển Smart TV 3D (Phòng Học)</h2>
+            <h2 class="tv-modal-title">Điều Khiển Smart TV 3D (Thư Viện)</h2>
             <p id="tv-status-subtitle" class="tv-modal-desc">Đang phát trực tiếp trên màn hình TV 3D trên tường phòng học</p>
           </div>
         </div>
         <div style="display: flex; gap: 8px; align-items: center;">
           <button id="close-tv-btn" class="icon-small-btn" title="Đóng bảng điều khiển TV">✕</button>
         </div>
+      </div>
+
+      <div id="tv-lock-banner" class="tv-lock-banner" style="display: none;">
+        <div id="tv-lock-text" class="tv-lock-text"></div>
+        <button type="button" id="tv-ask-permission-btn" class="tv-ask-perm-btn">🙋 Xin quyền điều khiển TV</button>
       </div>
 
       <!-- Controls: URL input & 1-Click Channels -->
@@ -995,10 +1139,7 @@
         </div>
 
         <div class="tv-preset-chips">
-          <button type="button" class="tv-chip active" data-vid="jfKfPfyJRdk" data-title="Lofi Girl 24/7 - Beats to relax/study to">☕ Lofi Girl 24/7</button>
           <button type="button" class="tv-chip" data-vid="mPZkdNFkNps" data-title="Tiếng Mưa Rơi Thư Viện (Deep Study Focus)">🌧️ Mưa Thư Viện</button>
-          <button type="button" class="tv-chip" data-vid="q2lyc25VAR8" data-title="Ghibli Studio Chill Piano Music">🌸 Ghibli Piano</button>
-          <button type="button" class="tv-chip" data-vid="21X5lGlDOfg" data-title="NASA Earth Live Stream from Space">🌍 NASA Live Earth</button>
           <button type="button" class="tv-chip" data-vid="4xDzrJKXOOY" data-title="Synthwave Chill Beats for Coding">💻 Nhạc Code Synthwave</button>
         </div>
 
@@ -1008,6 +1149,21 @@
 
         <button type="button" id="tv-remote-stop-btn" class="guest-btn" style="margin-top: 10px; width: 100%;">✕ Tắt / Dừng phát TV</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Incoming TV Control Permission Prompt (shown on active controller's screen) -->
+  <div id="tv-permission-prompt" class="tv-permission-prompt" style="display: none;">
+    <div class="tv-perm-header">
+      <span class="tv-perm-icon">📺</span>
+      <div>
+        <div class="tv-perm-title">Yêu cầu quyền điều khiển Smart TV</div>
+        <div id="tv-perm-prompt-text" class="tv-perm-desc"></div>
+      </div>
+    </div>
+    <div class="tv-perm-actions">
+      <button type="button" id="tv-perm-approve-btn" class="tv-perm-btn approve">✅ Cấp quyền</button>
+      <button type="button" id="tv-perm-deny-btn" class="tv-perm-btn deny">✕ Từ chối</button>
     </div>
   </div>
 
@@ -1037,7 +1193,7 @@
         </div>
         <div class="share-info-row">
           <span class="share-label">Không gian hiện tại:</span>
-          <span id="share-modal-space-name" class="share-space-badge">📚 Phòng Học Tập 3D</span>
+          <span id="share-modal-space-name" class="share-space-badge">📚 Thư Viện 3D</span>
         </div>
       </div>
 
@@ -1100,7 +1256,7 @@
   </div>
 
   <!-- ==============================================
-       INTERACTIVE FLASHCARD MODAL (FEATURE 6)
+       INTERACTIVE FLASHCARD MODAL (100% USER-CREATED DECKS)
   ============================================== -->
   <div id="flashcard-modal" style="display: none;">
     <div class="modal-box glass-panel flashcard-modal-box">
@@ -1108,74 +1264,266 @@
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 28px;">📚</span>
           <div>
-            <h2 class="modal-title" style="margin: 0; font-size: 20px;">Tủ Sách Tri Thức & Ôn Tập Môn Học</h2>
-            <p class="modal-desc" style="margin: 2px 0 0 0;">Ôn luyện theo từng môn, trau dồi kiến thức chuyên ngành & mẹo thi cử</p>
+            <h2 class="modal-title" style="margin: 0; font-size: 20px;">Tủ Thẻ Từ Vựng Thông Minh & Google AI</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0;">Tạo bộ thẻ, đặt tên theo ý muốn & tải từ vựng để Google AI phân tích</p>
           </div>
         </div>
-        <button type="button" id="close-flashcard-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
-      </div>
-
-      <!-- Category Filter Tabs (Môn học) -->
-      <div class="flashcard-tabs">
-        <button type="button" class="fc-tab-btn active" data-cat="toeic">🇬🇧 Tiếng Anh & TOEIC</button>
-        <button type="button" class="fc-tab-btn" data-cat="it">💻 Công Nghệ & Lập Trình</button>
-        <button type="button" class="fc-tab-btn" data-cat="science">📐 Toán & Giải Tích</button>
-        <button type="button" class="fc-tab-btn" data-cat="dtu">🎓 Bí Kíp Đại Học DTU</button>
-        <button type="button" class="fc-tab-btn" data-cat="custom">✏️ Thẻ Tự Thêm Của Phòng</button>
-      </div>
-
-      <!-- 3D Flipping Card Container -->
-      <div class="flashcard-scene">
-        <div id="flashcard-3d-card" class="flashcard-card-3d" title="Nhấp chuột để lật thẻ">
-          <!-- FRONT FACE -->
-          <div class="flashcard-face flashcard-front">
-            <div class="fc-badge-tag" id="fc-category-badge">🇬🇧 TOEIC</div>
-            <div class="fc-question-content" id="fc-question-text">
-              Accomplish (v)
-            </div>
-            <div class="fc-hint-text" id="fc-hint-text">
-              💡 Bấm vào thẻ hoặc nút "Lật thẻ" để xem nghĩa & cách dùng
-            </div>
-          </div>
-
-          <!-- BACK FACE -->
-          <div class="flashcard-face flashcard-back">
-            <div class="fc-badge-tag" style="background: rgba(46, 204, 113, 0.25); color: #2ecc71;">Lời giải & Ý nghĩa</div>
-            <div class="fc-answer-content" id="fc-answer-text">
-              Hoàn thành, đạt được mục tiêu.<br>
-              <em>Ví dụ: She accomplished all her study goals today!</em>
-            </div>
-            <div class="fc-author-tag" id="fc-author-tag">Biên soạn: Thầy Cú Mèo</div>
-          </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" id="btn-open-create-deck" class="btn-copy-sm" style="background: linear-gradient(135deg, #10b981, #059669); color: #fff; font-weight: 700;" title="Tạo một bộ thẻ mới">+ Tạo Bộ Thẻ Mới</button>
+          <button type="button" id="btn-open-add-words" class="btn-copy-sm" style="background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; font-weight: 700; display: none;" title="Thêm từ vựng vào bộ thẻ đang mở">+ Thêm Từ Vào Bộ Này</button>
+          <button type="button" id="close-flashcard-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
         </div>
       </div>
 
-      <!-- Card Action Controls -->
-      <div class="flashcard-controls">
-        <button type="button" id="fc-prev-btn" class="fc-nav-btn">◀ Thẻ trước</button>
-        <button type="button" id="fc-flip-btn" class="submit-btn" style="padding: 10px 24px;">Lật thẻ ↻</button>
-        <button type="button" id="fc-mastered-btn" class="fc-mastered-btn">Đã thuộc (+5 🌟)</button>
-        <button type="button" id="fc-next-btn" class="fc-nav-btn">Thẻ tiếp ▶</button>
-      </div>
-
-      <!-- Custom Card Creator Toggle / Panel -->
-      <div class="fc-custom-bar">
-        <span id="fc-counter-display" class="fc-counter-label">Thẻ 1 / 15</span>
-        <button type="button" id="toggle-add-flashcard-btn" class="btn-copy-sm">+ Thêm Thẻ Mới Vào Phòng</button>
-      </div>
-
-      <form id="fc-add-form" class="fc-add-form" style="display: none;">
-        <input type="text" id="fc-new-q" class="text-input" placeholder="Câu hỏi / Thuật ngữ / Từ vựng..." required maxlength="120">
-        <input type="text" id="fc-new-a" class="text-input" placeholder="Ý nghĩa / Giải thích / Ví dụ..." required maxlength="180">
-        <div style="display: flex; gap: 8px; justify-content: flex-end;">
-          <button type="button" id="cancel-add-fc-btn" class="icon-small-btn" style="width: auto; padding: 0 12px; font-size: 13px;">Hủy</button>
-          <button type="submit" class="submit-btn" style="padding: 6px 16px;">Tạo Thẻ</button>
+      <!-- Drawer 1: Unified Create New Deck Drawer -->
+      <div id="fc-create-deck-drawer" class="fc-drawer-panel" style="display: none; border-color: #10b981; background: rgba(240, 253, 244, 0.98);">
+        <div class="fc-drawer-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 18px;">📁</span>
+            <span style="font-weight: 800; color: #065f46; font-size: 14px;">Tạo Bộ Thẻ Mới & Tải Từ Vựng</span>
+          </div>
+          <button type="button" id="fc-close-create-drawer-btn" class="icon-small-btn" style="width: 24px; height: 24px; font-size: 12px;">✕</button>
         </div>
-      </form>
+
+        <!-- Step 1: Tên bộ thẻ -->
+        <div style="margin-top: 10px;">
+          <label style="font-size: 12px; font-weight: 700; color: #1e293b; display: block; margin-bottom: 4px;">
+            1. Tên bộ thẻ:
+          </label>
+          <input type="text" id="fc-new-deck-title" class="text-input" placeholder="Ví dụ: IELTS Speaking Day 1, Từ Vựng Tiếng Nhật N3, CNTT & Lập Trình..." maxlength="60" style="width: 100%; box-sizing: border-box; font-size: 13px; font-weight: 600;">
+        </div>
+
+        <!-- Step 2: Nhập hoặc Tải từ vựng lên -->
+        <div style="margin-top: 10px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 12px; font-weight: 700; color: #1e293b;">
+              2. Danh sách từ vựng:
+            </label>
+            <label class="fc-file-upload-btn" title="Tải file .txt hoặc .csv chứa danh sách từ">
+              📁 Tải file .txt/.csv
+              <input type="file" id="fc-deck-file-input" accept=".txt,.csv" style="display: none;">
+            </label>
+          </div>
+          <textarea id="fc-new-deck-words" class="text-input fc-vocab-textarea" rows="3" placeholder="Nhập hoặc dán danh sách từ (mỗi từ một dòng hoặc cách nhau bởi dấu phẩy, chấm phẩy)&#10;Ví dụ: resilient, serendipity, contemplate, articulate, innovative"></textarea>
+        </div>
+
+        <!-- Step 3: Chọn ngôn ngữ & nút Tạo thẻ -->
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 10px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #475569;">
+            <span style="font-weight: 600;">Chế độ dịch:</span>
+            <select id="fc-new-deck-lang" class="text-input" style="padding: 4px 8px; font-size: 12px; border-radius: 8px;">
+              <option value="en-vi">🇬🇧 Tiếng Anh ➔ 🇻🇳 Tiếng Việt</option>
+              <option value="ja-vi">🇯🇵 Tiếng Nhật ➔ 🇻🇳 Tiếng Việt</option>
+              <option value="vi-en">🇻🇳 Tiếng Việt ➔ 🇬🇧 Tiếng Anh</option>
+            </select>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" id="fc-btn-submit-create-deck" class="submit-btn" style="background: linear-gradient(135deg, #10b981, #059669); padding: 8px 20px; font-size: 13px; font-weight: 700;">
+              <span id="fc-create-btn-text">✨ Tạo Bộ Thẻ & Google AI Dịch Ngay</span>
+              <span id="fc-create-spinner" class="fc-spinner" style="display: none;"></span>
+            </button>
+          </div>
+        </div>
+        <div id="fc-create-progress-msg" style="margin-top: 6px; font-size: 11px; color: #059669; font-weight: 600; display: none;"></div>
+      </div>
+
+      <!-- Drawer 2: Add Words To Current Deck Drawer -->
+      <div id="fc-add-words-drawer" class="fc-drawer-panel" style="display: none; border-color: #3b82f6; background: rgba(239, 246, 255, 0.98);">
+        <div class="fc-drawer-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 18px;">➕</span>
+            <span style="font-weight: 800; color: #1e40af; font-size: 14px;" id="fc-add-words-deck-title">Thêm Từ Vào Bộ Thẻ</span>
+          </div>
+          <button type="button" id="fc-close-add-words-btn" class="icon-small-btn" style="width: 24px; height: 24px; font-size: 12px;">✕</button>
+        </div>
+        <div style="margin-top: 10px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 12px; font-weight: 700; color: #1e293b;">
+              Danh sách từ vựng bổ sung:
+            </label>
+            <label class="fc-file-upload-btn" title="Tải file .txt hoặc .csv chứa danh sách từ">
+              📁 Tải file .txt/.csv
+              <input type="file" id="fc-add-words-file-input" accept=".txt,.csv" style="display: none;">
+            </label>
+          </div>
+          <textarea id="fc-add-words-textarea" class="text-input fc-vocab-textarea" rows="3" placeholder="Nhập thêm từ vựng cần bổ sung vào bộ thẻ này..."></textarea>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 10px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #475569;">
+            <span style="font-weight: 600;">Chế độ dịch:</span>
+            <select id="fc-add-words-lang" class="text-input" style="padding: 4px 8px; font-size: 12px; border-radius: 8px;">
+              <option value="en-vi">🇬🇧 Tiếng Anh ➔ 🇻🇳 Tiếng Việt</option>
+              <option value="ja-vi">🇯🇵 Tiếng Nhật ➔ 🇻🇳 Tiếng Việt</option>
+              <option value="vi-en">🇻🇳 Tiếng Việt ➔ 🇬🇧 Tiếng Anh</option>
+            </select>
+          </div>
+          <button type="button" id="fc-btn-submit-add-words" class="submit-btn" style="background: linear-gradient(135deg, #3b82f6, #2563eb); padding: 8px 20px; font-size: 13px; font-weight: 700;">
+            <span id="fc-add-words-btn-text">✨ Dịch & Bổ Sung Vào Bộ Thẻ</span>
+            <span id="fc-add-words-spinner" class="fc-spinner" style="display: none;"></span>
+          </button>
+        </div>
+        <div id="fc-add-words-progress-msg" style="margin-top: 6px; font-size: 11px; color: #2563eb; font-weight: 600; display: none;"></div>
+      </div>
+
+      <!-- Current Deck Header Banner with Rename & Delete Actions -->
+      <div id="fc-deck-banner" class="fc-deck-banner" style="display: none;">
+        <div class="fc-deck-banner-left">
+          <span class="fc-deck-icon">📦</span>
+          <div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span id="fc-current-deck-name" class="fc-current-deck-name"></span>
+              <span id="fc-deck-badge" class="fc-deck-badge">Bộ Thẻ Của Bạn</span>
+            </div>
+            <span id="fc-deck-meta-info" class="fc-deck-meta-info"></span>
+          </div>
+        </div>
+        <div class="fc-deck-banner-actions">
+          <button type="button" id="btn-fc-rename-deck" class="btn-copy-sm" title="Đổi tên bộ thẻ này">✏️ Đổi Tên</button>
+          <button type="button" id="btn-fc-delete-deck" class="btn-copy-sm fc-danger-btn" title="Xóa toàn bộ thẻ trong bộ này">🗑️ Xóa Bộ Thẻ</button>
+        </div>
+      </div>
+
+      <!-- Dynamic Deck Tabs -->
+      <div id="fc-deck-tabs-container" class="flashcard-tabs">
+        <!-- Rendered dynamically by JavaScript -->
+      </div>
+
+      <!-- Empty State View: Shown when no decks exist -->
+      <div id="fc-empty-state" class="fc-empty-state" style="display: none;">
+        <div class="fc-empty-icon">🗂️</div>
+        <h3 class="fc-empty-title">Chưa Có Bộ Thẻ Nào</h3>
+        <p class="fc-empty-desc">
+          Tạo bộ thẻ học tập đầu tiên của bạn, đặt tên và tải danh sách từ vựng lên.<br>
+          Google Gemini AI sẽ tự động phân tích phiên âm IPA, dịch nghĩa và tạo câu ví dụ ngữ cảnh!
+        </p>
+        <button type="button" id="btn-empty-create-deck" class="submit-btn" style="background: linear-gradient(135deg, #10b981, #059669); padding: 12px 28px; font-size: 14px; font-weight: 700; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);">
+          + Tạo Bộ Thẻ Mới & Tải Từ Vựng
+        </button>
+      </div>
+
+      <!-- Deck Content Area: Shown when a deck exists -->
+      <div id="fc-deck-content-wrap">
+        <!-- 3D Flipping Card Container -->
+        <div class="flashcard-scene">
+          <div id="flashcard-3d-card" class="flashcard-card-3d" title="Nhấp chuột để lật thẻ">
+            <!-- FRONT FACE -->
+            <div class="flashcard-face flashcard-front">
+              <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                <div class="fc-badge-tag" id="fc-category-badge">✨ GOOGLE GEMINI AI</div>
+                <button type="button" id="fc-speak-btn" class="fc-sound-btn" title="Phát âm từ vựng 🔊">🔊</button>
+              </div>
+              <div class="fc-question-content" id="fc-question-text"></div>
+              <div class="fc-ipa-text" id="fc-ipa-text"></div>
+              <div class="fc-hint-text" id="fc-hint-text">
+                💡 Bấm vào thẻ hoặc nút "Lật thẻ" để xem nghĩa & cách dùng
+              </div>
+            </div>
+            <div class="room-option" id="goto-raft-portal-option" style="border-top: 1px dashed rgba(255,255,255,0.25); background: rgba(56, 189, 248, 0.12); cursor: pointer;">
+              <span class="room-opt-icon">🌀</span>
+              <div class="room-opt-info">
+                <strong>🌀 Cổng Bí Cảnh: Đua Bè Vượt Thác</strong>
+                <span>Dẫn đường / Dịch chuyển đến trước Cổng Bí Cảnh</span>
+              </div>
+            </div>
+
+            <!-- BACK FACE -->
+            <div class="flashcard-face flashcard-back">
+              <div class="fc-badge-tag" style="background: rgba(46, 204, 113, 0.25); color: #2ecc71;">Lời giải & Ý nghĩa</div>
+              <div class="fc-answer-content" id="fc-answer-text"></div>
+              <div class="fc-author-tag" id="fc-author-tag">Google Gemini AI</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Action Controls -->
+        <div id="fc-card-controls" class="flashcard-controls">
+          <button type="button" id="fc-prev-btn" class="fc-nav-btn">◀ Thẻ trước</button>
+          <button type="button" id="fc-flip-btn" class="submit-btn" style="padding: 10px 24px;">Lật thẻ ↻</button>
+          <button type="button" id="fc-mastered-btn" class="fc-mastered-btn">Đã thuộc (+5 🌟)</button>
+          <button type="button" id="fc-next-btn" class="fc-nav-btn">Thẻ tiếp ▶</button>
+        </div>
+
+        <!-- Custom Card Creator Toggle / Panel -->
+        <div id="fc-custom-bar" class="fc-custom-bar">
+          <span id="fc-counter-display" class="fc-counter-label">Thẻ 0 / 0</span>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" id="fc-delete-single-card-btn" class="btn-copy-sm fc-danger-btn" title="Xóa thẻ hiện tại khỏi bộ này">🗑️ Xóa Thẻ Này</button>
+            <button type="button" id="toggle-add-flashcard-btn" class="btn-copy-sm">+ Thêm Thẻ Thủ Công</button>
+          </div>
+        </div>
+
+        <form id="fc-add-form" class="fc-add-form" style="display: none;">
+          <input type="text" id="fc-new-q" class="text-input" placeholder="Từ vựng / Thuật ngữ..." required maxlength="120">
+          <input type="text" id="fc-new-a" class="text-input" placeholder="Ý nghĩa / Giải thích / Ví dụ..." required maxlength="180">
+          <div style="display: flex; gap: 8px; justify-content: flex-end;">
+            <button type="button" id="cancel-add-fc-btn" class="icon-small-btn" style="width: auto; padding: 0 12px; font-size: 13px;">Hủy</button>
+            <button type="submit" class="submit-btn" style="padding: 6px 16px;">Tạo Thẻ</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 
   <!-- ==============================================
+       COZY POETRY & LITERATURE READING MODAL
+  ============================================== -->
+  <div id="poetry-reading-modal" style="display: none;">
+    <div class="modal-box glass-panel poetry-modal-box">
+      <div class="poetry-modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 30px;">📖</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 20px; color: #4a2c11;">Góc Đọc Thơ & Tản Văn Thư Giãn</h2>
+            <p class="modal-desc" style="margin: 2px 0 0 0; color: #78583c;">Lắng đọng tâm hồn cùng những vần thơ bất hủ, tản văn lofi & triết lý sống</p>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" id="poetry-random-btn" class="btn-copy-sm" style="background: linear-gradient(135deg, #d4a373, #b08968); color: #fff; font-weight: 700;" title="Đổi bài thơ hoặc văn ngẫu nhiên">🎲 Đổi Bài Ngẫu Nhiên</button>
+          <button type="button" id="poetry-tts-btn" class="btn-copy-sm" style="background: rgba(255, 255, 255, 0.85); color: #4a2c11;" title="Đọc diễn cảm văn bản 🔊">🔊 Đọc Diễn Cảm</button>
+          <button type="button" id="poetry-copy-btn" class="btn-copy-sm" style="background: rgba(255, 255, 255, 0.85); color: #4a2c11;" title="Sao chép bài thơ vào clipboard">📋 Sao Chép</button>
+          <button type="button" id="close-poetry-modal-btn" class="icon-small-btn" title="Đóng">✕</button>
+        </div>
+      </div>
+
+      <!-- Category Filter Tabs -->
+      <div class="poetry-tabs">
+        <button type="button" class="poetry-tab-btn active" data-cat="all">📚 Tất Cả Tuyển Tập</button>
+        <button type="button" class="poetry-tab-btn" data-cat="love">🌸 Thơ Tình & Nhạc Điệu</button>
+        <button type="button" class="poetry-tab-btn" data-cat="prose">☕ Tản Văn & Lối Sống Lofi</button>
+        <button type="button" class="poetry-tab-btn" data-cat="philosophy">✨ Triết Lý Sống & Hoàng Tử Bé</button>
+      </div>
+
+      <!-- Parchment Book Page Container -->
+      <div class="poetry-book-page">
+        <div class="poetry-badge" id="poetry-category-badge">🌸 Thơ Tình & Nhạc Điệu</div>
+        <h1 class="poetry-title" id="poetry-title">Sóng</h1>
+        <div class="poetry-meta">
+          <span class="poetry-author" id="poetry-author">Xuân Quỳnh</span>
+          <span class="poetry-year" id="poetry-year">(1967)</span>
+          <span class="poetry-source" id="poetry-source">• Tập thơ "Hoa dọc chiến hào"</span>
+        </div>
+
+        <blockquote class="poetry-excerpt" id="poetry-excerpt">
+          "Dữ dội và dịu êm / Ồn ào và lặng lẽ / Sông không hiểu nổi mình / Sóng tìm ra tận bể..."
+        </blockquote>
+
+        <div class="poetry-content" id="poetry-content">
+          <!-- Full poem/prose body injected dynamically -->
+        </div>
+      </div>
+
+      <!-- Navigation & Page Counter Footer -->
+      <div class="poetry-footer">
+        <button type="button" id="poetry-prev-btn" class="fc-nav-btn">◀ Bài trước</button>
+        <span id="poetry-counter" class="poetry-counter">Bài 1 / 14</span>
+        <button type="button" id="poetry-next-btn" class="fc-nav-btn">Bài tiếp ▶</button>
+      </div>
+    </div>
+  </div>
+
+
+
+    <!-- ==============================================
        STUDY LEADERBOARD & REWARDS MODAL (FEATURE 5)
   ============================================== -->
   <div id="study-leaderboard-modal" style="display: none;">
@@ -1270,7 +1618,890 @@
     </div>
   </div>
 
+    <!-- ==============================================
+       RAFT RACING LOBBY MODAL (4 TEAMS x 2 PLAYERS)
+  ============================================== -->
+  
+  <!-- ==============================================
+       BẢNG LỰA CHỌN GAME BÍ CẢNH (TỰ ĐỘNG HIỆN KHI ĐI TỚI CỔNG)
+  ============================================== -->
+  <div id="game-portal-select-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel portal-select-box">
+      <!-- Modal Header -->
+      <div class="portal-select-header">
+        <div class="portal-header-badge">🌀 CỔNG BÍ CẢNH • CHỌN TRÒ CHƠI</div>
+        <h2 class="portal-select-title">Chọn Game Bạn Muốn Tham Gia</h2>
+        <p class="portal-select-desc">Bước vào các thế giới trò chơi phiêu lưu kỳ thú cùng bạn bè hoặc thi đấu tính giờ!</p>
+        <button type="button" id="close-game-portal-btn" class="icon-small-btn portal-close-x" title="Đóng bảng">✕</button>
+      </div>
+
+      <!-- Two Game Choice Cards Grid -->
+      <div class="portal-cards-grid">
+        <!-- Game 1: Đua Xuồng Vượt Thác -->
+        <div class="portal-game-card" id="card-choice-raft">
+          <div class="game-card-banner raft-card-banner">
+            <span class="game-badge-hot">🌊 Mới Nâng Cấp 3D</span>
+            <div class="game-card-icon-big">🛶</div>
+          </div>
+          <div class="game-card-body">
+            <h3 class="game-card-title">Đua Xuồng Vượt Thác</h3>
+            <p class="game-card-desc">Chèo xuồng gỗ băng qua hẻm núi đổ dốc 290m, 3 tầng thác xiết, cổng Slalom tăng tốc, cầu nhảy & Hydro Turbo!</p>
+            <div class="game-card-tags">
+              <span class="gtag">🛶 Lái A / D / W mượt</span>
+              <span class="gtag">🌊 Hydro Turbo [Space]</span>
+              <span class="gtag">⭐ Săn 12 Sao Vàng</span>
+            </div>
+            <button type="button" id="btn-select-raft-game" class="portal-play-btn btn-raft-play">
+              <span>🛶 Vào Đua Xuồng Vượt Thác</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Game 2: Thiên Đỉnh Parkour -->
+        <div class="portal-game-card" id="card-choice-parkour">
+          <div class="game-card-banner parkour-card-banner">
+            <span class="game-badge-new">✨ Quần Đảo Bay 3D</span>
+            <div class="game-card-icon-big">⛩️</div>
+          </div>
+          <div class="game-card-body">
+            <h3 class="game-card-title">Thiên Đỉnh Parkour</h3>
+            <p class="game-card-desc">Nhảy Đôi vượt 5 tầng đảo bay giữa biển mây: Hoa Sen bật cao, Thuyền Gió di chuyển, Cối Xay Gió & Đá Pha Lê!</p>
+            <div class="game-card-tags">
+              <span class="gtag">🕊️ Nhảy Đôi (Space x2)</span>
+              <span class="gtag">🏮 5 Cổng Torii Lưu Điểm</span>
+              <span class="gtag">⭐ Săn 15 Ngôi Sao Trời</span>
+            </div>
+            <button type="button" id="btn-select-parkour-game" class="portal-play-btn btn-parkour-play">
+              <span>⛩️ Vào Thiên Đỉnh Parkour</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Game 3: Cuộc Thi Câu Cá — Vịnh Ngọc Bích -->
+        <div class="portal-game-card" id="card-choice-fishing">
+          <div class="game-card-banner fishing-card-banner">
+            <span class="game-badge-gold">🏆 Map Riêng Mới!</span>
+            <div class="game-card-icon-big">🎣</div>
+          </div>
+          <div class="game-card-body">
+            <h3 class="game-card-title">Cuộc Thi Câu Cá 3D</h3>
+            <p class="game-card-desc">Tranh tài tại Vịnh Ngọc Bích 4 cầu gỗ đèn lồng & thác đôi! Tính điểm minh bạch theo Độ hiếm, Cân nặng & Số lượng!</p>
+            <div class="game-card-tags">
+              <span class="gtag">✨ Vùng Cá Vàng Bonus</span>
+              <span class="gtag">⚖️ Điểm Hiếm + Nặng + SL</span>
+              <span class="gtag">🏆 Đấu 3 Đối Thủ AI</span>
+            </div>
+            <button type="button" id="btn-select-fishing-game" class="portal-play-btn btn-fishing-play">
+              <span>🎣 Vào Cuộc Thi Câu Cá</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Game 4: Đại Chiến Đặt Bom 3D (3 Bản Đồ Phong Cách Khác Nhau) -->
+        <div class="portal-game-card" id="card-choice-bomb">
+          <div class="game-card-banner bomb-card-banner">
+            <span class="game-badge-hot">💣 3 Bản Đồ 3D!</span>
+            <div class="game-card-icon-big">💣</div>
+          </div>
+          <div class="game-card-body">
+            <h3 class="game-card-title">Đại Chiến Đặt Bom 3D</h3>
+            <p class="game-card-desc">Đặt bom nổ chữ thập (+), phá thùng ăn vật phẩm 💣🔥👟🛡️ & bọc bóng nước hạ 3 đối thủ AI trên 3 map tuyệt đẹp!</p>
+            <div class="game-card-tags">
+              <span class="gtag">🌸 Làng Anh Đào</span>
+              <span class="gtag">🏜️ Thành Cổ Sa Mạc</span>
+              <span class="gtag">❄️ Pháo Đài Băng Giá</span>
+            </div>
+            <button type="button" id="btn-select-bomb-game" class="portal-play-btn btn-bomb-play">
+              <span>💣 Vào Đại Chiến Đặt Bom</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="portal-select-footer">
+        <button type="button" id="portal-dismiss-btn" class="btn-secondary" style="border-radius: 20px; padding: 9px 26px; font-weight: 700; font-size: 13px;">
+          🍃 Ở Lại Đảo Sinh Thái Dạo Chơi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="raft-lobby-modal" style="display: none;">
+    <div class="modal-box glass-panel raft-modal-box">
+      <div class="raft-modal-header">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span style="font-size: 32px;">🚣</span>
+          <div>
+            <h2 class="modal-title" id="raft-modal-title" style="margin: 0; font-size: 22px; color: #0284c7;">🌀 Bí Cảnh: Đua Bè Vượt Thác</h2>
+            <p class="modal-desc" id="raft-modal-desc" style="margin: 2px 0 0 0;">Chế độ Chèo Đơn (1 Người/Thuyền): Bạn điều khiển cả 2 bên: phím [A] Chèo Trái, phím [D] Chèo Phải!</p>
+          </div>
+        </div>
+        <button type="button" id="close-raft-lobby-btn" class="icon-small-btn" title="Đóng">✕</button>
+      </div>
+
+      <!-- Mode Selector Tabs: Chèo Đơn (1 người) vs Chèo Đôi (2 người) -->
+      <div class="raft-mode-tabs" style="display: flex; gap: 8px; margin-bottom: 12px; background: rgba(2, 132, 199, 0.08); padding: 5px; border-radius: 14px;">
+        <button type="button" id="raft-mode-solo-btn" class="raft-mode-tab active" style="flex: 1; padding: 10px 14px; border: none; border-radius: 10px; font-weight: 800; font-size: 13px; cursor: pointer; transition: all 0.2s; background: #0284c7; color: white; display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <span>🚣</span>
+          <span>CHẾ ĐỘ 1 NGƯỜI (Chèo Cả 2 Mái A & D)</span>
+        </button>
+        <button type="button" id="raft-mode-duo-btn" class="raft-mode-tab" style="flex: 1; padding: 10px 14px; border: none; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; transition: all 0.2s; background: transparent; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <span>🚣‍♀️🚣‍♂️</span>
+          <span>CHẾ ĐỘ ĐỒNG ĐỘI (2 Người / Thuyền)</span>
+        </button>
+      </div>
+
+      <!-- 4 Team Selection Cards Grid -->
+      <div id="raft-lobby-status-banner" style="background: linear-gradient(135deg, #f0fdf4, #e0f2fe); border: 1.5px solid #0284c7; padding: 12px 18px; border-radius: 12px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+        <span id="raft-lobby-status-text" style="font-size: 13px; color: #0369a1; font-weight: 700;">🤖 ĐANG THI ĐẤU SOLO VỚI 3 THUYỀN MÁY AI (BOT ĐỐI THỦ) • Phím [A] Chèo Trái, [D] Chèo Phải!</span>
+        <span id="raft-ai-mode-tag" style="background: #dcfce7; color: #15803d; padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 800;">⚡ Đua Với 3 Bot AI</span>
+      </div>
+      <div class="raft-teams-grid">
+        <!-- Team Red -->
+        <div class="raft-team-card" id="team-card-red" style="border-top: 6px solid #ef4444;">
+          <div class="team-header">
+            <span class="team-emoji">🔥</span>
+            <div>
+              <strong style="color: #ef4444;">Đội Rồng Lửa</strong>
+              <small style="display:block; color:#64748b;">Bè #1 (Làn Đỏ)</small>
+            </div>
+          </div>
+          <div class="team-slots team-slots-duo" id="slots-red-duo" style="display: none;">
+            <button class="raft-slot-btn" data-team="red" data-role="left" id="slot-red-left">
+              <span class="slot-role">👈 Mái Chèo Trái</span>
+              <span class="slot-name" id="name-red-left">Trống (Bấm chọn)</span>
+            </button>
+            <button class="raft-slot-btn" data-team="red" data-role="right" id="slot-red-right">
+              <span class="slot-role">Mái Chèo Phải 👉</span>
+              <span class="slot-name" id="name-red-right">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+          <div class="team-slots team-slots-solo" id="slots-red-solo" style="display: block;">
+            <button class="raft-slot-btn solo-slot-btn" data-team="red" data-role="solo" id="slot-red-solo" style="width: 100%;">
+              <span class="slot-role">🚣 Vận Động Viên (Chèo Cả 2 Mái A & D)</span>
+              <span class="slot-name" id="name-red-solo">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Team Blue -->
+        <div class="raft-team-card" id="team-card-blue" style="border-top: 6px solid #3b82f6;">
+          <div class="team-header">
+            <span class="team-emoji">🌊</span>
+            <div>
+              <strong style="color: #3b82f6;">Đội Cá Voi Xanh</strong>
+              <small style="display:block; color:#64748b;">Bè #2 (Làn Lam)</small>
+            </div>
+          </div>
+          <div class="team-slots team-slots-duo" id="slots-blue-duo" style="display: none;">
+            <button class="raft-slot-btn" data-team="blue" data-role="left" id="slot-blue-left">
+              <span class="slot-role">👈 Mái Chèo Trái</span>
+              <span class="slot-name" id="name-blue-left">Trống (Bấm chọn)</span>
+            </button>
+            <button class="raft-slot-btn" data-team="blue" data-role="right" id="slot-blue-right">
+              <span class="slot-role">Mái Chèo Phải 👉</span>
+              <span class="slot-name" id="name-blue-right">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+          <div class="team-slots team-slots-solo" id="slots-blue-solo" style="display: block;">
+            <button class="raft-slot-btn solo-slot-btn" data-team="blue" data-role="solo" id="slot-blue-solo" style="width: 100%;">
+              <span class="slot-role">🚣 Vận Động Viên (Chèo Cả 2 Mái A & D)</span>
+              <span class="slot-name" id="name-blue-solo">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Team Yellow -->
+        <div class="raft-team-card" id="team-card-yellow" style="border-top: 6px solid #f59e0b;">
+          <div class="team-header">
+            <span class="team-emoji">⚡</span>
+            <div>
+              <strong style="color: #f59e0b;">Đội Rái Cá Vàng</strong>
+              <small style="display:block; color:#64748b;">Bè #3 (Làn Vàng)</small>
+            </div>
+          </div>
+          <div class="team-slots team-slots-duo" id="slots-yellow-duo" style="display: none;">
+            <button class="raft-slot-btn" data-team="yellow" data-role="left" id="slot-yellow-left">
+              <span class="slot-role">👈 Mái Chèo Trái</span>
+              <span class="slot-name" id="name-yellow-left">Trống (Bấm chọn)</span>
+            </button>
+            <button class="raft-slot-btn" data-team="yellow" data-role="right" id="slot-yellow-right">
+              <span class="slot-role">Mái Chèo Phải 👉</span>
+              <span class="slot-name" id="name-yellow-right">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+          <div class="team-slots team-slots-solo" id="slots-yellow-solo" style="display: block;">
+            <button class="raft-slot-btn solo-slot-btn" data-team="yellow" data-role="solo" id="slot-yellow-solo" style="width: 100%;">
+              <span class="slot-role">🚣 Vận Động Viên (Chèo Cả 2 Mái A & D)</span>
+              <span class="slot-name" id="name-yellow-solo">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Team Green -->
+        <div class="raft-team-card" id="team-card-green" style="border-top: 6px solid #10b981;">
+          <div class="team-header">
+            <span class="team-emoji">🍃</span>
+            <div>
+              <strong style="color: #10b981;">Đội Ếch Xanh</strong>
+              <small style="display:block; color:#64748b;">Bè #4 (Làn Lục)</small>
+            </div>
+          </div>
+          <div class="team-slots team-slots-duo" id="slots-green-duo" style="display: none;">
+            <button class="raft-slot-btn" data-team="green" data-role="left" id="slot-green-left">
+              <span class="slot-role">👈 Mái Chèo Trái</span>
+              <span class="slot-name" id="name-green-left">Trống (Bấm chọn)</span>
+            </button>
+            <button class="raft-slot-btn" data-team="green" data-role="right" id="slot-green-right">
+              <span class="slot-role">Mái Chèo Phải 👉</span>
+              <span class="slot-name" id="name-green-right">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+          <div class="team-slots team-slots-solo" id="slots-green-solo" style="display: block;">
+            <button class="raft-slot-btn solo-slot-btn" data-team="green" data-role="solo" id="slot-green-solo" style="width: 100%;">
+              <span class="slot-role">🚣 Vận Động Viên (Chèo Cả 2 Mái A & D)</span>
+              <span class="slot-name" id="name-green-solo">Trống (Bấm chọn)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls & Actions -->
+      <div class="raft-lobby-actions">
+        <button type="button" id="raft-open-guide-btn" class="btn-secondary">📖 Hướng Dẫn & Luật Chơi</button>
+        <button type="button" id="raft-fill-ai-btn" class="btn-secondary" style="border: 1.5px solid #0284c7; color: #0284c7; font-weight: 700;">🤖 Bật Bot AI Luyện Tập (1 Người Đua Ngay)</button>
+        <button type="button" id="raft-start-race-btn" class="btn-primary" style="background: linear-gradient(135deg, #0284c7, #0369a1); font-size: 15px; font-weight: 700;">
+          🚀 BẮT ĐẦU ĐUA NGAY (Tranh Tài với 3 Bot AI)
+        </button>
+        <button type="button" id="raft-back-island-btn" class="btn-secondary">🏝️ Quay lại Đảo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       PRE-GAME RAFT RACING TUTORIAL & RULES MODAL
+  ============================================== -->
+  <div id="raft-tutorial-modal" class="raft-guide-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel raft-tutorial-box">
+      <div class="raft-modal-header">
+        <div style="font-size: 28px;">📜</div>
+        <div style="flex: 1;">
+          <h2 style="margin: 0; font-size: 20px; color: #0284c7; font-weight: 800;">HƯỚNG DẪN ĐUA BÈ VƯỢT THÁC</h2>
+          <p style="margin: 3px 0 0 0; font-size: 13px; color: #64748b;">Nắm rõ vị trí chèo của bạn trước khi bước vào khúc sông hiểm trở!</p>
+        </div>
+        <button type="button" id="close-raft-tutorial-btn" class="icon-small-btn" title="Đóng">✕</button>
+      </div>
+
+      <!-- Current Assigned Role Spotlight -->
+      <div id="raft-tutorial-role-card" class="tutorial-role-highlight">
+        <div class="role-badge" id="tutorial-role-badge">👈 MÁI CHÈO TRÁI (Phím A)</div>
+        <div class="role-desc" id="tutorial-role-desc">
+          Bạn đang đảm nhận <strong>MÁI CHÈO TRÁI</strong>. Bấm phím <strong>[A]</strong> hoặc click nút chèo bên trái. Mỗi nhịp chèo sẽ đẩy bè tiến và bẻ lái sang <strong>Phải</strong>.
+        </div>
+      </div>
+
+      <!-- 3 Rule Steps -->
+      <div class="tutorial-grid">
+        <div class="tutorial-card">
+          <div class="card-icon">🛶</div>
+          <div class="card-title">Lái Mượt &amp; Nhịp Trái - Phải</div>
+          <div class="card-text">Đấu đơn chỉ dùng <strong>2 nút Trái [A / ←] &amp; Phải [D / →]</strong>. Đấu đôi chia rõ 1 người giữ Trái, 1 người giữ Phải — mỗi người <strong>chỉ bấm duy nhất 1 nút</strong>!</div>
+        </div>
+
+        <div class="tutorial-card">
+          <div class="card-icon">🌊</div>
+          <div class="card-title">Auto Hydro Turbo</div>
+          <div class="card-text">Chèo đều nhịp qua <strong>Cổng Slalom</strong> &amp; ăn <strong>Sao Vàng</strong> để nạp đầy 100% thanh Turbo — bè sẽ <strong>tự động bứt tốc</strong> xuyên thác nước!</div>
+        </div>
+
+        <div class="tutorial-card">
+          <div class="card-icon">🦅</div>
+          <div class="card-title">Cầu Nhảy & Ghềnh Đá</div>
+          <div class="card-text">Lao lên <strong>Cầu Nhảy gỗ</strong> để bay vọt qua thác, đồng thời khéo léo lách qua đá ngầm & xoáy nước cuộn xoáy!</div>
+        </div>
+      </div>
+
+      <div class="tutorial-actions">
+        <button type="button" id="raft-tutorial-start-btn" class="btn-primary" style="background: linear-gradient(135deg, #0284c7, #0369a1); font-size: 16px; font-weight: 800; padding: 12px 32px; border-radius: 20px;">
+          🚣 ĐÃ HIỂU LUẬT • BẮT ĐẦU ĐUA NGAY! 🚀
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       IN-GAME CANYON KAYAK RAPIDS HUD (SLEEK & CLEAN)
+  ============================================== -->
+  <div id="raft-race-hud" style="display: none;">
+    <!-- Top Progress Bar along the Canyon River (0% -> 100%) -->
+    <div class="raft-progress-container glass-panel">
+      <span style="font-size: 18px;">🏁</span>
+      <div class="raft-progress-track">
+        <div class="raft-prog-pin pin-red" id="raft-prog-pin-red" title="Đội Rồng Lửa">🔥</div>
+        <div class="raft-prog-pin pin-blue" id="raft-prog-pin-blue" title="Đội Cá Voi Xanh">🌊</div>
+        <div class="raft-prog-pin pin-yellow" id="raft-prog-pin-yellow" title="Đội Rái Cá Vàng">⚡</div>
+        <div class="raft-prog-pin pin-green" id="raft-prog-pin-green" title="Đội Ếch Xanh">🍃</div>
+      </div>
+      <span style="font-size: 18px;">🏆</span>
+      <span id="raft-hud-timer" class="raft-timer-pill">00:00.0</span>
+    </div>
+
+    <!-- Live Mini-Leaderboard on the Right -->
+    <div class="raft-mini-leaderboard glass-panel">
+      <div class="lead-header">🛶 Bảng Xếp Hạng</div>
+      <div class="rank-row" id="raft-rank-row-1">#1 Đang tính...</div>
+      <div class="rank-row" id="raft-rank-row-2">#2 Đang tính...</div>
+      <div class="rank-row" id="raft-rank-row-3">#3 Đang tính...</div>
+      <div class="rank-row" id="raft-rank-row-4">#4 Đang tính...</div>
+    </div>
+
+    <!-- Center Action Notification -->
+    <div id="raft-sync-popup" class="raft-sync-popup">
+      ⚡ NHỊP ĐỒNG BỘ! ⚡
+    </div>
+
+    <!-- Bottom Center Kayak Telemetry Bar (Speed, Stars, Rhythm Combo, Hydro Turbo) -->
+    <div class="raft-telemetry-dock glass-panel">
+      <div class="tele-stat">
+        <span class="tele-val" id="raft-hud-speed">0</span>
+        <span class="tele-unit">KM/H</span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-stat">
+        <span class="tele-val" style="color:#eab308;">⭐ <span id="raft-hud-stars">0/18</span></span>
+        <span class="tele-unit" id="raft-hud-combo">Nhịp A-D</span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-turbo-wrap">
+        <div class="tele-turbo-bar">
+          <div id="raft-turbo-fill" class="tele-turbo-fill" style="width: 35%;"></div>
+        </div>
+        <span id="raft-turbo-btn" class="raft-turbo-btn" style="pointer-events: none;">
+          🌊 AUTO TURBO
+        </span>
+      </div>
+    </div>
+
+    <!-- Assigned Side Role Banner (Solo: 2 buttons Left/Right | Duo: strictly 1 assigned side) -->
+    <div id="raft-role-badge" class="raft-role-badge glass-panel">
+      🚣 Đấu Đơn: Chỉ dùng ◀ Trái [A/←] &amp; ▶ Phải [D/→]
+    </div>
+
+    <!-- Compact Corner Paddle Buttons (Mouse / Touch friendly, non-intrusive) -->
+    <button type="button" id="raft-paddle-left-btn" class="raft-paddle-btn paddle-left" title="Chèo Trái (Phím A hoặc ←)" style="display: none;">
+      <span class="paddle-icon">◀</span>
+      <span class="paddle-label">TRÁI [A/←]</span>
+    </button>
+
+    <button type="button" id="raft-paddle-right-btn" class="raft-paddle-btn paddle-right" title="Chèo Phải (Phím D hoặc →)" style="display: none;">
+      <span class="paddle-icon">▶</span>
+      <span class="paddle-label">PHẢI [D/→]</span>
+    </button>
+
+    <!-- Exit Raft Race Button -->
+    <button type="button" id="exit-raft-race-btn" class="exit-raft-btn glass-panel" title="Thoát khỏi màn đua xuồng">
+      🚪 Thoát về Đảo
+    </button>
+  </div>
+
+  <!-- Countdown Modal -->
+  <div id="raft-countdown-modal" style="display: none;">
+    <div class="countdown-circle">
+      <span id="raft-countdown-number">3</span>
+    </div>
+  </div>
+
+  <!-- Race Results Modal -->
+  <div id="raft-results-modal" style="display: none;">
+    <div class="modal-box glass-panel results-box">
+      <h2 id="raft-result-title" style="margin: 0 0 10px 0; font-size: 24px; text-align: center;">🏆 KẾT QUẢ ĐUA XUỒNG VƯỢT THÁC 🏆</h2>
+      <div id="raft-result-ranking-list" class="results-ranking-list"></div>
+      <div style="display: flex; gap: 12px; justify-content: center; margin-top: 20px;">
+        <button type="button" id="raft-replay-btn" class="btn-primary" style="background: linear-gradient(135deg, #0284c7, #0369a1);">🔄 Đua Lại</button>
+        <button type="button" id="raft-finish-back-island-btn" class="btn-secondary">🏝️ Trở Về Đảo</button>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- ========================================== -->
+  <!-- SKY SANCTUARY PARKOUR HUD & MODALS -->
+  <!-- ========================================== -->
+  <div id="parkour-race-hud" style="display: none;">
+    <!-- Top Left Stats & Controls (Speedrun Timer, Stars, Checkpoint, Falls, Reset) -->
+    <div class="parkour-top-stats glass-panel">
+      <div class="stat-badge">
+        <span class="stat-icon">⏱️</span>
+        <span id="parkour-hud-timer" class="stat-val">00:00.0</span>
+      </div>
+      <div class="stat-badge">
+        <span class="stat-icon">⭐</span>
+        <span id="parkour-hud-stars" class="stat-val" style="color:#d97706;">0/22</span>
+      </div>
+      <div class="stat-badge">
+        <span class="stat-icon">🏮</span>
+        <span id="parkour-hud-cp" class="stat-val" style="color:#15803d;">0/6</span>
+      </div>
+      <div class="stat-badge">
+        <span class="stat-icon">💨</span>
+        <span class="stat-label">Ngã:</span>
+        <span id="parkour-hud-falls" class="stat-val">0</span>
+      </div>
+      <button type="button" id="parkour-reset-btn" class="parkour-action-btn neu-btn" title="Hồi sinh về Checkpoint gần nhất (Phím R)">
+        🔄 [R] Hồi Sinh
+      </button>
+    </div>
+
+    <!-- Right Side Vertical Altitude Meter (0m -> 78m) -->
+    <div class="parkour-altitude-meter glass-panel">
+      <div class="alt-header">
+        <span class="alt-icon">⛩️</span>
+        <span class="alt-title">THIÊN ĐỈNH</span>
+      </div>
+      <div class="alt-val-badge" id="parkour-hud-alt">0.0m (0%)</div>
+      
+      <div class="alt-track-container">
+        <!-- Accurate 6-Stage Milestone Markers -->
+        <div class="alt-marker marker-top" title="Thiên Đỉnh Chuông Vàng">🏆 78m</div>
+        <div class="alt-marker marker-t4" title="Tầng 5: Đền Bảy Sắc">🌈 62m</div>
+        <div class="alt-marker marker-t3" title="Tầng 4: Cổng Hoàng Hôn">🌅 48m</div>
+        <div class="alt-marker marker-t2" title="Tầng 3: Tháp Gió Ngàn">💨 34m</div>
+        <div class="alt-marker marker-t1" title="Tầng 1-2: Hoa Anh Đào & Sen">🌸 18m</div>
+        <div class="alt-marker marker-bottom" title="Vườn Cổng Đá">🏁 0m</div>
+
+        <!-- Progress Fill Bar -->
+        <div class="alt-track">
+          <div id="parkour-hud-progress-fill" class="alt-fill"></div>
+          <div id="parkour-hud-avatar-pin" class="alt-avatar-pin">
+            <span>🏃</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unobtrusive Bottom Controls Guide Pill -->
+    <div class="parkour-controls-hint glass-panel">
+      <span><b>WASD</b> Di chuyển</span>
+      <span class="hint-dot">•</span>
+      <span><b>SPACE ×2</b> Nhảy Đôi</span>
+      <span class="hint-dot">•</span>
+      <span><b>SHIFT</b> Chạy nhanh</span>
+      <span class="hint-dot">•</span>
+      <span><b>Camera tự xoay theo đường</b></span>
+      <span class="hint-dot">•</span>
+      <span><b>R</b> Về Checkpoint</span>
+    </div>
+
+    <!-- Exit Parkour Realm Button -->
+    <button type="button" id="exit-parkour-race-btn" class="exit-raft-btn glass-panel" title="Thoát khỏi Thiên Đỉnh Parkour để về Đảo">
+      🚪 Thoát về Đảo
+    </button>
+  </div>
+
+  <!-- Parkour Grand Victory Modal -->
+  <div id="parkour-victory-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel parkour-victory-box">
+      <div class="victory-trophy-anim">🏆</div>
+      <h2 class="victory-title">CHINH PHỤC THIÊN ĐỈNH CHUÔNG VÀNG!</h2>
+      <p class="victory-subtitle">Bạn đã xuất sắc vượt qua 5 tầng Đảo Bay & rung vang Chuông Vàng linh thiêng!</p>
+
+      <div class="victory-stats-grid">
+        <div class="vstat-card neu-inset">
+          <span class="vstat-label">⏱️ Thời Gian Leo Đỉnh</span>
+          <span id="parkour-victory-time" class="vstat-value">01:45.2</span>
+        </div>
+        <div class="vstat-card neu-inset">
+          <span class="vstat-label">⭐ Sao Trời Thu Thập</span>
+          <span id="parkour-victory-stars" class="vstat-value" style="color: #d97706;">⭐ 0 / 15</span>
+        </div>
+        <div class="vstat-card neu-inset">
+          <span class="vstat-label">💨 Số Lần Ngã</span>
+          <span id="parkour-victory-falls" class="vstat-value">0 lần</span>
+        </div>
+        <div class="vstat-card neu-inset">
+          <span class="vstat-label">🌟 Danh Hiệu Đạt Được</span>
+          <span id="parkour-victory-title" class="vstat-value" style="color: #f59e0b; font-size: 14px;">👑 HUYỀN THOẠI THIÊN ĐỈNH</span>
+        </div>
+      </div>
+
+      <div class="victory-btn-row">
+        <button type="button" id="parkour-replay-btn" class="btn-primary" style="background: linear-gradient(135deg, #f59e0b, #d97706); box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4);">
+          🔄 Chinh Phục Lại [R]
+        </button>
+        <button type="button" id="parkour-back-island-btn" class="btn-secondary">
+          🏝️ Trở Về Đảo Xinh Đẹp
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       CUỘC THI CÂU CÁ 3D — VỊNH NGỌC BÍCH (SETUP + MINIMAL HUD + PODIUM)
+  ============================================== -->
+  <!-- Pre-Match Setup Modal (Configure duration & review scoring rules BEFORE match starts) -->
+  <div id="ft-setup-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel ft-setup-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0; font-size:19px; color:#0f766e;">🎣 Cài Đặt Cuộc Thi Câu Cá — Vịnh Ngọc Bích</h2>
+          <p style="margin:2px 0 0 0; font-size:12px; color:#64748b;">Chỉnh thời gian & xem tiêu chí chấm điểm trước khi bắt đầu đếm ngược</p>
+        </div>
+        <button type="button" id="ft-setup-exit-x" class="icon-small-btn" title="Quay về Đảo">✕</button>
+      </div>
+
+      <!-- Duration Config -->
+      <div class="ft-setup-section">
+        <div class="ft-setup-sec-title">⏱️ Thời gian thi đấu (30 giây – 30 phút)</div>
+        <div class="ft-time-presets-modal" style="margin-bottom:10px;">
+          <button type="button" class="ft-modal-preset" data-sec="60">⚡ 1 phút</button>
+          <button type="button" class="ft-modal-preset" data-sec="120">🎣 2 phút</button>
+          <button type="button" class="ft-modal-preset active" data-sec="150">⭐ 2p 30s</button>
+          <button type="button" class="ft-modal-preset" data-sec="180">🔥 3 phút</button>
+          <button type="button" class="ft-modal-preset" data-sec="300">🏆 5 phút</button>
+        </div>
+        <div class="ft-custom-ms-row">
+          <label><span>Phút:</span><input type="number" id="ft-edit-min" min="0" max="30" value="2"></label>
+          <label><span>Giây:</span><input type="number" id="ft-edit-sec" min="0" max="59" value="30"></label>
+        </div>
+      </div>
+
+      <!-- Compact Scoring Rules Summary -->
+      <div class="ft-setup-rules-compact">
+        <div><strong>💎 Độ hiếm:</strong> Phổ biến +15đ • Đặc biệt +35đ • Quý hiếm +75đ • Cực phẩm +140đ • Huyền thoại +260đ</div>
+        <div><strong>⚖️ Cân nặng:</strong> &lt;1kg (+5đ) • 1–4.9kg (+15đ) • 5–9.9kg (+35đ) • 10–19.9kg (+65đ) • ≥20kg (+110đ)</div>
+        <div><strong>🐟 Số lượng & Thưởng:</strong> +10đ/con • Mốc 5/8/12 con (+40/+80/+150đ) • Đa dạng loài (+15đ từ loài 4) • 👑 Vua Cá Lớn (+50đ) • ✨ Vùng Cá Vàng (+35% Hiếm, +25% Nặng)</div>
+      </div>
+
+      <div style="display:flex; gap:10px; justify-content:center; margin-top:14px;">
+        <button type="button" id="ft-start-match-btn" class="ft-cast-btn" style="padding:11px 28px; font-size:14px;">🎣 Bắt Đầu Thi Đấu!</button>
+        <button type="button" id="ft-setup-back-btn" class="ft-mini-btn ft-btn-exit" style="padding:11px 18px; font-size:13px;">🏝️ Về Đảo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimalist In-Match HUD (Unobstructed 3D View!) -->
+  <div id="fishing-tourney-hud" style="display: none;">
+    <!-- Slim Single-Row Top Pill -->
+    <div class="ft-slim-bar glass-panel">
+      <div class="ft-slim-timer">⏱️ <strong id="ft-timer-val">02:30</strong></div>
+      <div class="ft-slim-sep"></div>
+      <div class="ft-slim-stat" title="Tổng điểm hiện tại">🏆 <strong id="ft-score-val">0đ</strong></div>
+      <div class="ft-slim-stat" title="Số cá câu được">🐟 <strong id="ft-count-val">0</strong></div>
+      <div class="ft-slim-stat" title="Cá nặng nhất">⚖️ <strong id="ft-biggest-val">0.0kg</strong></div>
+      <div class="ft-slim-stat" title="Xếp hạng hiện tại">🥇 <strong id="ft-rank-val">#1</strong></div>
+      <div class="ft-slim-sep"></div>
+      <button type="button" id="ft-lb-toggle-btn" class="ft-icon-pill" title="Mở / Thu gọn Bảng Xếp Hạng">📊 BXH</button>
+      <button type="button" id="ft-time-btn" class="ft-icon-pill" title="Cài đặt lại thời gian & luật">⚙️</button>
+      <button type="button" id="ft-finish-now-btn" class="ft-icon-pill ft-pill-warn" title="Kết thúc & chấm điểm ngay">🏁</button>
+      <button type="button" id="ft-exit-btn" class="ft-icon-pill ft-pill-danger" title="Rời cuộc thi về Đảo Sinh Thái">✕</button>
+    </div>
+
+    <!-- Collapsible Mini Leaderboard (Collapsed by default so screen stays wide open!) -->
+    <div id="ft-live-board" class="ft-live-board glass-panel" style="display: none;">
+      <div class="ft-lb-header">
+        <span>🏆 XẾP HẠNG TRỰC TIẾP</span>
+        <button type="button" id="ft-lb-close-btn" class="ft-lb-x" title="Thu gọn">✕</button>
+      </div>
+      <div id="ft-lb-rows" class="ft-lb-rows"></div>
+      <div id="ft-hotspot-banner" class="ft-hotspot-banner">
+        ✨ Vùng Cá Vàng: +35% Hiếm & +25% Nặng
+      </div>
+    </div>
+
+    <!-- Compact Floating Cast Pill at Bottom Edge -->
+    <button type="button" id="ft-cast-btn" class="ft-cast-btn ft-floating-cast">🎣 Quăng Cần [Space]</button>
+  </div>
+
+  <!-- Scoring Rules Popup Modal -->
+  <div id="ft-rules-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel ft-rules-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0; font-size:20px; color:#0f766e;">📋 Bảng Tiêu Chí Tính Điểm Cuộc Thi Câu Cá</h2>
+        <button type="button" id="ft-close-rules-btn" class="icon-small-btn">✕</button>
+      </div>
+      <div class="ft-rules-grid">
+        <div class="ft-rule-card">
+          <h4>💎 1. Điểm Độ Hiếm (Mỗi con)</h4>
+          <ul>
+            <li><span class="ft-pill" style="background:#f1f5f9;color:#475569;">Phổ biến</span> <strong>+15 điểm</strong></li>
+            <li><span class="ft-pill" style="background:#e0f2fe;color:#0284c7;">Đặc biệt</span> <strong>+35 điểm</strong></li>
+            <li><span class="ft-pill" style="background:#f3e8ff;color:#7c3aed;">Quý hiếm</span> <strong>+75 điểm</strong></li>
+            <li><span class="ft-pill" style="background:#fef3c7;color:#d97706;">Cực phẩm</span> <strong>+140 điểm</strong></li>
+            <li><span class="ft-pill" style="background:#fee2e2;color:#dc2626;">Huyền thoại</span> <strong>+260 điểm</strong></li>
+          </ul>
+        </div>
+        <div class="ft-rule-card">
+          <h4>⚖️ 2. Điểm Mức Cân Nặng</h4>
+          <ul>
+            <li>Dưới 1.0 kg <strong>+5 điểm</strong></li>
+            <li>Từ 1.0 – 4.9 kg <strong>+15 điểm</strong></li>
+            <li>Từ 5.0 – 9.9 kg <strong>+35 điểm</strong></li>
+            <li>Từ 10.0 – 19.9 kg <strong>+65 điểm</strong></li>
+            <li>Từ 20.0 kg trở lên <strong>+110 điểm</strong></li>
+          </ul>
+        </div>
+        <div class="ft-rule-card">
+          <h4>🐟 3. Số Lượng & Giải Thưởng Phụ</h4>
+          <ul>
+            <li>Mỗi con cá câu được <strong>+10 điểm</strong></li>
+            <li>Mốc <strong>5 con</strong>: +40đ • <strong>8 con</strong>: +80đ • <strong>12 con</strong>: +150đ</li>
+            <li>Đa dạng loài (từ loài thứ 4 trở đi) <strong>+15đ / loài</strong></li>
+            <li>🏆 <strong>Vua Cá Lớn</strong> (con nặng nhất giải) <strong>+50 điểm</strong></li>
+            <li>✨ Câu vào <strong>Vùng Cá Vàng</strong>: +35% Hiếm & +25% Nặng!</li>
+          </ul>
+        </div>
+      </div>
+      <div style="text-align:center; margin-top:14px;">
+        <button type="button" id="ft-rules-ok-btn" class="btn-primary" style="padding:10px 28px;">🎣 Đã Hiểu — Tiếp Tục Câu!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tournament Victory Podium & Itemized Score Breakdown Modal -->
+  <div id="fishing-tourney-result-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel ft-result-box">
+      <div id="ft-result-trophy" class="victory-trophy-anim" style="font-size:48px;">🏆</div>
+      <h2 id="ft-result-title" class="victory-title" style="color:#0f766e; margin-bottom:4px;">KẾT QUẢ CUỘC THI CÂU CÁ VỊNH NGỌC BÍCH</h2>
+      <p id="ft-result-subtitle" class="victory-subtitle" style="margin-bottom:14px;">Tổng kết điểm theo Độ hiếm, Cân nặng và Số lượng!</p>
+
+      <!-- Final Standings Podium List -->
+      <div id="ft-podium-list" class="ft-podium-list"></div>
+
+      <!-- Detailed Player Score Breakdown -->
+      <div class="ft-breakdown-box">
+        <div class="ft-breakdown-title">📊 Chi Tiết Bảng Điểm Của Bạn</div>
+        <div id="ft-breakdown-grid" class="ft-breakdown-grid"></div>
+      </div>
+
+      <div class="victory-btn-row" style="margin-top:16px;">
+        <button type="button" id="ft-replay-btn" class="btn-primary" style="background: linear-gradient(135deg, #0d9488, #0284c7);">
+          🔄 Thi Đấu Vòng Mới
+        </button>
+        <button type="button" id="ft-back-island-btn" class="btn-secondary">
+          🏝️ Trở Về Đảo Sinh Thái
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==============================================
+       ĐẠI CHIẾN ĐẶT BOM 3D (3 SCENIC MAPS + MINIMAL HUD)
+  ============================================== -->
+  <!-- Pre-Match 3-Map Selector, Solo/Team Lobby & Mechanics Guide Modal -->
+  <div id="bomb-setup-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel bomb-setup-box">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0; font-size:19px; color:#b91c1c;">💣 Đại Chiến Đặt Bom 3D</h2>
+          <p style="margin:3px 0 0 0; font-size:12px; color:#64748b; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+            <span id="bomb-island-online-badge" class="bomb-online-badge">🟢 Đang có 1 người trên đảo</span>
+            <span id="bomb-lobby-host-badge" class="bomb-host-badge">👑 Chủ sảnh: Bạn</span>
+          </p>
+        </div>
+        <button type="button" id="bomb-setup-exit-x" class="icon-small-btn" title="Về Đảo">✕</button>
+      </div>
+
+      <!-- 2 Clean Tabs: Setup & Lobby vs Full Game Mechanics Guide -->
+      <div class="bomb-tab-bar">
+        <button type="button" class="bomb-tab-btn active" data-tab="setup">🎮 Cài Đặt & Lập Đội</button>
+        <button type="button" class="bomb-tab-btn" data-tab="guide">📖 Cơ Chế & Luật Chơi</button>
+      </div>
+
+      <!-- TAB 1: MAP, MODE (SOLO / TEAM), SIZE (2 / 4) & FREE TEAM LOBBY -->
+      <div id="bomb-tab-setup" class="bomb-tab-panel active">
+        <div class="bomb-map-grid bomb-map-grid-5">
+          <button type="button" class="bomb-map-card active" data-map="sakura">
+            <div class="bomb-map-thumb bomb-thumb-sakura">🌸</div>
+            <strong>Làng Anh Đào</strong>
+            <span>🌀 Cổng dịch chuyển</span>
+          </button>
+          <button type="button" class="bomb-map-card" data-map="desert">
+            <div class="bomb-map-thumb bomb-thumb-desert">🏜️</div>
+            <strong>Thành Sa Mạc</strong>
+            <span>⚡ Gió cát tăng tốc</span>
+          </button>
+          <button type="button" class="bomb-map-card" data-map="frost">
+            <div class="bomb-map-thumb bomb-thumb-frost">❄️</div>
+            <strong>Pháo Đài Băng</strong>
+            <span>🎁 Rơi nhiều đồ xịn</span>
+          </button>
+          <button type="button" class="bomb-map-card" data-map="volcano">
+            <div class="bomb-map-thumb bomb-thumb-volcano">🌋</div>
+            <strong>Đảo Dung Nham</strong>
+            <span>🔥 Sông nham & 🌀 Cổng</span>
+          </button>
+          <button type="button" class="bomb-map-card" data-map="random">
+            <div class="bomb-map-thumb bomb-thumb-random">🎲</div>
+            <strong>Ngẫu Nhiên</strong>
+            <span>Bốc thăm 1/4 map</span>
+          </button>
+        </div>
+
+        <!-- Mode, Match Size (2 / 4 / 8) & Series Rounds (1 / BO3) Row -->
+        <div class="bomb-config-row">
+          <div class="bomb-config-group">
+            <span class="bomb-cfg-label">⚔️ Chế độ:</span>
+            <div class="bomb-seg-ctrl">
+              <button type="button" class="bomb-seg-btn" data-mode="solo">👤 Chơi Đơn</button>
+              <button type="button" class="bomb-seg-btn active" data-mode="team">🤝 Đấu Đội</button>
+            </div>
+          </div>
+          <div class="bomb-config-group">
+            <span class="bomb-cfg-label">👥 Số đấu thủ:</span>
+            <div class="bomb-seg-ctrl">
+              <button type="button" class="bomb-size-btn" data-size="2">2 Người</button>
+              <button type="button" class="bomb-size-btn active" data-size="4">4 Người</button>
+              <button type="button" class="bomb-size-btn" data-size="8">8 Người</button>
+            </div>
+          </div>
+          <div class="bomb-config-group">
+            <span class="bomb-cfg-label">🏆 Thể thức:</span>
+            <div class="bomb-seg-ctrl">
+              <button type="button" class="bomb-rounds-btn" data-rounds="1">⚡ 1 Trận</button>
+              <button type="button" class="bomb-rounds-btn active" data-rounds="3">🏆 Đấu 3 Trận (BO3)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Lobby Panel: Solo Slots OR Free-Pick Red/Blue Teams with Full-Slot Lock -->
+        <div id="bomb-lobby-slots-wrap" class="bomb-lobby-wrap"></div>
+      </div>
+
+      <!-- TAB 2: FULL PRE-MATCH GAME MECHANICS GUIDE -->
+      <div id="bomb-tab-guide" class="bomb-tab-panel">
+        <div class="bomb-guide-grid">
+          <div class="bomb-guide-card">
+            <div class="bomb-guide-title">💣 1. Đặt Bom & Nổ Chữ Thập (+)</div>
+            <p>Dùng <code>WASD</code> hoặc mũi tên di chuyển, bấm <code>Space</code> đặt bom. Bom nổ sau <strong>2.75 giây</strong> theo chữ thập <strong>(+)</strong>, bắt đầu từ <strong>1 ô mỗi hướng</strong> (ăn 🔥 tối đa <strong>4 ô</strong> để dễ né & đấu trí cân bằng), có vùng sáng báo trước trên sàn!</p>
+          </div>
+          <div class="bomb-guide-card">
+            <div class="bomb-guide-title">✨ 2. 6 Vật Phẩm Chiến Thuật</div>
+            <p>Phá vật cản mềm để nhặt 6 trang bị nổi rõ:<br>
+              <strong>💣 Thêm Bom</strong> • <strong>🔥 +Tầm nổ (max 4 ô)</strong> • <strong>👟 Tăng tốc</strong><br>
+              <strong>🥾 Đá Bom</strong> (húc vào bom để đá trượt!) • <strong>📌 Kim Châm</strong> (bấm <code>Space</code> tự thoát bóng nước!) • <strong>🛡️ Khiên</strong></p>
+          </div>
+          <div class="bomb-guide-card">
+            <div class="bomb-guide-title">🌀 3. Cơ Chế Riêng Từng Map & Sudden Death</div>
+            <p><strong>🌸 Anh Đào & 🌋 Dung Nham:</strong> Có <strong>🌀 Cổng Dịch Chuyển</strong> 2 bờ (đứng lên ô 🌀 rồi bấm <code>E</code> khi muốn dịch chuyển)! <strong>🏜️ Sa Mạc:</strong> Có <strong>⚡ Gió Cát Tăng Tốc</strong>! <strong>❄️ Băng Giá:</strong> Hộp quà rơi nhiều đồ! <strong>45s cuối:</strong> <strong>🔥 Sudden Death</strong> thu hẹp vòng đấu!</p>
+          </div>
+          <div class="bomb-guide-card">
+            <div class="bomb-guide-title">🏆 4. Đấu 3 Trận (BO3), Quy Mô 2/4/8 Người & BXH</div>
+            <p>Mỗi đấu thủ có <strong>3 mạng (❤️❤️❤️)</strong>, hồi sinh sau <code>2.4s</code> kèm <strong>3s bất tử</strong>.<br>
+              <strong>🤝 Đấu Đội (1v1 / 2v2 / 4v4):</strong> Chia 2 đội 🔴 Đỏ &amp; 🔵 Xanh, đấu <strong>3 trận (BO3)</strong> — đội thắng <strong>2/3 trận</strong> vô địch!<br>
+              <strong>👤 Chơi Đơn (2 / 4 / 8 người):</strong> Đấu <strong>3 trận</strong> tích điểm vào <strong>Bảng Xếp Hạng (BXH)</strong> chung cuộc!</p>
+          </div>
+        </div>
+        <div class="bomb-controls-hint" style="margin-top:10px;">
+          <span><strong>📊 Mẹo theo dõi:</strong> Trong trận bạn có thể bấm nút <code>📊 BXH</code> để mở Bảng Xếp Hạng trực tiếp hoặc <code>📖</code> để xem lại hướng dẫn bất cứ lúc nào. Slot người chơi trống sẽ tự động có AI thông minh điền vào!</span>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; justify-content:center; margin-top:12px;">
+        <button type="button" id="bomb-start-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:10px 26px; font-size:14px;">💣 Bắt Đầu Trận Đấu!</button>
+        <button type="button" id="bomb-quick-guide-btn" class="ft-mini-btn" style="padding:10px 14px; font-size:12.5px;">📖 Luật Chơi</button>
+        <button type="button" id="bomb-setup-back-btn" class="ft-mini-btn ft-btn-exit" style="padding:10px 16px; font-size:12.5px;">🏝️ Về Đảo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimalist Single-Row In-Match HUD -->
+  <div id="bomb-arena-hud" style="display: none;">
+    <div class="ft-slim-bar glass-panel bomb-slim-bar">
+      <div class="ft-slim-timer" style="background:linear-gradient(135deg,#dc2626,#ea580c);">⏱️ <strong id="bomb-timer-val">03:00</strong></div>
+      <div class="ft-slim-stat" id="bomb-round-pill" style="color:#7c2d12; font-weight:900;">🏆 Ván 1/3</div>
+      <div class="ft-slim-stat" id="bomb-map-pill" style="color:#9a3412;">🌸 Làng Anh Đào</div>
+      <div class="ft-slim-sep"></div>
+      <div class="ft-slim-stat" title="Mạng hồi sinh còn lại" style="color:#dc2626;">❤️ <strong id="bomb-stat-lives">3</strong></div>
+      <div class="ft-slim-stat" title="Tỉ số đội / Số người còn lại">👥 <strong id="bomb-alive-val">4/4</strong></div>
+      <div class="ft-slim-stat" title="Điểm hạ gục">💥 <strong id="bomb-stat-kills">0</strong></div>
+      <div class="ft-slim-sep"></div>
+      <div class="ft-slim-stat" title="Số bom đặt cùng lúc">💣 <strong id="bomb-stat-bombs">1</strong></div>
+      <div class="ft-slim-stat" title="Tầm nổ chữ thập (1-4 ô)">🔥 <strong id="bomb-stat-range">1 ô</strong></div>
+      <div class="ft-slim-stat" title="Cấp tốc độ">👟 <strong id="bomb-stat-speed">Cấp 1</strong></div>
+      <div class="ft-slim-stat" title="Giày Đá Bom (húc vào bom để đá trượt)">🥾 <strong id="bomb-stat-kick">—</strong></div>
+      <div class="ft-slim-stat" title="Kim Châm tự phá bóng nước [Space]">📌 <strong id="bomb-stat-needle">0</strong></div>
+      <div class="ft-slim-stat" title="Khiên bảo vệ">🛡️ <strong id="bomb-stat-shield">0</strong></div>
+      <div class="ft-slim-sep"></div>
+      <button type="button" id="bomb-lb-toggle-btn" class="ft-icon-pill" title="Mở / Thu gọn Bảng Xếp Hạng trực tiếp">📊 BXH</button>
+      <button type="button" id="bomb-inmatch-guide-btn" class="ft-icon-pill" title="Xem nhanh Hướng Dẫn & Luật Chơi">📖</button>
+      <button type="button" id="bomb-switch-map-btn" class="ft-icon-pill" title="Đổi bản đồ khác">🗺️</button>
+      <button type="button" id="bomb-exit-btn" class="ft-icon-pill ft-pill-danger" title="Rời đấu trường về Đảo Sinh Thái">✕</button>
+    </div>
+
+    <!-- Collapsible Live Leaderboard Panel (Hidden by default so arena view stays unobstructed!) -->
+    <div id="bomb-live-board" class="ft-live-board bomb-live-board glass-panel" style="display: none;">
+      <div class="ft-lb-header" style="color:#b91c1c;">
+        <span id="bomb-live-board-title">📊 BẢNG XẾP HẠNG TRỰC TIẾP</span>
+        <button type="button" id="bomb-lb-close-btn" class="ft-lb-x" title="Thu gọn">✕</button>
+      </div>
+      <div id="bomb-live-series-banner" class="bomb-live-series-banner">🏆 Chuỗi 3 Trận (BO3) — Ván 1/3</div>
+      <div id="bomb-live-board-rows" class="bomb-lb-rows"></div>
+    </div>
+
+    <!-- Compact Floating Action Row at Bottom Edge (Place Bomb + Opt-in Teleport [E] when on pad!) -->
+    <div class="bomb-bottom-actions">
+      <button type="button" id="bomb-place-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:9px 22px; font-size:13.5px;">💣 Đặt Bom (1/1) [Space]</button>
+      <button type="button" id="bomb-teleport-btn" class="ft-cast-btn" style="display:none; background:linear-gradient(135deg,#db2777,#7c3aed); padding:9px 18px; font-size:13.5px;">🌀 Dịch Chuyển [E]</button>
+    </div>
+  </div>
+
+  <!-- In-Match Quick Guide Popup (View rules anytime without leaving the match!) -->
+  <div id="bomb-quick-guide-modal" class="portal-modal-overlay" style="display: none; z-index: 65;">
+    <div class="modal-box glass-panel" style="max-width:600px; padding:18px 22px; border-radius:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0; font-size:17px; color:#b91c1c;">📖 Hướng Dẫn Nhanh — Đại Chiến Đặt Bom 3D</h3>
+        <button type="button" id="bomb-close-quick-guide-x" class="icon-small-btn">✕</button>
+      </div>
+      <div class="bomb-guide-grid">
+        <div class="bomb-guide-card">
+          <div class="bomb-guide-title">🎮 Điều Khiển</div>
+          <p><code>WASD</code> / Mũi tên: Di chuyển<br><code>Space</code>: Đặt bom (hoặc châm bóng nếu có 📌)<br><code>E</code>: Dịch chuyển khi đứng trên ô 🌀</p>
+        </div>
+        <div class="bomb-guide-card">
+          <div class="bomb-guide-title">✨ 6 Vật Phẩm</div>
+          <p><strong>💣</strong> +Bom • <strong>🔥</strong> +Tầm nổ (1–4 ô) • <strong>👟</strong> Tăng tốc<br><strong>🥾</strong> Húc đá bom trượt • <strong>📌</strong> Tự thoát bóng nước • <strong>🛡️</strong> Khiên</p>
+        </div>
+        <div class="bomb-guide-card">
+          <div class="bomb-guide-title">🤝 Đấu Đội (1v1 / 2v2 / 4v4)</div>
+          <p>Chạm đồng đội dính bóng nước để giải cứu 💚. Chuỗi <strong>BO3</strong>: đội nào thắng trước <strong>2/3 trận</strong> sẽ đăng quang vô địch!</p>
+        </div>
+        <div class="bomb-guide-card">
+          <div class="bomb-guide-title">👤 Chơi Đơn (2 / 4 / 8 Người)</div>
+          <p>Đấu <strong>3 trận</strong> liên tiếp, tích điểm theo Thứ hạng + Hạ gục + Mạng còn lại để vinh danh <strong>Top 1–2–3</strong> trên Bảng Xếp Hạng!</p>
+        </div>
+      </div>
+      <div style="text-align:center; margin-top:12px;">
+        <button type="button" id="bomb-close-quick-guide-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:9px 26px; font-size:13px;">✓ Đã Hiểu — Chiến Tiếp!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bomb Arena Match Result & Series Leaderboard Modal -->
+  <div id="bomb-result-modal" class="portal-modal-overlay" style="display: none;">
+    <div class="modal-box glass-panel ft-result-box" style="max-width:640px; max-height:92vh; overflow-y:auto;">
+      <div id="bomb-res-icon" class="victory-trophy-anim" style="font-size:44px;">🏆</div>
+      <h2 id="bomb-res-title" class="victory-title" style="color:#dc2626; margin-bottom:4px;">QUÁN QUÂN ĐẶT BOM!</h2>
+      <p id="bomb-res-subtitle" class="victory-subtitle" style="margin-bottom:10px;">Bạn là người sống sót cuối cùng trên đấu trường!</p>
+
+      <!-- 3-Round Series / BO3 Scoreboard Banner -->
+      <div id="bomb-res-series-bar" class="bomb-series-bar" style="display:none;"></div>
+
+      <!-- Full Ranked Leaderboard (2 / 4 / 8 Contestants) -->
+      <div id="bomb-res-leaderboard" class="bomb-res-leaderboard"></div>
+
+      <div id="bomb-res-stats" class="ft-breakdown-grid" style="margin-bottom:14px;"></div>
+
+      <div class="victory-btn-row">
+        <button type="button" id="bomb-next-round-btn" class="ft-cast-btn" style="display:none; background:linear-gradient(135deg,#16a34a,#059669); padding:10px 24px; font-size:13.5px;">▶ Ván Tiếp Theo (2/3)</button>
+        <button type="button" id="bomb-replay-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:10px 22px; font-size:13px;">🔄 Chơi Lại</button>
+        <button type="button" id="bomb-choose-map-btn" class="ft-mini-btn" style="padding:10px 18px; font-size:13px;">🗺️ Đổi Map Khác</button>
+        <button type="button" id="bomb-back-island-btn" class="ft-mini-btn ft-btn-exit" style="padding:10px 18px; font-size:13px;">🏝️ Về Đảo</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Game Script (ES Module) -->
-  <script type="module" src="js/main.js?v=3.5"></script>
+  <script type="module" src="js/main.js?v=10.4"></script>
 </body>
 </html>
