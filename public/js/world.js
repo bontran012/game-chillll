@@ -2332,8 +2332,8 @@ export class CozyWorld {
 
     if (chosenLoot) {
       bestFish.fishData = chosenLoot;
-      // Cân đối tỉ lệ bóng cá hợp lý trong lòng hồ (không bao giờ quá cỡ 1.50)
-      const scale = Math.min(1.50, Math.max(0.48, chosenLoot.shadowScale ? chosenLoot.shadowScale * 0.72 : 0.90));
+      // Giữ rõ sự chênh lệch kích cỡ bóng cá nhỏ - vừa - to - thủy quái dưới hồ
+      const scale = Math.min(2.05, Math.max(0.45, chosenLoot.shadowScale ? chosenLoot.shadowScale * 0.78 : 0.90));
       bestFish.group.scale.setScalar(scale);
     }
 

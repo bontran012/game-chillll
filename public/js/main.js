@@ -627,7 +627,7 @@ class CozyGame {
     this.fishingTourney = new FishingTournamentGame(
       this.scene,
       this.camera,
-      (hotspot) => getRandomLoot(hotspot, true)
+      () => getRandomLoot(false, true)
     );
     this.setupFishingTournamentUI();
 
@@ -1850,11 +1850,17 @@ class CozyGame {
       this.renderIncomingTVPermissionPrompt();
     });
 
-    // Raft Race Multiplayer Lobby, Slot Locking & Tandem Duo Sync
+    // Raft Race Multiplayer Lobby, Running-Wait, Host Authority & Tandem Duo Sync
     this.socket.on('raft-lobby-sync', (data) => {
+      this.raftLobbyState = data || null;
       this.raftLobbySlots = data?.slots || {};
       if (this.currentRoom === 'raft_race') {
+        if (data?.mode && (data.mode === 'solo' || data.mode === 'duo') && data.mode !== this.raftRaceMode) {
+          this.raftRaceMode = data.mode;
+          this.syncRaftModeTabsUI?.(data.mode);
+        }
         this.renderSyncedRaftLobbySlots();
+        this.updateRaftLobbyStatus();
       }
     });
     this.socket.on('raft-paddle-sync', (data) => {
@@ -1882,6 +1888,25 @@ class CozyGame {
           : [myTeam];
         this.raftGame.startRace(myTeam, myRole, teams, { hasHumanPartner: hasPartner });
       }
+    });
+
+    // Fishing Tournament 3D Multiplayer Lobby & Match Sync
+    this.socket.on('ft-lobby-sync', (data) => {
+      if (this._onFTLobbySync) this._onFTLobbySync(data);
+    });
+    this.socket.on('ft-lobby-error', (data) => {
+      if (data && data.message) this.showToast(data.message, 3200);
+    });
+    this.socket.on('ft-match-started', (data) => {
+      if (this._onFTMatchStarted) this._onFTMatchStarted(data);
+    });
+    this.socket.on('ft-remote-catch', (data) => {
+      if (this.currentRoom === 'fishing_tournament' && this.fishingTourney && data?.id) {
+        this.fishingTourney.syncRemoteHumanCatch(data.id, data.catches, data.latestFish);
+      }
+    });
+    this.socket.on('ft-match-ended', (data) => {
+      if (this._onFTMatchEnded) this._onFTMatchEnded(data);
     });
 
     // Server-wide Admin Announcement
@@ -1979,6 +2004,7 @@ class CozyGame {
   // MULTI-ROOM VIRTUAL SPACES SWITCHER
   // ==========================================
   switchRoom(roomName, announce = true, syncSocket = true) {
+    const prevRoom = this.currentRoom;
     this.currentRoom = roomName;
     // ALWAYS cleanly stow fishing rod & reset fishing state when switching rooms!
     if (this.isFishing || (this.myPlayer && this.myPlayer.rodGroup)) {
@@ -1993,23 +2019,20 @@ class CozyGame {
       this.world.switchRoom(roomName);
     }
 
-    if (roomName === 'island' && (this._lastExitedFromRaft || this._lastExitedFromParkour)) {
-      if (this.myPlayer && this.myPlayer.group) {
-        const pp = this.world?.portalPos || { x: 21.5, z: 0.0 };
-        this.myPlayer.group.position.set(pp.x - 5.2, 0, pp.z);
-        this.myPlayer.group.rotation.y = -Math.PI / 2;
-      }
-      this._lastExitedFromRaft = false;
-      this._lastExitedFromParkour = false;
-      this._portalExitCooldown = Date.now() + 3500;
-    }
-
-    // 2. Teleport player avatar to room center/entrance
+    // 2. Clear pending interactions
     this.pendingSitSpot = null;
     this.nearRemote = false;
     this.nearChair = null;
     const tvActionBtn = document.getElementById('tv-action-btn');
     if (tvActionBtn) tvActionBtn.style.display = 'none';
+
+    // Broadcast room switch to socket server BEFORE minigame lobby join/sync emits!
+    if (syncSocket && this.socket) {
+      this.socket.emit('switch-room', {
+        space: roomName,
+        roomCode: this.currentRoomCode || 'public'
+      });
+    }
 
     // 2. Toggle Raft Racing Mini-Game Visibility & Camera
     if (roomName === 'raft_race') {
@@ -2019,9 +2042,12 @@ class CozyGame {
         this.openRaftLobby();
       }
     } else {
+      this.raftLobbyState = null;
       if (this.raftGame) {
         this.raftGame.setVisible(false);
       }
+      const raftLobby = document.getElementById('raft-lobby-modal');
+      if (raftLobby) raftLobby.style.display = 'none';
       const tutModal = document.getElementById('raft-tutorial-modal');
       if (tutModal) tutModal.style.display = 'none';
     }
@@ -2060,19 +2086,22 @@ class CozyGame {
         this.fishingTourney.setVisible(true);
         this.fishingTourney.prepareLobby(this.myPlayer);
       }
-      // Show Pre-Match Setup Modal FIRST; hide HUD until player clicks "Bắt Đầu Thi Đấu!"
-      const ftSetup = document.getElementById('ft-setup-modal');
-      if (ftSetup) ftSetup.style.display = 'flex';
-      const ftHud = document.getElementById('fishing-tourney-hud');
-      if (ftHud) ftHud.style.display = 'none';
-      const ftLb = document.getElementById('ft-live-board');
-      if (ftLb) ftLb.style.display = 'none';
-      const ftRes = document.getElementById('fishing-tourney-result-modal');
-      if (ftRes) ftRes.style.display = 'none';
-      const ftRules = document.getElementById('ft-rules-modal');
-      if (ftRules) ftRules.style.display = 'none';
-      if (typeof this._syncTourneySetupUI === 'function' && this.fishingTourney) {
-        this._syncTourneySetupUI(this.fishingTourney.durationSec);
+      if (typeof this._openFTLobby === 'function') {
+        this._openFTLobby();
+      } else {
+        const ftSetup = document.getElementById('ft-setup-modal');
+        if (ftSetup) ftSetup.style.display = 'flex';
+        const ftHud = document.getElementById('fishing-tourney-hud');
+        if (ftHud) ftHud.style.display = 'none';
+        const ftLb = document.getElementById('ft-live-board');
+        if (ftLb) ftLb.style.display = 'none';
+        const ftRes = document.getElementById('fishing-tourney-result-modal');
+        if (ftRes) ftRes.style.display = 'none';
+        const ftRules = document.getElementById('ft-rules-modal');
+        if (ftRules) ftRules.style.display = 'none';
+        if (typeof this._syncTourneySetupUI === 'function' && this.fishingTourney) {
+          this._syncTourneySetupUI(this.fishingTourney.durationSec);
+        }
       }
       this.updateTourneyCastBtn('IDLE');
     } else {
@@ -2102,6 +2131,9 @@ class CozyGame {
           mySocketId: this.socket ? this.socket.id : 'player'
         });
         this.bombGame.snapArenaCamera(this.controls);
+      }
+      if (this.socket && this.socket.connected) {
+        this.socket.emit('bomb-lobby-join', {});
       }
       if (this._renderBombLobbyUI) this._renderBombLobbyUI();
       const bSetup = document.getElementById('bomb-setup-modal');
@@ -2173,8 +2205,22 @@ class CozyGame {
       this.myPlayer.isSitting = false;
       this.myPlayer.sitY = 0;
       if (roomName === 'island') {
-        this.myPlayer.group.position.set(0, 0, 3);
-        this.myPlayer.group.rotation.y = 0;
+        const PORTAL_REALMS = ['raft_race', 'tower_parkour', 'fishing_tournament', 'bomb_arena'];
+        const exitedPortalRealm = PORTAL_REALMS.includes(prevRoom) || this._lastExitedFromRaft || this._lastExitedFromParkour;
+        this._lastExitedFromRaft = false;
+        this._lastExitedFromParkour = false;
+        if (exitedPortalRealm) {
+          const pp = (this.world && this.world.portalPos) || { x: 30.0, z: 0.0 };
+          this.myPlayer.group.position.set(pp.x - 5.2, 0, pp.z);
+          this.myPlayer.group.rotation.y = Math.PI / 2; // Đứng ngay trước Cổng Bí Cảnh & nhìn về phía cổng
+          this.myPlayer.floorY = 0;
+          this._portalExitCooldown = Date.now() + 3500;
+          this._portalModalDismissCooldown = Date.now() + 1800;
+        } else {
+          this.myPlayer.group.position.set(0, 0, 3);
+          this.myPlayer.group.rotation.y = 0;
+          this.myPlayer.floorY = 0;
+        }
         this.myPlayer.group.visible = true;
       } else if (roomName === 'study') {
         this.myPlayer.group.position.set(0, 0, 4.0);
@@ -2298,17 +2344,6 @@ class CozyGame {
           isGuestJoin: !!this._activeSessionIsGuestJoin
         }));
       } catch (e) {}
-    }
-
-    // Broadcast room switch to socket server
-    if (syncSocket && this.socket) {
-      this.socket.emit('switch-room', {
-        space: roomName,
-        roomCode: this.currentRoomCode || 'public'
-      });
-      if (roomName === 'bomb_arena') {
-        this.socket.emit('bomb-lobby-join', {});
-      }
     }
 
     const roomDetails = {
@@ -3436,35 +3471,25 @@ class CozyGame {
             }
             return;
           }
-          // TUYỆT ĐỐI CHẶN ĐÈ PHÍM SPACE (CHỈ CHO ẤN 1 LẦN, KHÔNG CHO ĐÈ):
+          // Khi câu cá: chỉ nhận từng lần nhấn mới (!e.repeat = ấn ấn Space), bỏ qua auto-repeat khi giữ lì, không phạt thua oan!
+          if ((this.currentRoom === 'island' && (this.isFishing || this.nearPond)) ||
+              (this.currentRoom === 'fishing_tournament' && (this.isFishing || (this.fishingTourney && this.myPlayer && this.fishingTourney.canPlayerFishAt(this.myPlayer.group.position))))) {
+            e.preventDefault();
+            if (!e.repeat) {
+              this._spaceKeyHeld = true;
+              this._spacePressTime = performance.now();
+              this.handleFishingAction();
+            }
+            break;
+          }
+
           if (e.repeat || this._spaceKeyHeld) {
             e.preventDefault();
-            // Nếu đang đè phím Space trong lúc cá cắn câu -> Cá lập tức sổng mất!
-            if ((this.currentRoom === 'island' || this.currentRoom === 'fishing_tournament') && this.isFishing && this.fishingState === 'BITING') {
-              this.onHoldSpaceFail();
-            }
             return;
           }
           this._spaceKeyHeld = true;
           this._spacePressTime = performance.now();
 
-          if (this.currentRoom === 'island') {
-            if (this.isFishing) {
-              e.preventDefault();
-              this.handleFishingAction();
-              break;
-            } else if (this.nearPond) {
-              e.preventDefault();
-              this.handleFishingAction();
-              break;
-            }
-          } else if (this.currentRoom === 'fishing_tournament') {
-            if (this.isFishing || (this.fishingTourney && this.myPlayer && this.fishingTourney.canPlayerFishAt(this.myPlayer.group.position))) {
-              e.preventDefault();
-              this.handleFishingAction();
-              break;
-            }
-          }
           e.preventDefault();
           this.triggerJump();
           break;
@@ -3562,6 +3587,18 @@ class CozyGame {
         case 'ShiftLeft':
         case 'ShiftRight': this.keys.shift = false; break;
       }
+    });
+
+    window.addEventListener('blur', () => {
+      this._spaceKeyHeld = false;
+      this._paddleKeyHeldLeft = false;
+      this._paddleKeyHeldRight = false;
+      this._paddleKeyHeldSpace = false;
+      this.keys.forward = false;
+      this.keys.backward = false;
+      this.keys.left = false;
+      this.keys.right = false;
+      this.keys.shift = false;
     });
 
     let isDragging = false;
@@ -4421,9 +4458,11 @@ class CozyGame {
     const isFrenzy = (this.fishingState === 'REELING' && this.fishMood === 'FRENZY');
     const tTime = this.clock ? this.clock.getElapsedTime() : Date.now() * 0.001;
 
-    // Dynamic line color: bright fiery red-orange during frenzy struggle, aqua during tired reel, white during wait
-    if (isFrenzy) {
+    // Dynamic line color: fiery red during frenzy/high tension, amber at medium tension, aqua during tired reel, white during wait
+    if (isFrenzy || (this.fishingState === 'REELING' && (this.lineTension || 0) >= 75)) {
       this.fishingLineMesh.material.color.setHex(0xff3b30);
+    } else if (this.fishingState === 'REELING' && (this.lineTension || 0) >= 50) {
+      this.fishingLineMesh.material.color.setHex(0xf59e0b);
     } else if (isStruggling) {
       this.fishingLineMesh.material.color.setHex(0x38bdf8);
     } else {
@@ -4449,14 +4488,15 @@ class CozyGame {
       let offsetY = 0;
 
       if (isFrenzy) {
-        // High-frequency musical tension vibration (vibrating guitar string physics!)
-        const vibAmp = Math.sin(p * Math.PI) * Math.sin(tTime * 65 + i * 0.5) * 0.075;
+        // Cá càng to/khó rung dây càng dữ dội như dây đàn căng tột độ!
+        const vibMult = this.fightIsHeavy ? 1.85 : 1.0;
+        const vibAmp = Math.sin(p * Math.PI) * Math.sin(tTime * 68 + i * 0.5) * 0.08 * vibMult;
         offsetX = nx * vibAmp;
         offsetZ = nz * vibAmp;
-        offsetY = Math.sin(p * Math.PI) * Math.cos(tTime * 50) * 0.04;
+        offsetY = Math.sin(p * Math.PI) * Math.cos(tTime * 52) * 0.045 * vibMult;
       } else if (isStruggling) {
-        // Taut line with rapid micro-shakes
-        const vibAmp = Math.sin(p * Math.PI) * Math.sin(tTime * 28) * 0.025;
+        // Dây căng có vi rung
+        const vibAmp = Math.sin(p * Math.PI) * Math.sin(tTime * 28) * (this.fightIsHeavy ? 0.04 : 0.025);
         offsetX = nx * vibAmp;
         offsetZ = nz * vibAmp;
       } else {
@@ -4533,16 +4573,26 @@ class CozyGame {
       if (!canFishHere) return;
     }
 
+    const catchModal = document.getElementById('catch-modal');
+    if (catchModal && catchModal.style.display === 'flex') return;
+
     if (this.fishingState === 'IDLE') {
+      // Tránh người chơi đang theo đà ấn Space lúc kéo cá -> vừa đứt dây/thoát đã tự quăng cần & dính giật sớm!
+      if (this._fishingRestartCooldownUntil && performance.now() < this._fishingRestartCooldownUntil) {
+        return;
+      }
       this.startFishing();
     } else if (this.fishingState === 'BITING') {
       // Đóng lưỡi câu đúng thời điểm -> chuyển sang giai đoạn kéo co giằng co thực tế!
       this.startFishingFight();
     } else if (this.fishingState === 'REELING') {
       this.onReelTap();
-    } else if (this.fishingState === 'WAITING' || this.fishingState === 'NIBBLING' || this.fishingState === 'CASTING') {
+    } else if (this.fishingState === 'NIBBLING') {
       this.onEarlyJerk();
+    } else if (this.fishingState === 'WAITING') {
+      this.onCancelWaiting();
     }
+    // Khi đang CASTING (phao đang bay trên không): bỏ qua để không báo lỗi giật sớm oan!
   }
 
   spawnCurrentFishingSplash(x, z, count = 16, power = 1.0) {
@@ -4583,50 +4633,75 @@ class CozyGame {
       return;
     }
 
-    // 2. Đóng lưỡi thành công -> chuyển sang kéo co (REELING)
+    // 2. Xác định độ khó giằng co thực tế (cá nhỏ thỉnh thoảng lì khó kéo; cá to/hiếm tuyệt đối khó + hiệu ứng dữ dội!)
+    let diff = 1;
+    if (caught.rarity === 'legendary' || caught.rarity === 'epic') {
+      diff = 4;
+    } else if (caught.rarity === 'rare') {
+      diff = (caught.weightKg >= 10 && Math.random() < 0.35) ? 4 : 3;
+    } else if (caught.rarity === 'uncommon') {
+      diff = (Math.random() < 0.25) ? 3 : 2;
+    } else if (caught.id !== 'old_boot') {
+      // 25% cá nhỏ "lì đòn" vùng mạnh như cá lớn vừa!
+      diff = (Math.random() < 0.25) ? 2 : 1;
+    }
+
+    const FIGHT_PROFILES = {
+      1: { dist: [14, 18], pull: [2.00, 2.50], tapCdMs: 175, pullBack: 1.1, tensionTired: 8,  tensionFrenzy: 20, tensionPassive: 5.5,  tired: [1.5, 2.0], frenzy: [1.2, 1.7], startFrenzy: 0.30 },
+      2: { dist: [24, 30], pull: [1.80, 2.25], tapCdMs: 185, pullBack: 1.4, tensionTired: 9,  tensionFrenzy: 24, tensionPassive: 8.0,  tired: [1.5, 2.0], frenzy: [1.4, 2.0], startFrenzy: 0.48 },
+      3: { dist: [34, 40], pull: [1.65, 2.10], tapCdMs: 190, pullBack: 1.8, tensionTired: 10, tensionFrenzy: 28, tensionPassive: 10.0, tired: [1.5, 2.0], frenzy: [1.8, 2.3], startFrenzy: 0.78 },
+      4: { dist: [42, 50], pull: [1.55, 2.00], tapCdMs: 195, pullBack: 2.1, tensionTired: 11, tensionFrenzy: 32, tensionPassive: 12.0, tired: [1.6, 2.1], frenzy: [1.9, 2.5], startFrenzy: 0.88 }
+    };
+    const prof = FIGHT_PROFILES[diff];
+
     this.fishingState = 'REELING';
+    this.fightDifficulty = diff;
+    this.fightProfile = prof;
+    this.fightIsHeavy = (diff >= 3);
+    this._lastReelTapAt = 0;
+    this._frenzySplashTimer = 0;
+
     this.myPlayer.playJerkAnimation(true);
-    cozyAudio.playRodJerk();
-    this.triggerScreenShake(0.32, 0.28);
+    if (this.fightIsHeavy) {
+      cozyAudio.playHeavySplash();
+      cozyAudio.playRodJerk();
+      this.triggerScreenShake(0.55, 0.45);
+    } else {
+      cozyAudio.playRodJerk();
+      this.triggerScreenShake(0.28, 0.24);
+    }
 
     if (this.activeBobber) {
-      this.spawnCurrentFishingSplash(this.activeBobber.group.position.x, this.activeBobber.group.position.z, 24, 1.8);
+      const spCount = this.fightIsHeavy ? 36 : 20;
+      const spPower = this.fightIsHeavy ? 2.5 : 1.5;
+      this.spawnCurrentFishingSplash(this.activeBobber.group.position.x, this.activeBobber.group.position.z, spCount, spPower);
     }
 
-    const baseFightDist = caught.fightDist || 20;
-    const weightScale = caught.weightKg ? Math.min(1.22, Math.max(0.82, 0.86 + (caught.weightKg / 22))) : 1.0;
-    const modeScale = (this.currentRoom === 'fishing_tournament') ? 0.78 : 1.0;
-    this.fightMaxDistance = Math.max(10, Math.round(baseFightDist * weightScale * modeScale));
+    const rawDist = prof.dist[0] + Math.random() * (prof.dist[1] - prof.dist[0]);
+    const modeScale = (this.currentRoom === 'fishing_tournament') ? 0.72 : 1.0;
+    this.fightMaxDistance = Math.max(12, Math.round(rawDist * modeScale));
     this.fightCurrentDistance = this.fightMaxDistance;
-    this.fightEscapeDistance = Number((this.fightMaxDistance * 1.32).toFixed(1));
-    this.lineTension = 24;
+    this.fightEscapeDistance = Number((this.fightMaxDistance * 1.35).toFixed(1));
+    this.lineTension = this.fightIsHeavy ? 28 : 20;
 
-    // Cá hiếm/to dễ vùng vẫy ngay lúc vừa dính lưỡi, cá nhỏ thường mệt trước
-    const startFrenzy = isRareOrHigher ? (Math.random() < 0.62) : (Math.random() < 0.28);
+    const startFrenzy = Math.random() < prof.startFrenzy;
     this.fishMood = startFrenzy ? 'FRENZY' : 'TIRED';
-    this.fishMoodTimer = startFrenzy
-      ? (isRareOrHigher ? (1.9 + Math.random() * 1.0) : (1.4 + Math.random() * 0.8))
-      : (2.2 + Math.random() * 1.1);
+    const range = startFrenzy ? prof.frenzy : prof.tired;
+    this.fishMoodTimer = range[0] + Math.random() * (range[1] - range[0]);
 
     if (this.myPlayer && this.myPlayer.setStruggling) {
-      this.myPlayer.setStruggling(true, this.fishMood);
+      this.myPlayer.setStruggling(true, this.fishMood, this.fightIsHeavy);
     }
-
-    const fightHUD = document.getElementById('fishing-fight-hud');
-    if (fightHUD) {
-      fightHUD.style.display = 'flex';
-    }
-    const fightTitleEl = document.getElementById('fight-fish-label');
-    if (fightTitleEl) {
-      fightTitleEl.textContent = isRareOrHigher
-        ? '🔥 Sinh vật lớn đang giằng mạnh!'
-        : '🐟 Cá đã dính câu — Giữ nhịp kéo!';
-    }
+    const startMsg = this.fightIsHeavy
+      ? (startFrenzy ? '🐉 CÁ KHỦNG GIÃY MẠNH! NHẢ TAY!' : '🔥 CÁ LỚN DÍNH CÂU! KÉO CHẮC!')
+      : (startFrenzy ? '⚠️ CÁ GIÃY! NHẢ TAY!' : '⚡ KÉO! [Space]');
+    this.myPlayer.showBubble(startMsg, true);
     this.updateFightHUD();
   }
 
   onHookSlipped() {
     clearTimeout(this.biteTimer);
+    this._fishingRestartCooldownUntil = performance.now() + 950;
     if (this.activeFishShadow) {
       this.activeFishShadow.state = 'FLED';
     }
@@ -4647,6 +4722,7 @@ class CozyGame {
 
   onFishingLineSnapped() {
     clearTimeout(this.biteTimer);
+    this._fishingRestartCooldownUntil = performance.now() + 950;
     if (this.activeFishShadow) {
       this.activeFishShadow.state = 'FLED';
     }
@@ -4662,6 +4738,7 @@ class CozyGame {
 
   onFishEscapedFar() {
     clearTimeout(this.biteTimer);
+    this._fishingRestartCooldownUntil = performance.now() + 950;
     if (this.activeFishShadow) {
       this.activeFishShadow.state = 'FLED';
     }
@@ -4678,8 +4755,20 @@ class CozyGame {
     this.startFishingFight();
   }
 
+  onCancelWaiting() {
+    clearTimeout(this.biteTimer);
+    this._fishingRestartCooldownUntil = performance.now() + 500;
+    if (this.activeFishShadow) {
+      this.activeFishShadow.state = 'FLED';
+    }
+    cozyAudio.playWhoosh();
+    this.showToast('🎣 Đã thu cần lại! (Chờ cá tới rỉa mồi rồi mới giật nhé)', 2200);
+    this.stopFishing();
+  }
+
   onEarlyJerk() {
     clearTimeout(this.biteTimer);
+    this._fishingRestartCooldownUntil = performance.now() + 750;
 
     // Fish shadow gets startled and darts away
     if (this.activeFishShadow) {
@@ -4693,6 +4782,7 @@ class CozyGame {
 
   onMissedBite() {
     clearTimeout(this.biteTimer);
+    this._fishingRestartCooldownUntil = performance.now() + 950;
 
     if (this.activeFishShadow) {
       this.activeFishShadow.state = 'FLED';
@@ -4785,13 +4875,11 @@ class CozyGame {
     this.currentPulls = 0;
     this.bobberDip = 0;
 
-    // Clean up previous fish shadow or fight HUD if any
+    // Clean up previous fish shadow if any
     if (this.activeFishShadow && this.activeFishShadow.state !== 'FREE_SWIM') {
       this.activeFishShadow.state = 'FREE_SWIM';
       this.activeFishShadow = null;
     }
-    const fightHUD = document.getElementById('fishing-fight-hud');
-    if (fightHUD) fightHUD.style.display = 'none';
 
     // Guaranteed landing in real lake water
     const pPos = this.myPlayer.group.position;
@@ -4862,17 +4950,6 @@ class CozyGame {
     this._strikeKeyDownTime = null;
     clearTimeout(this._strikeHoldTimer);
 
-    // KIỂM TRA ĐÈ PHÍM SPACE TỪ TRƯỚC:
-    // Nếu người chơi đang đè phím Space từ trước khi cá cắn câu -> Cá lập tức sổng mất!
-    if (this._spaceKeyHeld) {
-      setTimeout(() => {
-        if (this.fishingState === 'BITING') {
-          this.onHoldSpaceFail();
-        }
-      }, 50);
-      return;
-    }
-
     if (!this.pendingCatch) {
       this.pendingCatch = getRandomLoot();
     }
@@ -4918,46 +4995,50 @@ class CozyGame {
   onReelTap() {
     if (!this.isFishing || this.fishingState !== 'REELING') return;
 
-    this.myPlayer.playJerkAnimation(false);
-    cozyAudio.playRodJerk();
+    const prof = this.fightProfile || { pull: [1.4, 1.8], tapCdMs: 180, tensionTired: 10, tensionFrenzy: 24 };
+    const now = performance.now();
+    // Giới hạn nhịp kéo thực tế -> tránh bấm quá nhanh kiểu macro làm cá nhỏ/to lên trong 1 giây!
+    if (this._lastReelTapAt && (now - this._lastReelTapAt) < prof.tapCdMs) {
+      return;
+    }
+    this._lastReelTapAt = now;
+
+    // Giữ nguyên tư thế gồng cần ổn định (không gọi playJerkAnimation lặp lại gây giật giật nhân vật!)
+    if (!this._lastReelSoundAt || now - this._lastReelSoundAt > 240) {
+      cozyAudio.playNibble();
+      this._lastReelSoundAt = now;
+    }
 
     if (this.activeBobber) {
-      this.spawnCurrentFishingSplash(this.activeBobber.group.position.x, this.activeBobber.group.position.z, 18, 1.25);
-      this.bobberDip = 0.36;
+      this.spawnCurrentFishingSplash(
+        this.activeBobber.group.position.x,
+        this.activeBobber.group.position.z,
+        this.fightIsHeavy ? 16 : 10,
+        this.fightIsHeavy ? 1.2 : 0.85
+      );
+      this.bobberDip = Math.max(this.bobberDip || 0, 0.28);
     }
 
     const pPos = this.myPlayer.group.position;
-    const isHeavy = this.pendingCatch && (
-      this.pendingCatch.shadowScale >= 1.3 ||
-      this.pendingCatch.rarity === 'rare' ||
-      this.pendingCatch.rarity === 'epic' ||
-      this.pendingCatch.rarity === 'legendary'
-    );
 
     if (this.fishMood === 'TIRED') {
-      // Cá đang thấm mệt -> thu dây hiệu quả, lực căng tăng nhẹ
-      const pullDist = (isHeavy ? 2.5 : 3.2) + Math.random() * 1.1;
+      const pullDist = prof.pull[0] + Math.random() * (prof.pull[1] - prof.pull[0]);
       this.fightCurrentDistance -= pullDist;
-      this.lineTension = Math.min(100, (this.lineTension || 20) + (isHeavy ? 13 : 10));
-      this.triggerScreenShake(0.22, 0.20);
+      this.lineTension = Math.min(100, (this.lineTension || 20) + prof.tensionTired);
 
       // Kéo phao nhích dần vào gần bờ (luôn nằm trong vùng nước hợp lệ)
-      const nextX = THREE.MathUtils.lerp(this.bobberAnchorX, pPos.x, 0.08);
-      const nextZ = THREE.MathUtils.lerp(this.bobberAnchorZ, pPos.z, 0.08);
+      const nextX = THREE.MathUtils.lerp(this.bobberAnchorX, pPos.x, 0.06);
+      const nextZ = THREE.MathUtils.lerp(this.bobberAnchorZ, pPos.z, 0.06);
       const distToPlayer = Math.hypot(nextX - pPos.x, nextZ - pPos.z);
       if (distToPlayer > 1.85 && this.isWaterPoint(nextX, nextZ)) {
         this.bobberAnchorX = nextX;
         this.bobberAnchorZ = nextZ;
       }
-
-      const cheerEmotes = ['⚡ KÉO!', '⚡ RÁNG LÊN!', '⚡ DÂY VÀO!'];
-      this.myPlayer.showBubble(cheerEmotes[Math.floor(Math.random() * cheerEmotes.length)], true);
     } else {
-      // Cá đang giãy điên cuồng -> kéo nghịch làm dây căng vọt lên dễ đứt!
-      this.fightCurrentDistance -= 0.35;
-      this.lineTension = Math.min(100, (this.lineTension || 20) + (isHeavy ? 27 : 22));
+      // Cá đang giãy điên cuồng -> kéo nghịch làm dây căng vọt lên rất dễ đứt!
+      this.fightCurrentDistance -= 0.25;
+      this.lineTension = Math.min(100, (this.lineTension || 20) + prof.tensionFrenzy);
       this.myPlayer.showBubble('⚠️ CĂNG QUÁ!', true);
-      this.triggerScreenShake(0.38, 0.30);
     }
 
     this.updateFightHUD();
@@ -4973,89 +5054,39 @@ class CozyGame {
   }
 
   updateFightHUD() {
-    const fightHUD = document.getElementById('fishing-fight-hud');
-    if (!fightHUD || (this.fishingState !== 'REELING' && this.fishingState !== 'BITING')) return;
+    if (this.fishingState !== 'REELING' && this.fishingState !== 'BITING') return;
 
     const distVal = Math.max(0, this.fightCurrentDistance).toFixed(1);
-    const distEl = document.getElementById('fight-distance-text');
-    if (distEl) distEl.textContent = distVal + 'm';
-
-    const maxD = this.fightMaxDistance || 20;
-    const percent = Math.min(100, Math.max(0, ((maxD - this.fightCurrentDistance) / maxD) * 100));
-    const fillEl = document.getElementById('fight-meter-fill');
-    if (fillEl) fillEl.style.width = percent.toFixed(1) + '%';
-
-    const markerEl = document.getElementById('fight-fish-marker');
-    if (markerEl) markerEl.style.left = percent.toFixed(1) + '%';
-
     const tension = Math.min(100, Math.max(0, Math.round(this.lineTension || 0)));
-    const tensionFill = document.getElementById('fight-tension-fill');
-    const tensionPct = document.getElementById('fight-tension-pct');
-    if (tensionFill) {
-      tensionFill.style.width = tension + '%';
-      if (tension >= 80) {
-        tensionFill.style.background = 'linear-gradient(90deg, #f97316, #ef4444)';
-      } else if (tension >= 55) {
-        tensionFill.style.background = 'linear-gradient(90deg, #facc15, #f97316)';
-      } else {
-        tensionFill.style.background = 'linear-gradient(90deg, #38bdf8, #34d399)';
-      }
-    }
-    if (tensionPct) {
-      tensionPct.textContent = tension + '%';
-      tensionPct.style.color = tension >= 80 ? '#f87171' : (tension >= 55 ? '#fbbf24' : '#e2e8f0');
-    }
-
-    const badgeEl = document.getElementById('fight-status-badge');
-    const reelActionBtn = document.getElementById('fishing-reel-action-btn');
     const fishBtn = document.getElementById('fish-btn');
 
     if (this.fishMood === 'TIRED') {
-      if (badgeEl) {
-        badgeEl.className = 'fight-status-badge tired';
-        badgeEl.innerHTML = tension >= 80
-          ? '⚠️ DÂY SẮP ĐỨT! CHỜ DÂY DỊU RỒI KÉO!'
-          : '⚡ CÁ ĐANG ĐUỐI SỨC! NHẤP [Space] KÉO VÀO!';
-      }
-      if (reelActionBtn) {
-        reelActionBtn.classList.remove('frenzy');
-        reelActionBtn.textContent = `⚡ Kéo Nhanh [Space] (${distVal}m)`;
-      }
       if (fishBtn) {
         fishBtn.className = 'action-btn action-fish-btn floating-island-fish-btn biting';
-        fishBtn.style.background = '#06d6a0';
-        fishBtn.innerHTML = '⚡ KÉO NHANH! [Space] (' + distVal + 'm)';
+        fishBtn.style.background = tension >= 75 ? '#f59e0b' : '#06d6a0';
+        fishBtn.innerHTML = tension >= 75
+          ? `⚠️ DÂY CĂNG (${tension}%) • ${distVal}m`
+          : `⚡ KÉO! [Space] (${distVal}m • ${tension}%)`;
       }
-      this.updateTourneyCastBtn('REELING_TIRED', distVal);
+      this.updateTourneyCastBtn('REELING_TIRED', `${distVal}m`);
     } else {
-      if (badgeEl) {
-        badgeEl.className = 'fight-status-badge frenzy';
-        badgeEl.innerHTML = '⚠️ CÁ ĐANG GIÃY MẠNH! NGƯNG KÉO KẺO ĐỨT DÂY!';
-      }
-      if (reelActionBtn) {
-        reelActionBtn.classList.add('frenzy');
-        reelActionBtn.textContent = `⚠️ Cá giãy mạnh! Đừng bấm (${tension}%)`;
-      }
       if (fishBtn) {
         fishBtn.className = 'action-btn action-fish-btn floating-island-fish-btn biting';
         fishBtn.style.background = '#e63946';
-        fishBtn.innerHTML = '⚠️ CÁ GIÃY! NHẢ TAY! (' + distVal + 'm)';
+        fishBtn.innerHTML = `⚠️ CÁ GIÃY! NHẢ TAY! (${distVal}m • ${tension}%)`;
       }
-      this.updateTourneyCastBtn('REELING_FRENZY', distVal);
+      this.updateTourneyCastBtn('REELING_FRENZY', `${distVal}m`);
     }
   }
 
   triggerCatchSuccess(caught = null) {
     this.fishingState = 'CELEBRATING';
+    this._fishingRestartCooldownUntil = performance.now() + 950;
     this.clearFishingTimers();
 
     if (this.myPlayer && this.myPlayer.setStruggling) {
       this.myPlayer.setStruggling(false);
     }
-
-    // Hide Fight HUD
-    const fightHUD = document.getElementById('fishing-fight-hud');
-    if (fightHUD) fightHUD.style.display = 'none';
 
     // Release shadow back to free swim
     if (this.activeFishShadow) {
@@ -5139,12 +5170,18 @@ class CozyGame {
       this.myPlayer.showCaughtFish3D(caught);
 
       if (isInTourney && tourneyPts) {
-        const hsTag = this._pendingInHotspot ? ' ✨VÙNG VÀNG!' : '';
         this.myPlayer.showBubble(`${caught.emoji} +${tourneyPts.total}đ!`, true);
         this.showToast(
-          `🎉 +${tourneyPts.total}đ — ${caught.emoji} ${caught.name} (${caught.weightKg}kg${hsTag}) | Hiếm +${tourneyPts.rarityPts}đ • Nặng +${tourneyPts.weightPts}đ • SL +${tourneyPts.qtyPts}đ`,
+          `🎉 +${tourneyPts.total}đ — ${caught.emoji} ${caught.name} (${caught.weightKg}kg) | Hiếm +${tourneyPts.rarityPts}đ • Nặng +${tourneyPts.weightPts}đ • SL +${tourneyPts.qtyPts}đ`,
           4200
         );
+        if (this.socket && this.socket.connected) {
+          const mine = this.fishingTourney.scores?.me;
+          this.socket.emit('ft-player-catch', {
+            catches: mine ? mine.catches : [],
+            latestFish: { emoji: caught.emoji, name: caught.name, weightKg: caught.weightKg, pts: tourneyPts.total }
+          });
+        }
       } else {
         const catchTitle = document.getElementById('catch-title');
         if (catchTitle) catchTitle.textContent = '🎉 TUYỆT VỜI! BẠN VỪA CÂU ĐƯỢC:';
@@ -5238,9 +5275,6 @@ class CozyGame {
     if (this.myPlayer && this.myPlayer.setStruggling) {
       this.myPlayer.setStruggling(false);
     }
-
-    const fightHUD = document.getElementById('fishing-fight-hud');
-    if (fightHUD) fightHUD.style.display = 'none';
 
     if (this.activeFishShadow) {
       this.activeFishShadow.state = 'FREE_SWIM';
@@ -5443,11 +5477,6 @@ class CozyGame {
     const jumpBtn = document.getElementById('jump-btn');
     if (jumpBtn) {
       jumpBtn.addEventListener('click', () => this.triggerJump());
-    }
-
-    const reelBtn = document.getElementById('fishing-reel-action-btn');
-    if (reelBtn) {
-      reelBtn.addEventListener('click', () => this.handleFishingAction());
     }
 
     // =========================================================================
@@ -7740,15 +7769,11 @@ class CozyGame {
         this.updateTourneyCastBtn('WAITING');
 
         if (this.currentRoom === 'fishing_tournament' && this.fishingTourney) {
-          // Realistic tournament pacing (chờ cá 5-9s, rỉa mồi 2-3 nhịp rồi mới cắn phao!)
-          const inHotspot = this.fishingTourney.isPointInHotspot(fb.targetX, fb.targetZ);
-          this._pendingInHotspot = inHotspot;
-          this.pendingCatch = getRandomLoot(inHotspot, true);
-          if (inHotspot) {
-            this.showToast('✨ Phao rơi trúng VÙNG CÁ VÀNG! (+35% Cá Hiếm & +25% Cân Nặng!)', 2400);
-          }
+          // Realistic tournament pacing công bằng mọi vị trí (chờ cá 4.2-8.2s, rỉa mồi 2-3 nhịp rồi mới cắn phao!)
+          this._pendingInHotspot = false;
+          this.pendingCatch = getRandomLoot(false, true);
 
-          const waitMs = inHotspot ? (3400 + Math.random() * 2800) : (4800 + Math.random() * 4200);
+          const waitMs = 4200 + Math.random() * 4000;
           const nibbleGap1 = 1150 + Math.random() * 850;
           const nibbleGap2 = 950 + Math.random() * 750;
           const extraNibble = Math.random() < 0.42;
@@ -7806,7 +7831,7 @@ class CozyGame {
       }
     }
 
-    // Update Underwater Fish Shadow AI & Dragging Struggle (FIXED pond-local coordinates!)
+    // Update Underwater Fish Shadow AI & Dragging Struggle (FIXED pond-local coordinates & authentic fish heading!)
     if (this.activeFishShadow && this.isFishing) {
       const fs = this.activeFishShadow;
       const pc = this.getPondCenter();
@@ -7814,18 +7839,29 @@ class CozyGame {
       const targetLZ = (fs.targetLocalZ !== undefined) ? fs.targetLocalZ : (this.bobberAnchorZ - pc.z);
       fs.swimTime += delta;
 
+      const lerpAngle = (cur, target, factor) => {
+        let diff = ((target - cur + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return cur + diff * factor;
+      };
+
       if (fs.state === 'APPROACHING_BAIT') {
         const dx = targetLX - fs.group.position.x;
         const dz = targetLZ - fs.group.position.z;
         const dist = Math.sqrt(dx * dx + dz * dz);
 
+        // Đầu cá nằm ở +X -> quay theo Math.atan2(-dz, dx)
         const targetAngle = Math.atan2(-dz, dx);
-        fs.group.rotation.y = THREE.MathUtils.lerp(fs.group.rotation.y, targetAngle, 0.14);
+        fs.group.rotation.y = lerpAngle(fs.group.rotation.y, targetAngle, 0.14);
 
-        if (dist > 0.38) {
+        if (dist > 0.48) {
+          // Bơi lắc nhẹ tự nhiên khi tiến lại gần phao
           const speed = (fs.approachSpeed || 0.80) * delta;
-          fs.group.position.x += (dx / dist) * speed;
-          fs.group.position.z += (dz / dist) * speed;
+          const sway = Math.sin(fs.swimTime * 3.4) * 0.08 * delta;
+          const nx = -dz / (dist || 1);
+          const nz = dx / (dist || 1);
+          fs.group.position.x += (dx / dist) * speed + nx * sway;
+          fs.group.position.z += (dz / dist) * speed + nz * sway;
           fs.group.position.y = -0.135 + Math.sin(fs.swimTime * 3) * 0.008;
 
           if (Math.random() < 0.08) {
@@ -7836,16 +7872,30 @@ class CozyGame {
           this.fishingState = 'NIBBLING';
           fs.nibbleCount = 0;
           fs.targetNibbles = fs.targetNibbles || (2 + Math.floor(Math.random() * 3));
-          fs.nibbleTimer = 0.95 + Math.random() * 0.75;
+          fs.nibbleTimer = 0.85 + Math.random() * 0.65;
+          fs.nibbleBurst = 0;
+          fs.approachHeading = Math.atan2(fs.group.position.z - targetLZ, fs.group.position.x - targetLX);
         }
       } else if (fs.state === 'NIBBLING') {
         fs.nibbleTimer -= delta;
+        if (fs.nibbleBurst > 0) fs.nibbleBurst = Math.max(0, fs.nibbleBurst - delta * 2.8);
 
-        const orbitAngle = fs.swimTime * 1.9;
-        const orbitRadius = (fs.fakeOutPause ? 0.52 : 0.26) + Math.sin(fs.swimTime * 3.0) * 0.06;
-        fs.group.position.x = targetLX + Math.cos(orbitAngle) * orbitRadius;
-        fs.group.position.z = targetLZ + Math.sin(orbitAngle) * orbitRadius;
-        fs.group.rotation.y = Math.atan2(-Math.sin(orbitAngle), Math.cos(orbitAngle)) + Math.PI / 2;
+        // Cá giữ vị trí đối mặt vào phao: khẽ lắc đầu quan sát rồi lao tới rỉa nhẹ và giật lùi lại!
+        const baseHeading = (fs.approachHeading !== undefined) ? fs.approachHeading : 0;
+        const swayHeading = baseHeading + Math.sin(fs.swimTime * 0.95) * 0.42;
+        const restDist = fs.fakeOutPause ? 0.72 : 0.48;
+        const curDist = THREE.MathUtils.lerp(restDist, 0.20, fs.nibbleBurst || 0);
+
+        const nextX = targetLX + Math.cos(swayHeading) * curDist;
+        const nextZ = targetLZ + Math.sin(swayHeading) * curDist;
+        const dxToBait = targetLX - nextX;
+        const dzToBait = targetLZ - nextZ;
+
+        fs.group.position.x = THREE.MathUtils.lerp(fs.group.position.x, nextX, 0.16);
+        fs.group.position.z = THREE.MathUtils.lerp(fs.group.position.z, nextZ, 0.16);
+        // Đầu cá (+X) LUÔN chĩa thẳng về tâm phao như cá thật ngắm mồi!
+        const faceBaitAngle = Math.atan2(-dzToBait, dxToBait);
+        fs.group.rotation.y = lerpAngle(fs.group.rotation.y, faceBaitAngle, 0.18);
 
         if (fs.nibbleTimer <= 0) {
           if (fs.fakeOutPause) {
@@ -7854,12 +7904,13 @@ class CozyGame {
             fs.nibbleTimer = 0.70 + Math.random() * 0.45;
           } else {
             fs.nibbleCount++;
+            fs.nibbleBurst = 1.0; // Chúi mũi vào rỉa mồi rồi lùi lại
             this.triggerNibble(fs.nibbleCount);
 
             if (fs.nibbleCount < (fs.targetNibbles || 3)) {
               fs.nibbleTimer = 1.25 + Math.random() * 1.15;
             } else if (!fs.didFakeOut && Math.random() < 0.28) {
-              // Rỉa thăm dò xong lượn ra quan sát thêm một nhịp rồi mới ngoạm thật
+              // Rỉa thăm dò xong lùi ra quan sát thêm một nhịp rồi mới ngoạm thật
               fs.didFakeOut = true;
               fs.fakeOutPause = true;
               fs.nibbleTimer = 1.0 + Math.random() * 0.8;
@@ -7871,6 +7922,14 @@ class CozyGame {
         }
       } else if (fs.state === 'PRE_STRIKE') {
         fs.nibbleTimer -= delta;
+        // Cá lao nhẹ tới sát phao chuẩn bị ngoạm câu
+        const baseHeading = (fs.approachHeading !== undefined) ? fs.approachHeading : 0;
+        const preX = targetLX + Math.cos(baseHeading) * 0.26;
+        const preZ = targetLZ + Math.sin(baseHeading) * 0.26;
+        fs.group.position.x = THREE.MathUtils.lerp(fs.group.position.x, preX, 0.14);
+        fs.group.position.z = THREE.MathUtils.lerp(fs.group.position.z, preZ, 0.14);
+        fs.group.rotation.y = lerpAngle(fs.group.rotation.y, Math.atan2(-(targetLZ - fs.group.position.z), targetLX - fs.group.position.x), 0.2);
+
         if (fs.nibbleTimer <= 0) {
           fs.state = 'STRIKE';
           this.triggerBite();
@@ -7879,20 +7938,35 @@ class CozyGame {
         if (this.activeBobber) {
           const anchorLX = this.bobberAnchorX - pc.x;
           const anchorLZ = this.bobberAnchorZ - pc.z;
-          const thrashAngle = fs.swimTime * 7.5;
-          const thrashDist = 0.45 + Math.sin(fs.swimTime * 4.2) * 0.2;
-          const fx = anchorLX + Math.cos(thrashAngle) * thrashDist;
-          const fz = anchorLZ + Math.sin(thrashAngle) * thrashDist;
+          const pPos = this.myPlayer ? this.myPlayer.group.position : { x: pc.x, z: pc.z };
+          const outX = (this.bobberAnchorX - pPos.x);
+          const outZ = (this.bobberAnchorZ - pPos.z);
+          const escapeAngle = Math.atan2(outZ, outX);
 
-          fs.group.position.x = fx;
-          fs.group.position.z = fz;
-          fs.group.rotation.y = thrashAngle + Math.PI / 2;
+          // Vùng vẫy hướng đầu kéo ra xa khỏi người câu, lắc chữ chi trái/phải thực tế (không xoay tít 360 độ!)
+          const isFrenzy = (this.fishMood === 'FRENZY');
+          const swaySpeed = isFrenzy ? 4.8 : 2.6;
+          const swayAmp = isFrenzy ? 0.68 : 0.34;
+          const dartRadius = isFrenzy ? 0.58 : 0.32;
+          const fishHeading = escapeAngle + Math.sin(fs.swimTime * swaySpeed) * swayAmp;
 
-          this.activeBobber.group.position.x = pc.x + fx;
-          this.activeBobber.group.position.z = pc.z + fz;
+          const prevX = fs.group.position.x;
+          const prevZ = fs.group.position.z;
+          const targetFX = anchorLX + Math.cos(fishHeading) * dartRadius;
+          const targetFZ = anchorLZ + Math.sin(fishHeading) * dartRadius;
 
-          if (Math.random() < 0.45) {
-            this.world.spawnFishingSplash(pc.x + fx, pc.z + fz, 6, 0.75);
+          fs.group.position.x = THREE.MathUtils.lerp(prevX, targetFX, 0.22);
+          fs.group.position.z = THREE.MathUtils.lerp(prevZ, targetFZ, 0.22);
+
+          // Đầu cá hướng theo hướng quẫy kéo thực tế
+          const visualSwimAngle = Math.atan2(-Math.sin(fishHeading), Math.cos(fishHeading));
+          fs.group.rotation.y = lerpAngle(fs.group.rotation.y, visualSwimAngle, 0.25);
+
+          this.activeBobber.group.position.x = pc.x + fs.group.position.x;
+          this.activeBobber.group.position.z = pc.z + fs.group.position.z;
+
+          if (Math.random() < (isFrenzy ? 0.55 : 0.25)) {
+            this.world.spawnFishingSplash(pc.x + fs.group.position.x, pc.z + fs.group.position.z, 6, isFrenzy ? 0.85 : 0.45);
           }
         }
       }
@@ -7900,48 +7974,65 @@ class CozyGame {
 
     // Update Real-time Tug of War Reeling Battle & Line Tension
     if (this.fishingState === 'REELING') {
-      const isHeavy = this.pendingCatch && (
-        this.pendingCatch.shadowScale >= 1.3 ||
-        this.pendingCatch.rarity === 'rare' ||
-        this.pendingCatch.rarity === 'epic' ||
-        this.pendingCatch.rarity === 'legendary'
-      );
-      const isMid = this.pendingCatch && this.pendingCatch.rarity === 'uncommon';
+      const prof = this.fightProfile || { pullBack: 2.2, tensionPassive: 8.5, tired: [1.5, 2.1], frenzy: [1.6, 2.4] };
 
       this.fishMoodTimer -= delta;
       if (this.fishMoodTimer <= 0) {
         if (this.fishMood === 'TIRED') {
           this.fishMood = 'FRENZY';
-          this.fishMoodTimer = isHeavy ? (2.2 + Math.random() * 1.1) : (1.5 + Math.random() * 0.9);
-          this.triggerScreenShake(0.24, 0.22);
-          cozyAudio.playNibble();
+          this.fishMoodTimer = prof.frenzy[0] + Math.random() * (prof.frenzy[1] - prof.frenzy[0]);
+          this._frenzySplashTimer = 0.45;
+          if (this.fightIsHeavy) {
+            this.triggerScreenShake(0.42, 0.35);
+            cozyAudio.playHeavySplash();
+            this.bobberDip = 0.46;
+            if (this.activeBobber) {
+              this.spawnCurrentFishingSplash(this.activeBobber.group.position.x, this.activeBobber.group.position.z, 26, 2.1);
+            }
+          } else {
+            this.triggerScreenShake(0.22, 0.20);
+            cozyAudio.playNibble();
+          }
+          if (this.myPlayer) this.myPlayer.showBubble(this.fightIsHeavy ? '🐉 CÁ KHỦNG VÙNG VẪY! NHẢ!' : '⚠️ CÁ GIÃY! NHẢ TAY!', true);
         } else {
           this.fishMood = 'TIRED';
-          this.fishMoodTimer = 2.3 + Math.random() * 1.2;
+          this.fishMoodTimer = prof.tired[0] + Math.random() * (prof.tired[1] - prof.tired[0]);
+          if (this.myPlayer) this.myPlayer.showBubble('⚡ KÉO VÀO!', true);
         }
         if (this.myPlayer && this.myPlayer.setStruggling) {
-          this.myPlayer.setStruggling(true, this.fishMood);
+          this.myPlayer.setStruggling(true, this.fishMood, this.fightIsHeavy);
         }
       }
 
       if (this.fishMood === 'TIRED') {
-        // Dây chùng xuống nhanh khi người chơi không kéo hoặc cá thấm mệt
+        // Dây dịu xuống khi cá thấm mệt và người chơi không kéo quá gắt
         this.lineTension = Math.max(6, (this.lineTension || 20) - 24 * delta);
       } else {
-        // Cá giãy mạnh -> tăng dần lực căng tự nhiên & kéo dây chạy ngược ra xa!
-        const naturalTensionRate = isHeavy ? 11 : (isMid ? 8.5 : 6.5);
-        this.lineTension = Math.min(100, (this.lineTension || 20) + naturalTensionRate * delta);
+        // Cá giãy mạnh -> dây tự tăng áp lực & kéo lùi dây ra xa!
+        this.lineTension = Math.min(100, (this.lineTension || 20) + prof.tensionPassive * delta);
+        this.fightCurrentDistance += prof.pullBack * delta;
 
-        const pullBackSpeed = isHeavy ? 2.8 : (isMid ? 2.1 : 1.5);
-        this.fightCurrentDistance += pullBackSpeed * delta;
+        // Hiệu ứng sóng bọt dữ dội liên tục cho cá to/hiếm trong pha FRENZY
+        if (this.fightIsHeavy) {
+          this._frenzySplashTimer -= delta;
+          if (this._frenzySplashTimer <= 0) {
+            this._frenzySplashTimer = 0.48;
+            this.triggerScreenShake(0.22, 0.18);
+            this.bobberDip = 0.44;
+            if (this.activeBobber) {
+              this.spawnCurrentFishingSplash(this.activeBobber.group.position.x, this.activeBobber.group.position.z, 20, 1.8);
+            }
+          }
+        }
 
         // Đẩy phao hơi dạt ra xa trong phạm vi mặt nước
         const pPos = this.myPlayer.group.position;
         const dx = this.bobberAnchorX - pPos.x;
         const dz = this.bobberAnchorZ - pPos.z;
         const dist = Math.sqrt(dx * dx + dz * dz) || 1;
-        const pushX = this.bobberAnchorX + (dx / dist) * 0.45 * delta;
-        const pushZ = this.bobberAnchorZ + (dz / dist) * 0.45 * delta;
+        const pushSpeed = this.fightIsHeavy ? 0.72 : 0.45;
+        const pushX = this.bobberAnchorX + (dx / dist) * pushSpeed * delta;
+        const pushZ = this.bobberAnchorZ + (dz / dist) * pushSpeed * delta;
         if (this.isWaterPoint(pushX, pushZ)) {
           this.bobberAnchorX = pushX;
           this.bobberAnchorZ = pushZ;
@@ -7952,7 +8043,7 @@ class CozyGame {
 
       if (this.lineTension >= 100) {
         this.onFishingLineSnapped();
-      } else if (this.fightCurrentDistance >= (this.fightEscapeDistance || (this.fightMaxDistance * 1.32))) {
+      } else if (this.fightCurrentDistance >= (this.fightEscapeDistance || (this.fightMaxDistance * 1.35))) {
         this.onFishEscapedFar();
       }
     }
@@ -9517,12 +9608,54 @@ class CozyGame {
     }
   }
 
+  onRaftRaceFinished() {
+    if (this.socket && this.socket.connected) {
+      this.socket.emit('raft-race-finished');
+    }
+  }
+
+  isRaftLobbyLockedOrQueued() {
+    const st = this.raftLobbyState;
+    if (!st) return false;
+    const myId = this.socket ? this.socket.id : null;
+    if (st.status === 'RUNNING') return true;
+    return Boolean(myId && Array.isArray(st.waitQueue) && st.waitQueue.some(w => w.id === myId));
+  }
+
+  syncRaftModeTabsUI(mode = 'solo') {
+    const soloTab = document.getElementById('raft-mode-solo-btn');
+    const duoTab = document.getElementById('raft-mode-duo-btn');
+    const titleEl = document.getElementById('raft-modal-title');
+    const descEl = document.getElementById('raft-modal-desc');
+    if (mode === 'solo') {
+      if (soloTab) { soloTab.style.background = '#0284c7'; soloTab.style.color = '#ffffff'; soloTab.classList.add('active'); }
+      if (duoTab) { duoTab.style.background = 'transparent'; duoTab.style.color = '#64748b'; duoTab.classList.remove('active'); }
+      if (titleEl) titleEl.textContent = '🌀 Bí Cảnh: Đua Bè Vượt Thác (Chèo Đơn 1 Người)';
+      if (descEl) descEl.textContent = 'Mỗi thuyền 1 người chèo! Tự điều khiển cả 2 mái chèo: phím [A] Chèo Trái, phím [D] Chèo Phải. Nhấp luân phiên để tăng tốc!';
+      document.querySelectorAll('.team-slots-solo').forEach(el => el.style.display = 'block');
+      document.querySelectorAll('.team-slots-duo').forEach(el => el.style.display = 'none');
+    } else {
+      if (duoTab) { duoTab.style.background = '#0284c7'; duoTab.style.color = '#ffffff'; duoTab.classList.add('active'); }
+      if (soloTab) { soloTab.style.background = 'transparent'; soloTab.style.color = '#64748b'; soloTab.classList.remove('active'); }
+      if (titleEl) titleEl.textContent = '🌀 Bí Cảnh: Đua Bè Vượt Thác (Chèo Đôi 2 Người)';
+      if (descEl) descEl.textContent = 'Mỗi bè 2 người: 1 người chèo Trái [A] + 1 người chèo Phải [D]! Chèo cùng nhịp để Kích Tốc (Sync Boost)!';
+      document.querySelectorAll('.team-slots-solo').forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.team-slots-duo').forEach(el => el.style.display = 'flex');
+    }
+  }
+
   launchRaftRace() {
-    const tutModal = document.getElementById('raft-tutorial-modal');
-    if (tutModal) tutModal.style.display = 'none';
-    const lobbyModal = document.getElementById('raft-lobby-modal');
-    if (lobbyModal) lobbyModal.style.display = 'none';
     if (!this.raftGame) return;
+    if (this.isRaftLobbyLockedOrQueued()) {
+      this.showToast('⏳ Cuộc đua đang diễn ra trong phòng — Vui lòng chờ hết trận để vào lượt tiếp theo!', 2800);
+      return;
+    }
+    const st = this.raftLobbyState;
+    const myId = this.socket ? this.socket.id : null;
+    if (st?.gameHostId && myId && st.gameHostId !== myId) {
+      this.showToast(`👑 Đang chờ ${st.gameHostName || 'Chủ sảnh'} bấm Bắt Đầu!`, 2600);
+      return;
+    }
 
     const myTeam = this.selectedRaftTeam || 'red';
     const myRole = this.selectedRaftRole || (this.raftRaceMode === 'solo' ? 'solo' : 'left');
@@ -9545,6 +9678,10 @@ class CozyGame {
         activeTeamIds: participatingTeams
       });
     } else {
+      const tutModal = document.getElementById('raft-tutorial-modal');
+      if (tutModal) tutModal.style.display = 'none';
+      const lobbyModal = document.getElementById('raft-lobby-modal');
+      if (lobbyModal) lobbyModal.style.display = 'none';
       const hasPartner = this.hasHumanRaftPartner(myTeam, myRole);
       this.raftGame.startRace(myTeam, myRole, participatingTeams, { hasHumanPartner: hasPartner });
     }
@@ -9561,6 +9698,7 @@ class CozyGame {
   renderSyncedRaftLobbySlots() {
     const slots = this.raftLobbySlots || {};
     const myId = this.socket ? this.socket.id : null;
+    const locked = this.isRaftLobbyLockedOrQueued();
     if (this.raftAiPracticeMode) {
       this.fillRaftWithAI();
     } else {
@@ -9582,14 +9720,14 @@ class CozyGame {
           if (entry.socketId === myId) {
             nameEl.textContent = `⭐ ${entry.name} (Tôi)`;
             btn.classList.add('active-mine');
-            btn.disabled = false;
+            btn.disabled = locked;
           } else {
             nameEl.textContent = `👤 ${entry.name} (Đã chọn)`;
             btn.classList.remove('active-mine');
             btn.disabled = true;
           }
         } else {
-          btn.disabled = false;
+          btn.disabled = locked;
         }
       });
     });
@@ -9643,42 +9781,34 @@ class CozyGame {
     const results = document.getElementById('raft-results-modal');
     if (results) results.style.display = 'none';
 
+    const st = this.raftLobbyState;
+    const syncedMode = (st && (st.mode === 'solo' || st.mode === 'duo')) ? st.mode : 'solo';
+    this.raftRaceMode = syncedMode;
+    this.raftAiPracticeMode = true;
+
     if (this.socket && this.socket.connected) {
       this.socket.emit('raft-lobby-get');
     }
 
-    // Mặc định chọn Chế Độ Chèo Đơn (1 Người/Thuyền) với 3 Thuyền Bot AI để người chơi test đua ngay lập tức!
-    this.raftRaceMode = 'solo';
-    this.raftAiPracticeMode = true;
-    this.setRaftRaceMode('solo');
+    this.setRaftRaceMode(syncedMode);
   }
 
   setRaftRaceMode(mode = 'solo') {
-    this.raftRaceMode = mode;
+    const st = this.raftLobbyState;
+    const myId = this.socket ? this.socket.id : null;
+    if (this.isRaftLobbyLockedOrQueued()) {
+      this.showToast('⏳ Cuộc đua đang diễn ra — Vui lòng chờ hết trận!', 2500);
+      return;
+    }
+    if (st?.gameHostId && myId && st.gameHostId !== myId && mode !== st.mode) {
+      this.showToast(`👑 Chỉ ${st.gameHostName || 'Chủ sảnh'} mới đổi được chế độ Solo / Đôi!`, 2500);
+      return;
+    }
 
-    const soloTab = document.getElementById('raft-mode-solo-btn');
-    const duoTab = document.getElementById('raft-mode-duo-btn');
-    const titleEl = document.getElementById('raft-modal-title');
-    const descEl = document.getElementById('raft-modal-desc');
+    this.raftRaceMode = mode;
+    this.syncRaftModeTabsUI(mode);
 
     if (mode === 'solo') {
-      if (soloTab) {
-        soloTab.style.background = '#0284c7';
-        soloTab.style.color = '#ffffff';
-        soloTab.classList.add('active');
-      }
-      if (duoTab) {
-        duoTab.style.background = 'transparent';
-        duoTab.style.color = '#64748b';
-        duoTab.classList.remove('active');
-      }
-      if (titleEl) titleEl.textContent = '🌀 Bí Cảnh: Đua Bè Vượt Thác (Chèo Đơn 1 Người)';
-      if (descEl) descEl.textContent = 'Mỗi thuyền 1 người chèo! Tự điều khiển cả 2 mái chèo: phím [A] Chèo Trái, phím [D] Chèo Phải. Nhấp luân phiên để tăng tốc!';
-
-      // Show solo slots, hide duo slots
-      document.querySelectorAll('.team-slots-solo').forEach(el => el.style.display = 'block');
-      document.querySelectorAll('.team-slots-duo').forEach(el => el.style.display = 'none');
-
       this.selectedRaftRole = 'solo';
       this.clearRaftSlots();
       this.selectRaftSlot(this.selectedRaftTeam || 'red', 'solo');
@@ -9693,26 +9823,8 @@ class CozyGame {
 
       this.updateRaftLobbyStatus();
     } else {
-      if (duoTab) {
-        duoTab.style.background = '#0284c7';
-        duoTab.style.color = '#ffffff';
-        duoTab.classList.add('active');
-      }
-      if (soloTab) {
-        soloTab.style.background = 'transparent';
-        soloTab.style.color = '#64748b';
-        soloTab.classList.remove('active');
-      }
-      if (titleEl) titleEl.textContent = '🌀 Bí Cảnh: Đua Bè Vượt Thác (Chèo Đôi 2 Người)';
-      if (descEl) descEl.textContent = 'Mỗi bè 2 người: 1 người chèo Trái [A] + 1 người chèo Phải [D]! Chèo cùng nhịp để Kích Tốc (Sync Boost)!';
-
-      // Show duo slots, hide solo slots
-      document.querySelectorAll('.team-slots-solo').forEach(el => el.style.display = 'none');
-      document.querySelectorAll('.team-slots-duo').forEach(el => el.style.display = 'flex');
-
       this.selectedRaftRole = 'left';
       const preferredTeam = this.selectedRaftTeam || 'red';
-      const myId = this.socket ? this.socket.id : null;
       const leftHolder = this.raftLobbySlots?.[`${preferredTeam}:left`];
       if (leftHolder && leftHolder.socketId !== myId) {
         this.selectedRaftRole = 'right';
@@ -9738,6 +9850,10 @@ class CozyGame {
   }
 
   selectRaftSlot(teamId, role) {
+    if (this.isRaftLobbyLockedOrQueued()) {
+      this.showToast('⏳ Cuộc đua đang diễn ra — Vui lòng chờ hết trận rồi chọn vị trí nhé!', 2500);
+      return;
+    }
     const myId = this.socket ? this.socket.id : null;
     const occupied = this.raftLobbySlots?.[`${teamId}:${role}`];
     if (occupied && occupied.socketId && occupied.socketId !== myId) {
@@ -9797,20 +9913,59 @@ class CozyGame {
     const aiTag = document.getElementById('raft-ai-mode-tag');
     const fillAiBtn = document.getElementById('raft-fill-ai-btn');
     const startBtn = document.getElementById('raft-start-race-btn');
+    const soloTab = document.getElementById('raft-mode-solo-btn');
+    const duoTab = document.getElementById('raft-mode-duo-btn');
 
-    let onlineCount = 1;
+    const st = this.raftLobbyState;
+    const myId = this.socket ? this.socket.id : null;
+    const isRunning = st?.status === 'RUNNING';
+    const isQueued = Boolean(myId && Array.isArray(st?.waitQueue) && st.waitQueue.some(w => w.id === myId));
+    const amHost = !st?.gameHostId || !myId || st.gameHostId === myId;
+    const participantCount = Array.isArray(st?.participants) ? st.participants.length : 1;
+
+    let onlineCount = Math.max(participantCount, 1);
     if (this.remotePlayers) {
-      onlineCount = this.remotePlayers.size + 1;
+      onlineCount = Math.max(onlineCount, this.remotePlayers.size + 1);
     }
+
+    if (soloTab) soloTab.disabled = isRunning || isQueued || !amHost;
+    if (duoTab) duoTab.disabled = isRunning || isQueued || !amHost;
+
+    if (isRunning || isQueued) {
+      const activeCount = Array.isArray(st?.activeRaceIds) ? st.activeRaceIds.length : participantCount;
+      if (statusText) {
+        statusText.innerHTML = isQueued && !isRunning
+          ? `🔒 <b>Bàn đua đã đủ slot!</b> Bạn đang ở hàng chờ lượt kế tiếp.`
+          : `⏳ <b>Cuộc đua trong phòng đang diễn ra (${activeCount} người)!</b> Vui lòng ngồi chờ ở sảnh — khi cuộc đua kết thúc, phòng sẽ tự mở cho lượt tiếp theo!`;
+      }
+      if (aiTag) {
+        aiTag.textContent = isQueued && !isRunning ? '⏳ Hàng chờ đủ slot' : '⏳ Đang chờ hết trận';
+        aiTag.style.background = '#fef3c7';
+        aiTag.style.color = '#b45309';
+      }
+      if (fillAiBtn) fillAiBtn.disabled = true;
+      if (startBtn) {
+        startBtn.disabled = true;
+        startBtn.style.opacity = '0.6';
+        startBtn.style.cursor = 'not-allowed';
+        startBtn.innerHTML = '⏳ Cuộc đua đang diễn ra — Vui lòng chờ...';
+      }
+      return;
+    }
+
+    if (fillAiBtn) fillAiBtn.disabled = false;
+    const hostPrefix = amHost
+      ? `👑 <b>Bạn là ${st?.gameHostIsRoomHost ? 'Chủ phòng' : 'Chủ sảnh'}</b>`
+      : `👑 Chủ sảnh: <b>${this.escapeHTML(st?.gameHostName || 'Chủ sảnh')}</b>`;
 
     if (this.raftRaceMode === 'solo') {
       // SOLO MODE STATUS
       if (this.raftAiPracticeMode) {
         if (statusText) {
-          statusText.innerHTML = `🤖 <b>Chế độ Chèo Đơn (1 Người/Thuyền)</b> • Bạn và 3 thuyền Bot AI đối thủ (mỗi thuyền 1 bot chèo tranh tài)! Điều khiển cả 2 phím [A] & [D]!`;
+          statusText.innerHTML = `${hostPrefix} • 🤖 <b>Chế độ Chèo Đơn (1 Người/Thuyền)</b> • Bạn (${participantCount}/4 người thật) cùng Bot AI đối thủ!`;
         }
         if (aiTag) {
-          aiTag.textContent = 'Chèo Đơn: Đua với 3 Bot AI';
+          aiTag.textContent = `Chèo Đơn: ${participantCount}/4 Người + AI`;
           aiTag.style.background = '#dcfce7';
           aiTag.style.color = '#15803d';
         }
@@ -9820,14 +9975,16 @@ class CozyGame {
           fillAiBtn.style.borderColor = '#ef4444';
         }
         if (startBtn) {
-          startBtn.disabled = false;
-          startBtn.style.opacity = '1.0';
-          startBtn.style.cursor = 'pointer';
-          startBtn.innerHTML = '🚀 BẮT ĐẦU ĐUA (Tranh Tài với 3 Bot AI)';
+          startBtn.disabled = !amHost;
+          startBtn.style.opacity = amHost ? '1.0' : '0.62';
+          startBtn.style.cursor = amHost ? 'pointer' : 'not-allowed';
+          startBtn.innerHTML = amHost
+            ? '🚀 BẮT ĐẦU ĐUA (Tranh Tài với Bot AI)'
+            : `⏳ Chờ ${st?.gameHostName || 'Chủ sảnh'} bắt đầu...`;
         }
       } else {
         if (statusText) {
-          statusText.innerHTML = `🚣 <b>Chế độ Chèo Đơn (1 Người/Thuyền)</b> • Bạn tự điều khiển cả 2 phím: <b>[A]</b> Chèo Trái, <b>[D]</b> Chèo Phải! Bấm Đua Ngay để test 1 mình!`;
+          statusText.innerHTML = `${hostPrefix} • 🚣 <b>Chế độ Chèo Đơn (1 Người/Thuyền)</b> • Phím <b>[A]</b> Chèo Trái, <b>[D]</b> Chèo Phải!`;
         }
         if (aiTag) {
           aiTag.textContent = 'Chèo Đơn: Solo Tính Giờ';
@@ -9839,22 +9996,23 @@ class CozyGame {
           fillAiBtn.style.color = '#0284c7';
           fillAiBtn.style.borderColor = '#0284c7';
         }
-        // Ở chế độ Solo 1 người: LUÔN MỞ NÚT BẮT ĐẦU ĐUA! Người chơi có thể test ngay lập tức 1 mình!
         if (startBtn) {
-          startBtn.disabled = false;
-          startBtn.style.opacity = '1.0';
-          startBtn.style.cursor = 'pointer';
-          startBtn.innerHTML = '🚀 BẮT ĐẦU ĐUA (Chạy Thử Thách 1 Mình)';
+          startBtn.disabled = !amHost;
+          startBtn.style.opacity = amHost ? '1.0' : '0.62';
+          startBtn.style.cursor = amHost ? 'pointer' : 'not-allowed';
+          startBtn.innerHTML = amHost
+            ? '🚀 BẮT ĐẦU ĐUA (Chạy Thử Thách 1 Mình)'
+            : `⏳ Chờ ${st?.gameHostName || 'Chủ sảnh'} bắt đầu...`;
         }
       }
     } else {
       // DUO MODE STATUS (2 Người / Thuyền)
       if (this.raftAiPracticeMode) {
         if (statusText) {
-          statusText.innerHTML = `🤖 <b>Chế độ Chèo Đôi với Bot AI</b> • Đang có ${onlineCount} người chơi trên đảo • Máy tự động ghép bạn chèo & các đội đối thủ!`;
+          statusText.innerHTML = `${hostPrefix} • 🤖 <b>Chế độ Chèo Đôi với Bot AI</b> • ${participantCount}/8 người trong sảnh, AI tự ghép slot trống!`;
         }
         if (aiTag) {
-          aiTag.textContent = 'Chèo Đôi: Đua cùng Bot AI';
+          aiTag.textContent = `Chèo Đôi: ${participantCount}/8 Người + AI`;
           aiTag.style.background = '#dcfce7';
           aiTag.style.color = '#15803d';
         }
@@ -9864,14 +10022,16 @@ class CozyGame {
           fillAiBtn.style.borderColor = '#ef4444';
         }
         if (startBtn) {
-          startBtn.disabled = false;
-          startBtn.style.opacity = '1.0';
-          startBtn.style.cursor = 'pointer';
-          startBtn.innerHTML = '🚀 BẮT ĐẦU ĐUA (Chèo Đôi với AI)';
+          startBtn.disabled = !amHost;
+          startBtn.style.opacity = amHost ? '1.0' : '0.62';
+          startBtn.style.cursor = amHost ? 'pointer' : 'not-allowed';
+          startBtn.innerHTML = amHost
+            ? '🚀 BẮT ĐẦU ĐUA (Chèo Đôi với AI)'
+            : `⏳ Chờ ${st?.gameHostName || 'Chủ sảnh'} bắt đầu...`;
         }
       } else {
         if (statusText) {
-          statusText.innerHTML = `👥 <b>Phòng hiện có: ${onlineCount} người chơi</b> • Chế độ Đôi: 1 người chọn <b>Trái [A/←]</b>, 1 người chọn <b>Phải [D/→]</b>! (Có thể đua 1 thuyền chung từ 2 người trở lên).`;
+          statusText.innerHTML = `${hostPrefix} • 👥 <b>Phòng hiện có: ${onlineCount} người chơi</b> • Chế độ Đôi: 1 người <b>Trái [A]</b>, 1 người <b>Phải [D]</b>!`;
         }
         if (aiTag) {
           aiTag.textContent = 'Chế độ: Đợi Người Thật';
@@ -9892,10 +10052,12 @@ class CozyGame {
           }
         } else {
           if (startBtn) {
-            startBtn.disabled = false;
-            startBtn.style.opacity = '1.0';
-            startBtn.style.cursor = 'pointer';
-            startBtn.innerHTML = '🚀 BẮT ĐẦU ĐUA BÈ ĐÔI';
+            startBtn.disabled = !amHost;
+            startBtn.style.opacity = amHost ? '1.0' : '0.62';
+            startBtn.style.cursor = amHost ? 'pointer' : 'not-allowed';
+            startBtn.innerHTML = amHost
+              ? '🚀 BẮT ĐẦU ĐUA BÈ ĐÔI'
+              : `⏳ Chờ ${st?.gameHostName || 'Chủ sảnh'} bắt đầu...`;
           }
         }
       }
@@ -10035,9 +10197,39 @@ class CozyGame {
     const lbToggleBtn = document.getElementById('ft-lb-toggle-btn');
     const lbCloseBtn = document.getElementById('ft-lb-close-btn');
     const liveBoard = document.getElementById('ft-live-board');
+    const hostBadgeEl = document.getElementById('ft-lobby-host-badge');
+    const capBadgeEl = document.getElementById('ft-lobby-cap-badge');
+    const waitingBannerEl = document.getElementById('ft-waiting-match-banner');
+    const slotsWrapEl = document.getElementById('ft-lobby-slots-wrap');
+    const durationWrapEl = document.getElementById('ft-duration-config-wrap');
+
+    const lobbyState = {
+      status: 'WAITING',
+      durationSec: 150,
+      remainingSec: 150,
+      endsAt: 0,
+      maxPlayers: 8,
+      gameHostId: null,
+      gameHostName: null,
+      gameHostIsRoomHost: false,
+      players: [],
+      waitQueue: [],
+      activeMatchIds: []
+    };
+    let ftWaitCountdownTimer = null;
+    let ftStartFallbackTimer = null;
+
+    const getMyId = () => (this.socket && this.socket.id) || 'player';
+    const isGameHost = () => !lobbyState.gameHostId || lobbyState.gameHostId === getMyId();
+    const isQueuedOrRunning = () => {
+      const myId = getMyId();
+      if (lobbyState.status === 'RUNNING') return true;
+      return Array.isArray(lobbyState.waitQueue) && lobbyState.waitQueue.some(w => w.id === myId);
+    };
 
     const syncDurationUI = (sec) => {
       const clamped = this.fishingTourney.setDurationSeconds(sec);
+      lobbyState.durationSec = clamped;
       try { localStorage.setItem('cozy_ft_duration_sec', String(clamped)); } catch (e) {}
       if (editMinEl) editMinEl.value = Math.floor(clamped / 60);
       if (editSecEl) editSecEl.value = clamped % 60;
@@ -10046,42 +10238,270 @@ class CozyGame {
     };
     this._syncTourneySetupUI = syncDurationUI;
 
+    const updateWaitingBannerCountdown = () => {
+      if (!waitingBannerEl) return;
+      const myId = getMyId();
+      const inWaitQueue = Array.isArray(lobbyState.waitQueue) && lobbyState.waitQueue.some(w => w.id === myId);
+      const maxCap = lobbyState.maxPlayers || 8;
+      if (lobbyState.status === 'RUNNING') {
+        const remSec = lobbyState.endsAt > 0
+          ? Math.max(0, Math.ceil((lobbyState.endsAt - Date.now()) / 1000))
+          : (lobbyState.remainingSec || 0);
+        const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+        const ss = String(remSec % 60).padStart(2, '0');
+        const activeCount = Array.isArray(lobbyState.players) ? lobbyState.players.length : 1;
+        waitingBannerEl.style.display = 'flex';
+        waitingBannerEl.innerHTML = `
+          <div>⏳ <strong>Cuộc thi trong phòng đang diễn ra (${activeCount}/${maxCap} người thật)!</strong> Còn khoảng <strong>${mm}:${ss}</strong> nữa sẽ xong.</div>
+          <div class="match-waiting-sub">Bạn đang ngồi chờ tại sảnh — ngay khi trận này kết thúc, bạn sẽ tự động được ghép vào lượt tiếp theo!</div>
+        `;
+      } else if (inWaitQueue) {
+        waitingBannerEl.style.display = 'flex';
+        waitingBannerEl.innerHTML = `
+          <div>🔒 <strong>Bàn thi đã đủ ${maxCap}/${maxCap} người thật!</strong></div>
+          <div class="match-waiting-sub">Bạn đang ở hàng chờ lượt kế tiếp (vị trí #${lobbyState.waitQueue.findIndex(w => w.id === myId) + 1}).</div>
+        `;
+      } else {
+        waitingBannerEl.style.display = 'none';
+      }
+    };
+
+    const renderFTLobbyUI = () => {
+      const myId = getMyId();
+      const amHost = isGameHost();
+      const blocked = isQueuedOrRunning();
+      const maxCap = lobbyState.maxPlayers || 8;
+      const myName = (this.myPlayer && this.myPlayer.name) || (this.currentUser && (this.currentUser.displayName || this.currentUser.name)) || 'Bạn';
+      const humanList = (Array.isArray(lobbyState.players) && lobbyState.players.length > 0)
+        ? lobbyState.players
+        : [{ id: myId, name: myName }];
+      const aiNeeded = Math.max(0, 4 - humanList.length);
+      const displaySlotCount = Math.max(4, humanList.length);
+      const aiPool = [
+        { name: 'Rái Cá Tí Hon (AI)', emoji: '🦦' },
+        { name: 'Cáo Đỏ Nhanh Nhẹn (AI)', emoji: '🦊' },
+        { name: 'Mèo Mướp Thích Ngủ (AI)', emoji: '🐱' }
+      ];
+
+      if (hostBadgeEl) {
+        const roleLabel = lobbyState.gameHostIsRoomHost ? 'Chủ phòng' : 'Chủ sảnh game';
+        hostBadgeEl.textContent = amHost
+          ? `👑 Bạn là ${roleLabel}`
+          : `👑 ${roleLabel}: ${lobbyState.gameHostName || 'Chủ sảnh'}`;
+      }
+      if (capBadgeEl) {
+        capBadgeEl.textContent = aiNeeded > 0
+          ? `🎣 ${humanList.length}/${maxCap} Người thật • ${aiNeeded} AI bù slot`
+          : `🔥 ${humanList.length}/${maxCap} Người thật`;
+      }
+
+      if (slotsWrapEl) {
+        let html = '';
+        for (let i = 0; i < displaySlotCount; i++) {
+          const h = humanList[i];
+          if (h) {
+            const isMe = h.id === myId;
+            html += `<div class="ft-slot-item ${isMe ? 'is-me' : ''}"><span>🎣 #${i + 1} ${this.escapeHTML(h.name)}${isMe ? ' <strong>(Bạn)</strong>' : ''}</span><span style="font-size:11px;color:#0f766e;">✓ Sẵn sàng</span></div>`;
+          } else {
+            const bot = aiPool[(i - humanList.length) % aiPool.length];
+            html += `<div class="ft-slot-item is-ai"><span>🤖 #${i + 1} ${bot.emoji} ${bot.name}</span><span>Bot AI</span></div>`;
+          }
+        }
+        slotsWrapEl.innerHTML = html;
+      }
+
+      updateWaitingBannerCountdown();
+      if (lobbyState.status === 'RUNNING') {
+        if (!ftWaitCountdownTimer) {
+          ftWaitCountdownTimer = setInterval(updateWaitingBannerCountdown, 1000);
+        }
+      } else if (ftWaitCountdownTimer) {
+        clearInterval(ftWaitCountdownTimer);
+        ftWaitCountdownTimer = null;
+      }
+
+      const canEdit = amHost && !blocked;
+      modalPresets.forEach(p => { p.disabled = !canEdit; });
+      if (editMinEl) editMinEl.disabled = !canEdit;
+      if (editSecEl) editSecEl.disabled = !canEdit;
+      if (durationWrapEl) durationWrapEl.style.opacity = canEdit ? '1' : '0.68';
+
+      if (startMatchBtn) {
+        startMatchBtn.disabled = !canEdit;
+        startMatchBtn.style.opacity = canEdit ? '1' : '0.62';
+        startMatchBtn.style.cursor = canEdit ? 'pointer' : 'not-allowed';
+        if (lobbyState.status === 'RUNNING') {
+          startMatchBtn.textContent = '⏳ Cuộc thi đang diễn ra — Vui lòng chờ...';
+        } else if (blocked) {
+          startMatchBtn.textContent = `⏳ Bàn đã đủ ${maxCap}/${maxCap} — Đang ở hàng chờ...`;
+        } else if (!amHost) {
+          startMatchBtn.textContent = `⏳ Chờ ${lobbyState.gameHostName || 'Chủ sảnh'} bắt đầu...`;
+        } else {
+          startMatchBtn.textContent = '🎣 Bắt Đầu Thi Đấu!';
+        }
+      }
+    };
+
+    this._openFTLobby = () => {
+      if (setupModal) setupModal.style.display = 'flex';
+      const ftHud = document.getElementById('fishing-tourney-hud');
+      if (ftHud) ftHud.style.display = 'none';
+      if (liveBoard) liveBoard.style.display = 'none';
+      const resModal = document.getElementById('fishing-tourney-result-modal');
+      if (resModal) resModal.style.display = 'none';
+      if (rulesModal) rulesModal.style.display = 'none';
+      renderFTLobbyUI();
+      if (this.socket && this.socket.connected) {
+        this.socket.emit('ft-lobby-join');
+      }
+    };
+
     try {
       const savedSec = parseInt(localStorage.getItem('cozy_ft_duration_sec'), 10);
       if (savedSec >= 30 && savedSec <= 1800) syncDurationUI(savedSec);
     } catch (e) {}
 
+    const pushFTConfig = (sec) => {
+      const clamped = syncDurationUI(sec);
+      if (this.socket && this.socket.connected && isGameHost() && !isQueuedOrRunning()) {
+        this.socket.emit('ft-lobby-config', { durationSec: clamped });
+      }
+    };
+
     modalPresets.forEach(btn => {
       btn.addEventListener('click', () => {
+        if (!isGameHost() || isQueuedOrRunning()) return;
         const sec = parseInt(btn.getAttribute('data-sec'), 10);
-        if (editMinEl) editMinEl.value = Math.floor(sec / 60);
-        if (editSecEl) editSecEl.value = sec % 60;
-        modalPresets.forEach(p => p.classList.toggle('active', p === btn));
+        pushFTConfig(sec);
       });
     });
 
+    const onCustomTimeInput = () => {
+      if (!isGameHost() || isQueuedOrRunning()) return;
+      const m = Math.max(0, Math.min(30, parseInt(editMinEl?.value, 10) || 0));
+      const s = Math.max(0, Math.min(59, parseInt(editSecEl?.value, 10) || 0));
+      pushFTConfig(Math.max(30, Math.min(1800, m * 60 + s)));
+    };
+    if (editMinEl) editMinEl.addEventListener('change', onCustomTimeInput);
+    if (editSecEl) editSecEl.addEventListener('change', onCustomTimeInput);
+
+    const launchFTMatchLocally = (cfg = {}) => {
+      if (ftStartFallbackTimer) {
+        clearTimeout(ftStartFallbackTimer);
+        ftStartFallbackTimer = null;
+      }
+      if (ftWaitCountdownTimer) {
+        clearInterval(ftWaitCountdownTimer);
+        ftWaitCountdownTimer = null;
+      }
+      const totalSec = syncDurationUI(cfg.durationSec || lobbyState.durationSec || 150);
+      const myId = getMyId();
+      const serverPlayers = Array.isArray(cfg.players) ? cfg.players : lobbyState.players;
+      const humanPeers = serverPlayers.filter(pl => pl && pl.id && pl.id !== myId);
+      const aiCount = Math.max(0, 3 - humanPeers.length);
+      const mySlotIndex = Math.max(0, serverPlayers.findIndex(pl => pl && pl.id === myId));
+
+      if (setupModal) setupModal.style.display = 'none';
+      const ftHud = document.getElementById('fishing-tourney-hud');
+      if (ftHud) ftHud.style.display = 'block';
+      if (liveBoard) liveBoard.style.display = 'none';
+      const resModal = document.getElementById('fishing-tourney-result-modal');
+      if (resModal) resModal.style.display = 'none';
+      this.stopFishing();
+      this.fishingTourney.resetTournament(this.myPlayer, totalSec, { humanPeers, aiCount, mySlotIndex });
+      this.cameraFollowPlayer(true);
+      this.updateTourneyCastBtn('IDLE');
+      const mm = Math.floor(totalSec / 60);
+      const ss = totalSec % 60;
+      const rivalDesc = humanPeers.length > 0
+        ? ` (${humanPeers.length + 1} người thật${aiCount > 0 ? ` + ${aiCount} AI` : ''})`
+        : ' (Đấu cùng 3 Bot AI)';
+      this.showToast(`🎣 Bắt đầu thi đấu ${mm}p${ss > 0 ? ss + 's' : ''}${rivalDesc}! Bấm [Space] để quăng cần!`, 3200);
+    };
+
+    this._onFTLobbySync = (data) => {
+      if (!data) return;
+      const prevStatus = lobbyState.status;
+      lobbyState.status = data.status || 'WAITING';
+      if (typeof data.durationSec === 'number') syncDurationUI(data.durationSec);
+      if (typeof data.remainingSec === 'number') lobbyState.remainingSec = data.remainingSec;
+      if (typeof data.endsAt === 'number') lobbyState.endsAt = data.endsAt;
+      if (typeof data.maxPlayers === 'number') lobbyState.maxPlayers = data.maxPlayers;
+      if (data.gameHostId !== undefined) lobbyState.gameHostId = data.gameHostId;
+      if (data.gameHostName !== undefined) lobbyState.gameHostName = data.gameHostName;
+      if (typeof data.gameHostIsRoomHost === 'boolean') lobbyState.gameHostIsRoomHost = data.gameHostIsRoomHost;
+      if (Array.isArray(data.players)) lobbyState.players = data.players;
+      if (Array.isArray(data.waitQueue)) lobbyState.waitQueue = data.waitQueue;
+      if (Array.isArray(data.activeMatchIds)) lobbyState.activeMatchIds = data.activeMatchIds;
+
+      if (prevStatus === 'RUNNING' && lobbyState.status === 'WAITING' && this.currentRoom === 'fishing_tournament') {
+        const wasWaitingInSetup = setupModal && setupModal.style.display !== 'none';
+        if (wasWaitingInSetup) {
+          this.showToast('🎉 Cuộc thi trước đã kết thúc! Sảnh đã mở — bạn có thể bắt đầu vòng mới ngay!', 3400);
+        }
+      }
+      renderFTLobbyUI();
+    };
+
+    this._onFTMatchStarted = (data) => {
+      if (this.currentRoom !== 'fishing_tournament') return;
+      launchFTMatchLocally(data || {});
+    };
+
+    this._onFTMatchEnded = (data) => {
+      if (this.currentRoom !== 'fishing_tournament') return;
+      if (data && Array.isArray(data.players)) {
+        const myId = getMyId();
+        data.players.forEach(pl => {
+          if (pl && pl.id && pl.id !== myId) {
+            this.fishingTourney.syncRemoteHumanCatch(pl.id, pl.catches || []);
+          }
+        });
+      }
+      if (this.fishingTourney.active) {
+        this._ftServerEnding = true;
+        try {
+          this.stopFishing();
+          this.fishingTourney.finishNow();
+        } finally {
+          this._ftServerEnding = false;
+        }
+      }
+    };
+
     if (startMatchBtn) {
       startMatchBtn.addEventListener('click', () => {
+        if (isQueuedOrRunning()) {
+          this.showToast('⏳ Cuộc thi đang diễn ra trong phòng — Vui lòng chờ hết trận!', 2800);
+          return;
+        }
+        if (!isGameHost()) {
+          this.showToast(`👑 Đang chờ ${lobbyState.gameHostName || 'Chủ sảnh'} bấm Bắt Đầu!`, 2600);
+          return;
+        }
         const m = Math.max(0, Math.min(30, parseInt(editMinEl?.value, 10) || 0));
         const s = Math.max(0, Math.min(59, parseInt(editSecEl?.value, 10) || 0));
         const totalSec = syncDurationUI(Math.max(30, Math.min(1800, m * 60 + s)));
-        if (setupModal) setupModal.style.display = 'none';
-        const ftHud = document.getElementById('fishing-tourney-hud');
-        if (ftHud) ftHud.style.display = 'block';
-        if (liveBoard) liveBoard.style.display = 'none'; // Collapsed by default for clean wide view!
-        const resModal = document.getElementById('fishing-tourney-result-modal');
-        if (resModal) resModal.style.display = 'none';
-        this.stopFishing();
-        this.fishingTourney.resetTournament(this.myPlayer, totalSec);
-        this.cameraFollowPlayer(true);
-        this.updateTourneyCastBtn('IDLE');
-        const mm = Math.floor(totalSec / 60);
-        const ss = totalSec % 60;
-        this.showToast(`🎣 Bắt đầu thi đấu (${mm} phút${ss > 0 ? ' ' + ss + ' giây' : ''})! Bấm [Space] để quăng cần!`, 3000);
+        if (this.socket && this.socket.connected) {
+          if (ftStartFallbackTimer) clearTimeout(ftStartFallbackTimer);
+          this.socket.emit('ft-match-start', { durationSec: totalSec });
+          ftStartFallbackTimer = setTimeout(() => {
+            ftStartFallbackTimer = null;
+            if (this.currentRoom === 'fishing_tournament' && !this.fishingTourney.active) {
+              launchFTMatchLocally({ durationSec: totalSec });
+            }
+          }, 450);
+        } else {
+          launchFTMatchLocally({ durationSec: totalSec });
+        }
       });
     }
 
     const exitFromSetup = () => {
+      if (ftWaitCountdownTimer) {
+        clearInterval(ftWaitCountdownTimer);
+        ftWaitCountdownTimer = null;
+      }
       this.stopFishing();
       this.switchRoom('island');
     };
@@ -10090,12 +10510,16 @@ class CozyGame {
 
     if (timeBtn && setupModal) {
       timeBtn.addEventListener('click', () => {
+        if (lobbyState.players.length <= 1 && isGameHost()) {
+          if (this.socket && this.socket.connected) this.socket.emit('ft-match-finish', { early: true });
+        }
         this.stopFishing();
         this.fishingTourney.prepareLobby(this.myPlayer);
         syncDurationUI(this.fishingTourney.durationSec);
         const ftHud = document.getElementById('fishing-tourney-hud');
         if (ftHud) ftHud.style.display = 'none';
         setupModal.style.display = 'flex';
+        renderFTLobbyUI();
       });
     }
 
@@ -10113,7 +10537,16 @@ class CozyGame {
     const finishNowBtn = document.getElementById('ft-finish-now-btn');
     if (finishNowBtn) {
       finishNowBtn.addEventListener('click', () => {
+        if (!isGameHost()) {
+          this.showToast(`👑 Chỉ ${lobbyState.gameHostName || 'Chủ sảnh'} mới kết thúc sớm được!`, 2600);
+          return;
+        }
         this.stopFishing();
+        if (this.socket && this.socket.connected) {
+          this._ftServerEnding = true;
+          this.socket.emit('ft-match-finish', { early: true });
+          setTimeout(() => { this._ftServerEnding = false; }, 200);
+        }
         this.fishingTourney.finishNow();
       });
     }
@@ -10130,12 +10563,8 @@ class CozyGame {
     if (replayBtn) {
       replayBtn.addEventListener('click', () => {
         this.stopFishing();
-        const resModal = document.getElementById('fishing-tourney-result-modal');
-        if (resModal) resModal.style.display = 'none';
-        this.fishingTourney.resetTournament(this.myPlayer);
-        this.cameraFollowPlayer(true);
-        this.updateTourneyCastBtn('IDLE');
-        this.showToast('🎣 Bắt đầu vòng thi mới tại Vịnh Ngọc Bích! Chúc bạn câu đầy giỏ cá khủng!', 3200);
+        this.fishingTourney.prepareLobby(this.myPlayer);
+        this._openFTLobby();
       });
     }
 
@@ -10171,7 +10600,7 @@ class CozyGame {
 
       const lbRows = document.getElementById('ft-lb-rows');
       if (lbRows) {
-        const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+        const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣'];
         lbRows.innerHTML = standings.map((s, idx) => `
           <div class="ft-lb-row ${s.isMe ? 'is-me' : ''}">
             <div>
@@ -10187,6 +10616,9 @@ class CozyGame {
     // Tournament End -> Podium & Full Multi-Criteria Score Breakdown Modal
     this.fishingTourney.onFinish = () => {
       this.stopFishing();
+      if (this.socket && this.socket.connected && !this._ftServerEnding) {
+        this.socket.emit('ft-match-finish', { early: false });
+      }
       const myName = (this.myPlayer && this.myPlayer.name) || 'Bạn';
       const standings = this.fishingTourney.getStandings(myName);
       const me = standings.find(s => s.isMe) || standings[0];
@@ -10203,7 +10635,7 @@ class CozyGame {
       } else if (me.rank === 2) {
         if (trophyEl) trophyEl.textContent = '🥈';
         if (titleEl) titleEl.textContent = 'Á QUÂN VỊNH NGỌC BÍCH (HẠNG 2)!';
-        if (subEl) subEl.textContent = `Rất sát nút! Bạn đạt ${me.grandTotal} điểm — thử săn Vùng Cá Vàng ở vòng tới nhé!`;
+        if (subEl) subEl.textContent = `Rất sát nút! Bạn đạt ${me.grandTotal} điểm — cố thêm chút nữa ở vòng tới nhé!`;
       } else {
         if (trophyEl) trophyEl.textContent = me.rank === 3 ? '🥉' : '🎣';
         if (titleEl) titleEl.textContent = `HOÀN THÀNH CUỘC THI — HẠNG #${me.rank}`;
@@ -10212,7 +10644,7 @@ class CozyGame {
 
       const podiumList = document.getElementById('ft-podium-list');
       if (podiumList) {
-        const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+        const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣'];
         podiumList.innerHTML = standings.map((s, idx) => `
           <div class="ft-podium-row rank-${idx + 1} ${s.isMe ? 'is-me' : ''}">
             <div style="text-align:left;">
@@ -10282,7 +10714,9 @@ class CozyGame {
     const closeQuickGuideX = document.getElementById('bomb-close-quick-guide-x');
     const closeQuickGuideBtn = document.getElementById('bomb-close-quick-guide-btn');
 
+    const waitingBanner = document.getElementById('bomb-waiting-banner');
     const lobbyState = {
+      status: 'WAITING',
       mapId: 'sakura',
       mode: 'team', // 'solo' | 'team'
       matchSize: 4, // 2 | 4 | 8
@@ -10292,7 +10726,9 @@ class CozyGame {
       gameHostId: null,
       gameHostName: null,
       gameHostIsRoomHost: true,
-      players: []
+      players: [],
+      waitQueue: [],
+      activeMatchIds: []
     };
 
     const seriesState = {
@@ -10341,6 +10777,11 @@ class CozyGame {
     const hostBadge = document.getElementById('bomb-lobby-host-badge');
     const getMyId = () => (this.socket && this.socket.id) || 'player';
     const isGameHost = () => !lobbyState.gameHostId || lobbyState.gameHostId === getMyId();
+    const isQueuedOrRunning = () => {
+      const myId = getMyId();
+      if (lobbyState.status === 'RUNNING') return true;
+      return Array.isArray(lobbyState.waitQueue) && lobbyState.waitQueue.some(w => w.id === myId);
+    };
     const getEffectiveRoster = () => {
       const myId = getMyId();
       if (lobbyState.players && lobbyState.players.length > 0) {
@@ -10380,27 +10821,48 @@ class CozyGame {
     const renderLobbyUI = () => {
       const myId = getMyId();
       const amHost = isGameHost();
+      const blocked = isQueuedOrRunning();
+      const inWaitQueue = Array.isArray(lobbyState.waitQueue) && lobbyState.waitQueue.some(w => w.id === myId);
       const roster = getEffectiveRoster();
       const me = roster.find(p => p.id === myId);
       if (me && (me.team === 'red' || me.team === 'blue')) {
         lobbyState.myTeam = me.team;
       }
 
+      if (waitingBanner) {
+        if (lobbyState.status === 'RUNNING') {
+          waitingBanner.style.display = 'flex';
+          waitingBanner.innerHTML = `
+            <div>⏳ <strong>Trận Đặt Bom trong phòng đang diễn ra (${roster.length} người chơi)!</strong></div>
+            <div class="match-waiting-sub">Vui lòng ngồi chờ tại sảnh — ngay khi trận đấu kết thúc, bạn sẽ tự động vào sảnh cho ván kế tiếp!</div>
+          `;
+        } else if (inWaitQueue) {
+          waitingBanner.style.display = 'flex';
+          waitingBanner.innerHTML = `
+            <div>🔒 <strong>Bàn đấu đã đủ ${lobbyState.matchSize}/${lobbyState.matchSize} người!</strong></div>
+            <div class="match-waiting-sub">Bạn đang ở hàng chờ lượt kế tiếp (vị trí #${lobbyState.waitQueue.findIndex(w => w.id === myId) + 1}).</div>
+          `;
+        } else {
+          waitingBanner.style.display = 'none';
+        }
+      }
+
+      const canEdit = amHost && !blocked;
       mapCards.forEach(c => {
         c.classList.toggle('active', c.getAttribute('data-map') === lobbyState.mapId);
-        c.disabled = !amHost;
+        c.disabled = !canEdit;
       });
       modeBtns.forEach(b => {
         b.classList.toggle('active', b.getAttribute('data-mode') === lobbyState.mode);
-        b.disabled = !amHost;
+        b.disabled = !canEdit;
       });
       sizeBtns.forEach(b => {
         b.classList.toggle('active', parseInt(b.getAttribute('data-size'), 10) === lobbyState.matchSize);
-        b.disabled = !amHost;
+        b.disabled = !canEdit;
       });
       roundsBtns.forEach(b => {
         b.classList.toggle('active', parseInt(b.getAttribute('data-rounds'), 10) === lobbyState.seriesRounds);
-        b.disabled = !amHost;
+        b.disabled = !canEdit;
       });
 
       const onlineCount = Math.max(lobbyState.islandCount || 1, roster.length);
@@ -10414,13 +10876,19 @@ class CozyGame {
           : `👑 ${roleLabel}: ${lobbyState.gameHostName || 'Chủ sảnh'}`;
       }
       if (startBtn) {
-        startBtn.disabled = !amHost;
-        startBtn.style.opacity = amHost ? '1' : '0.62';
-        startBtn.style.cursor = amHost ? 'pointer' : 'not-allowed';
+        startBtn.disabled = !canEdit;
+        startBtn.style.opacity = canEdit ? '1' : '0.62';
+        startBtn.style.cursor = canEdit ? 'pointer' : 'not-allowed';
         const roundLabel = lobbyState.seriesRounds === 3 ? ' (3 Trận BO3)' : '';
-        startBtn.textContent = amHost
-          ? `💣 Bắt Đầu${roundLabel}!`
-          : `⏳ Chờ ${lobbyState.gameHostName || 'Chủ sảnh'} bắt đầu...`;
+        if (lobbyState.status === 'RUNNING') {
+          startBtn.textContent = '⏳ Trận đấu đang diễn ra — Vui lòng chờ...';
+        } else if (inWaitQueue) {
+          startBtn.textContent = '⏳ Bàn đã đủ slot — Đang ở hàng chờ...';
+        } else {
+          startBtn.textContent = amHost
+            ? `💣 Bắt Đầu${roundLabel}!`
+            : `⏳ Chờ ${lobbyState.gameHostName || 'Chủ sảnh'} bắt đầu...`;
+        }
       }
 
       if (!slotsWrap) return;
@@ -10447,7 +10915,11 @@ class CozyGame {
           let btnClass = teamKey === 'red' ? 'btn-red' : 'btn-blue';
           let btnText = teamKey === 'red' ? '+ Vào Đội Đỏ' : '+ Vào Đội Xanh';
           let disabledAttr = '';
-          if (isMeIn) {
+          if (blocked) {
+            btnClass = 'is-full';
+            btnText = '⏳ Đang chờ lượt sau...';
+            disabledAttr = 'disabled';
+          } else if (isMeIn) {
             btnClass = 'is-current';
             btnText = '✓ Bạn đang ở đội này';
             disabledAttr = 'disabled';
@@ -10639,6 +11111,16 @@ class CozyGame {
     };
 
     const startBombMatchOrRound = (isNextRound = false) => {
+      const resOpen = resModal && resModal.style.display !== 'none';
+      if (!isNextRound && isQueuedOrRunning()) {
+        if (resOpen && isGameHost()) {
+          if (this.socket && this.socket.connected) this.socket.emit('bomb-match-ended');
+          lobbyState.status = 'WAITING';
+        } else {
+          this.showToast('⏳ Trận Đặt Bom đang diễn ra trong phòng — Vui lòng chờ hết trận!', 2800);
+          return;
+        }
+      }
       if (!isGameHost()) {
         this.showToast(`⏳ Đang chờ ${lobbyState.gameHostName || 'Chủ sảnh'} bấm Bắt Đầu!`, 2600);
         return;
@@ -10678,6 +11160,8 @@ class CozyGame {
 
     this._onBombLobbySync = (data) => {
       if (!data) return;
+      const prevStatus = lobbyState.status;
+      if (data.status) lobbyState.status = data.status;
       if (data.mapId) lobbyState.mapId = data.mapId;
       if (data.mode) lobbyState.mode = data.mode;
       if (data.matchSize) lobbyState.matchSize = data.matchSize;
@@ -10687,6 +11171,16 @@ class CozyGame {
       if (data.gameHostName !== undefined) lobbyState.gameHostName = data.gameHostName;
       if (typeof data.gameHostIsRoomHost === 'boolean') lobbyState.gameHostIsRoomHost = data.gameHostIsRoomHost;
       if (Array.isArray(data.players)) lobbyState.players = data.players;
+      if (Array.isArray(data.waitQueue)) lobbyState.waitQueue = data.waitQueue;
+      if (Array.isArray(data.activeMatchIds)) lobbyState.activeMatchIds = data.activeMatchIds;
+
+      if (prevStatus === 'RUNNING' && lobbyState.status === 'WAITING' && this.currentRoom === 'bomb_arena') {
+        const setupOpen = setupModal && setupModal.style.display !== 'none';
+        if (setupOpen) {
+          this.showToast('🎉 Trận Đặt Bom vừa kết thúc! Sảnh đã mở cho lượt mới!', 3200);
+        }
+      }
+
       renderLobbyUI();
       if (this.currentRoom === 'bomb_arena' && this.bombGame.phase === 'SETUP') {
         this.bombGame.prepareSetup(this.myPlayer, this.world, lobbyState.mapId, {
@@ -10717,7 +11211,12 @@ class CozyGame {
       if (resModal) resModal.style.display = 'none';
       hideQuickGuide();
       switchSetupTab('setup');
-      if (this.socket) this.socket.emit('bomb-lobby-join', {});
+      if (this.socket && this.socket.connected) {
+        if (isGameHost() && lobbyState.status === 'RUNNING') {
+          this.socket.emit('bomb-match-ended');
+        }
+        this.socket.emit('bomb-lobby-join', {});
+      }
       renderLobbyUI();
       this.bombGame.prepareSetup(this.myPlayer, this.world, lobbyState.mapId, {
         mode: lobbyState.mode,
@@ -11124,7 +11623,10 @@ class CozyGame {
         `;
       }
 
-      // 6. Show/Hide "Next Round" vs "New Series" buttons
+      // 6. Show/Hide "Next Round" vs "New Series" buttons & unlock room lobby when series ends
+      if (seriesFinished && this.socket && this.socket.connected) {
+        this.socket.emit('bomb-match-ended');
+      }
       const amHost = isGameHost();
       if (nextRoundBtn) {
         if (!seriesFinished) {
@@ -11139,6 +11641,8 @@ class CozyGame {
         }
       }
       if (replayBtn) {
+        replayBtn.disabled = !amHost;
+        replayBtn.style.opacity = amHost ? '1' : '0.62';
         replayBtn.textContent = seriesState.totalRounds > 1
           ? (seriesFinished ? '🔄 Đấu Series 3 Trận Mới' : '🔄 Đấu Lại Từ Ván 1')
           : '🔄 Chơi Lại';

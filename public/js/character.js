@@ -2155,9 +2155,10 @@ export class CozyCharacter {
     this.isReelingTension = isTension;
   }
 
-  setStruggling(isStruggling, tension = 'TIRED') {
+  setStruggling(isStruggling, tension = 'TIRED', isHeavy = false) {
     this.isFishingStruggling = isStruggling;
     this.struggleTension = tension;
+    this.isHeavyStruggle = !!isHeavy;
     this.isReelingTension = isStruggling;
   }
 
@@ -2547,20 +2548,21 @@ export class CozyCharacter {
         }
       } else if (this.isFishingStruggling || this.isReelingTension) {
         const isFrenzy = (this.struggleTension === 'FRENZY');
-        const freq = isFrenzy ? 42 : 26;
-        const amp = isFrenzy ? 0.09 : 0.05;
-        targetTorsoPitch = -0.34 + Math.sin(this.idleTime * freq) * amp;
+        const heavyBoost = this.isHeavyStruggle ? 1.35 : 1.0;
+        const freq = isFrenzy ? (this.isHeavyStruggle ? 48 : 40) : 24;
+        const amp = (isFrenzy ? 0.095 : 0.048) * heavyBoost;
+        targetTorsoPitch = (this.isHeavyStruggle && isFrenzy ? -0.44 : -0.34) + Math.sin(this.idleTime * freq) * amp;
         targetHeadPitch = -0.10;
-        lArmX = -1.42 + Math.sin(this.idleTime * freq) * 0.08;
-        rArmX = -1.42 + Math.sin(this.idleTime * freq) * 0.08;
+        lArmX = -1.42 + Math.sin(this.idleTime * freq) * 0.08 * heavyBoost;
+        rArmX = -1.42 + Math.sin(this.idleTime * freq) * 0.08 * heavyBoost;
         lArmY = 0; rArmY = 0; lArmZ = 0.72; rArmZ = -0.72;
         lLegX = -0.36; rLegX = 0.36;
-        wingFlap = Math.sin(this.idleTime * 20) * 0.45;
+        wingFlap = Math.sin(this.idleTime * 20) * 0.45 * heavyBoost;
         this.rodGroup.position.set(0.0, 0.06, 0.22);
         this.rodGroup.rotation.set(
-          (isFrenzy ? 1.08 : 0.94) + Math.sin(this.idleTime * freq) * (isFrenzy ? 0.14 : 0.07),
+          (isFrenzy ? (this.isHeavyStruggle ? 1.24 : 1.08) : 0.94) + Math.sin(this.idleTime * freq) * (isFrenzy ? 0.14 : 0.07) * heavyBoost,
           0,
-          Math.cos(this.idleTime * freq * 0.8) * 0.08
+          Math.cos(this.idleTime * freq * 0.8) * 0.08 * heavyBoost
         );
       } else {
         // Relaxed Two-Handed Fishing Hold (both paws physically clasp centered handle!)

@@ -808,30 +808,10 @@
       </form>
     </div>
 
-    <!-- Fishing Action Button (Island Pond / Pier) & Realistic Tug-of-War Fight HUD -->
+    <!-- Fishing Action Button (Island Pond / Pier) -->
     <button type="button" id="fish-btn" class="action-btn action-fish-btn floating-island-fish-btn" style="display: none;" title="Buông cần / Giật cần / Kéo dây câu cá (Space)">
       🎣 Buông cần [Space]
     </button>
-
-    <div id="fishing-fight-hud" class="fishing-fight-hud" style="display: none;">
-      <div class="fight-header">
-        <span class="fight-fish-title" id="fight-fish-label">🐟 Cá đang giằng co!</span>
-        <span id="fight-distance-text" class="fight-distance-val">18.0m</span>
-      </div>
-      <div class="fight-bar-track">
-        <div id="fight-meter-fill" class="fight-meter-fill" style="width: 10%;"></div>
-        <span id="fight-fish-marker" class="fight-fish-marker">🐟</span>
-      </div>
-      <div class="fight-tension-row">
-        <span class="fight-tension-label">🧵 Căng dây</span>
-        <div class="fight-tension-track">
-          <div id="fight-tension-fill" class="fight-tension-fill" style="width: 20%;"></div>
-        </div>
-        <span id="fight-tension-pct" class="fight-tension-pct">20%</span>
-      </div>
-      <div id="fight-status-badge" class="fight-status-badge tired">⚡ CÁ ĐANG ĐUỐI SỨC! NHẤP [Space] KÉO!</div>
-      <button type="button" id="fishing-reel-action-btn" class="fight-reel-btn">🎣 Kéo Cần [Space]</button>
-    </div>
 
     <!-- Center Bottom: Quick Emotes Launcher (Collapsible) -->
     <div class="emote-launcher">
@@ -1687,9 +1667,9 @@
             <h3 class="game-card-title">Cuộc Thi Câu Cá 3D</h3>
             <p class="game-card-desc">Tranh tài tại Vịnh Ngọc Bích 4 cầu gỗ đèn lồng & thác đôi! Tính điểm minh bạch theo Độ hiếm, Cân nặng & Số lượng!</p>
             <div class="game-card-tags">
-              <span class="gtag">✨ Vùng Cá Vàng Bonus</span>
+              <span class="gtag">🎲 Tỉ Lệ Ngẫu Nhiên Công Bằng</span>
               <span class="gtag">⚖️ Điểm Hiếm + Nặng + SL</span>
-              <span class="gtag">🏆 Đấu 3 Đối Thủ AI</span>
+              <span class="gtag">🏆 Tối Đa 8 Cần Thủ (Người/AI)</span>
             </div>
             <button type="button" id="btn-select-fishing-game" class="portal-play-btn btn-fishing-play">
               <span>🎣 Vào Cuộc Thi Câu Cá</span>
@@ -2150,8 +2130,16 @@
         <button type="button" id="ft-setup-exit-x" class="icon-small-btn" title="Quay về Đảo">✕</button>
       </div>
 
+      <!-- Lobby Host & Opponent Matching Bar (4 Anglers max; late joiners wait for next round) -->
+      <div class="ft-lobby-meta-row">
+        <span id="ft-lobby-host-badge" class="ft-host-pill">👑 Bạn là Chủ sảnh</span>
+        <span id="ft-lobby-cap-badge" class="ft-cap-pill">🎣 1/8 Người thật • AI bù slot trống</span>
+      </div>
+      <div id="ft-waiting-match-banner" class="match-waiting-banner" style="display:none;"></div>
+      <div id="ft-lobby-slots-wrap" class="ft-lobby-grid"></div>
+
       <!-- Duration Config -->
-      <div class="ft-setup-section">
+      <div class="ft-setup-section" id="ft-duration-config-wrap">
         <div class="ft-setup-sec-title">⏱️ Thời gian thi đấu (30 giây – 30 phút)</div>
         <div class="ft-time-presets-modal" style="margin-bottom:10px;">
           <button type="button" class="ft-modal-preset" data-sec="60">⚡ 1 phút</button>
@@ -2170,7 +2158,7 @@
       <div class="ft-setup-rules-compact">
         <div><strong>💎 Độ hiếm:</strong> Phổ biến +15đ • Đặc biệt +35đ • Quý hiếm +75đ • Cực phẩm +140đ • Huyền thoại +260đ</div>
         <div><strong>⚖️ Cân nặng:</strong> &lt;1kg (+5đ) • 1–4.9kg (+15đ) • 5–9.9kg (+35đ) • 10–19.9kg (+65đ) • ≥20kg (+110đ)</div>
-        <div><strong>🐟 Số lượng & Thưởng:</strong> +10đ/con • Mốc 5/8/12 con (+40/+80/+150đ) • Đa dạng loài (+15đ từ loài 4) • 👑 Vua Cá Lớn (+50đ) • ✨ Vùng Cá Vàng (+35% Hiếm, +25% Nặng)</div>
+        <div><strong>🐟 Số lượng &amp; Thưởng:</strong> +10đ/con • Mốc 5/8/12 con (+40/+80/+150đ) • Đa dạng loài (+15đ từ loài 4) • 👑 Vua Cá Lớn (+50đ) • 🎲 Random công bằng mọi vị trí</div>
       </div>
 
       <div style="display:flex; gap:10px; justify-content:center; margin-top:14px;">
@@ -2204,9 +2192,6 @@
         <button type="button" id="ft-lb-close-btn" class="ft-lb-x" title="Thu gọn">✕</button>
       </div>
       <div id="ft-lb-rows" class="ft-lb-rows"></div>
-      <div id="ft-hotspot-banner" class="ft-hotspot-banner">
-        ✨ Vùng Cá Vàng: +35% Hiếm & +25% Nặng
-      </div>
     </div>
 
     <!-- Compact Floating Cast Pill at Bottom Edge -->
@@ -2248,7 +2233,7 @@
             <li>Mốc <strong>5 con</strong>: +40đ • <strong>8 con</strong>: +80đ • <strong>12 con</strong>: +150đ</li>
             <li>Đa dạng loài (từ loài thứ 4 trở đi) <strong>+15đ / loài</strong></li>
             <li>🏆 <strong>Vua Cá Lớn</strong> (con nặng nhất giải) <strong>+50 điểm</strong></li>
-            <li>✨ Câu vào <strong>Vùng Cá Vàng</strong>: +35% Hiếm & +25% Nặng!</li>
+            <li>🎲 Tỉ lệ cá hoàn toàn <strong>ngẫu nhiên &amp; công bằng</strong> ở mọi vị trí câu!</li>
           </ul>
         </div>
       </div>
@@ -2365,6 +2350,7 @@
         </div>
 
         <!-- Dynamic Lobby Panel: Solo Slots OR Free-Pick Red/Blue Teams with Full-Slot Lock -->
+        <div id="bomb-waiting-banner" class="match-waiting-banner" style="display:none; margin-bottom:8px;"></div>
         <div id="bomb-lobby-slots-wrap" class="bomb-lobby-wrap"></div>
       </div>
 

@@ -128,16 +128,9 @@ export class FishingTournamentGame {
     this.fishShadows = [];
     this.splashParticles = [];
 
-    // Golden Hotspot state
-    this.hotspot = {
-      active: false,
-      x: 0,
-      z: -6,
-      radius: 4.5,
-      timer: 0,
-      group: null,
-      ringMesh: null
-    };
+    // Fair equal-chance lagoon water everywhere (no hotspot bonus bias)
+    this.hotspot = { active: false, x: 0, z: 0, radius: 0, timer: 0, group: null, ringMesh: null };
+    this.remoteHumanContestants = []; // Synchronized real players in same tournament room
 
     // Walkable arena bounds (4 scenic piers + circular outer timber promenade)
     // Inner crystal lagoon: radius ~13.5m centered at (0, 0), surrounded by circular boardwalk R = 14.2..17.6
@@ -157,7 +150,6 @@ export class FishingTournamentGame {
     this.onRivalCatch = null;
 
     this.buildArena();
-    this.buildHotspotVisual();
     this.buildRivalAnglers();
   }
 
@@ -737,9 +729,8 @@ export class FishingTournamentGame {
     }
   }
 
-  isPointInHotspot(x, z) {
-    if (!this.hotspot.active) return false;
-    return Math.hypot(x - this.hotspot.x, z - this.hotspot.z) <= this.hotspot.radius;
+  isPointInHotspot() {
+    return false;
   }
 
   // =========================================================================
@@ -920,11 +911,16 @@ export class FishingTournamentGame {
     this.phase = 'READY';
     this.timeLeft = this.durationSec || TOURNAMENT_DURATION_SEC;
     this.playerCatches = [];
+    this.remoteHumanContestants = [];
 
     for (const r of this.rivals) {
       r.catches = [];
+      r.isActiveBot = true;
       r.nextCatchTimer = 10 + Math.random() * 9;
-      if (r.char) r.char.setFishing(true);
+      if (r.char) {
+        r.char.group.visible = true;
+        r.char.setFishing(true);
+      }
     }
 
     if (player && player.group) {
@@ -932,11 +928,45 @@ export class FishingTournamentGame {
       player.group.rotation.y = Math.PI;
     }
 
-    this.spawnNewHotspot();
     this.emitHUD();
   }
 
-  resetTournament(player, customDurationSec = null) {
+  configureContestants(humanPeers = [], aiCount = 3) {
+    // Track up to 7 real remote human peers (max 8 players total); remaining AI slots up to 3 use the pier bots
+    this.remoteHumanContestants = (humanPeers || []).map((hp, idx) => ({
+      id: hp.id,
+      name: hp.name || `Cần thủ ${idx + 1}`,
+      emoji: '🎣',
+      isHuman: true,
+      catches: Array.isArray(hp.catches) ? hp.catches : []
+    }));
+
+    const botSlots = Math.max(0, Math.min(this.rivals.length, aiCount));
+    this.rivals.forEach((r, idx) => {
+      r.mappedPeerId = null;
+      if (idx < botSlots) {
+        r.isActiveBot = true;
+        if (r.char) {
+          r.char.group.visible = true;
+          r.char.updateAppearance(r.color, 'none', r.name);
+          r.char.setFishing(true);
+        }
+      } else {
+        r.isActiveBot = false;
+        if (r.char) r.char.group.visible = false;
+      }
+    });
+  }
+
+  syncRemoteHumanCatch(peerId, catches, latestFish = null) {
+    const peer = this.remoteHumanContestants.find(p => p.id === peerId);
+    if (peer) {
+      peer.catches = Array.isArray(catches) ? catches : peer.catches;
+    }
+    this.emitHUD();
+  }
+
+  resetTournament(player, customDurationSec = null, matchConfig = null) {
     if (customDurationSec !== null && customDurationSec !== undefined) {
       this.setDurationSeconds(customDurationSec);
     }
@@ -946,25 +976,51 @@ export class FishingTournamentGame {
 
     for (const r of this.rivals) {
       r.catches = [];
+      r.isActiveBot = true;
+      r.mappedPeerId = null;
       r.nextCatchTimer = 8 + Math.random() * 9;
       if (r.char) {
+        r.char.group.visible = true;
+        r.char.updateAppearance(r.color, 'none', r.name);
         r.char.setFishing(true);
       }
     }
 
-    // Place player at the tip of the South Festival Pier facing the sparkling lagoon & twin waterfalls!
-    if (player && player.group) {
-      player.group.position.set(0, 0, 7.4);
-      player.group.rotation.y = Math.PI; // Facing North (-Z) across the Emerald Lagoon!
+    if (matchConfig && Array.isArray(matchConfig.humanPeers)) {
+      const aiCount = (typeof matchConfig.aiCount === 'number')
+        ? matchConfig.aiCount
+        : Math.max(0, 3 - matchConfig.humanPeers.length);
+      this.configureContestants(matchConfig.humanPeers, aiCount);
+    } else {
+      this.remoteHumanContestants = [];
     }
 
-    this.spawnNewHotspot();
+    // Spread up to 8 human players around piers & circular boardwalk facing the center lagoon
+    const spawnSpots = [
+      { x: 0, z: 7.4, rotY: Math.PI },
+      { x: -10.8, z: 10.8, rotY: Math.PI * 0.75 },
+      { x: 10.8, z: 10.8, rotY: -Math.PI * 0.75 },
+      { x: -15.2, z: 0, rotY: Math.PI * 0.5 },
+      { x: 15.2, z: 0, rotY: -Math.PI * 0.5 },
+      { x: -10.8, z: -10.8, rotY: Math.PI * 0.25 },
+      { x: 10.8, z: -10.8, rotY: -Math.PI * 0.25 },
+      { x: 0, z: 15.2, rotY: Math.PI }
+    ];
+    const slotIdx = (matchConfig && typeof matchConfig.mySlotIndex === 'number')
+      ? (matchConfig.mySlotIndex % spawnSpots.length)
+      : 0;
+    const sp = spawnSpots[slotIdx];
+    if (player && player.group) {
+      player.group.position.set(sp.x, 0, sp.z);
+      player.group.rotation.y = sp.rotY;
+    }
+
     this.emitHUD();
   }
 
   recordPlayerCatch(fish, inHotspot = false) {
     if (this.phase !== 'RUNNING') return null;
-    const caughtCopy = { ...fish, inHotspot };
+    const caughtCopy = { ...fish, inHotspot: false };
     this.playerCatches.push(caughtCopy);
     const pts = calculateFishPoints(caughtCopy);
     this.emitHUD();
@@ -982,9 +1038,26 @@ export class FishingTournamentGame {
   }
 
   getStandings(playerName = 'Bạn') {
+    const rivalEntries = [];
+    for (const peer of (this.remoteHumanContestants || [])) {
+      rivalEntries.push({
+        id: peer.id,
+        name: peer.name,
+        emoji: '👤',
+        isMe: false,
+        isHuman: true,
+        catches: peer.catches || []
+      });
+    }
+    for (const r of this.rivals) {
+      if (r.isActiveBot !== false) {
+        rivalEntries.push({ id: r.id, name: r.name, emoji: r.emoji, isMe: false, isHuman: false, catches: r.catches });
+      }
+    }
+
     const allEntries = [
-      { id: 'player', name: playerName, emoji: '🎣', isMe: true, catches: this.playerCatches },
-      ...this.rivals.map(r => ({ id: r.id, name: r.name, emoji: r.emoji, isMe: false, catches: r.catches }))
+      { id: 'player', name: playerName, emoji: '🎣', isMe: true, isHuman: true, catches: this.playerCatches },
+      ...rivalEntries
     ];
 
     // Find single biggest fish weight across all contestants for the +50pt Biggest Catch Trophy
@@ -1085,23 +1158,6 @@ export class FishingTournamentGame {
       }
     }
 
-    // 6. Golden Hotspot pulse & rotation
-    if (this.hotspot.active && this.hotspot.group) {
-      this.hotspot.timer -= dt;
-      const pulse = 1.0 + Math.sin(this.animTime * 3.6) * 0.08;
-      this.hotspot.ringMesh.scale.setScalar(pulse);
-      this.hotspot.innerRing.scale.setScalar(1.0 + Math.cos(this.animTime * 4.5) * 0.12);
-      for (const s of this.hotspot.sparkles) {
-        const a = s.angle + this.animTime * 1.2;
-        s.mesh.position.x = Math.cos(a) * s.r;
-        s.mesh.position.z = Math.sin(a) * s.r;
-        s.mesh.position.y = 0.15 + ((this.animTime * 0.8 + s.phase) % 1.8);
-      }
-      if (this.hotspot.timer <= 0) {
-        this.spawnNewHotspot();
-      }
-    }
-
     // 7. Splash Particles
     for (let i = this.splashParticles.length - 1; i >= 0; i--) {
       const sp = this.splashParticles[i];
@@ -1117,10 +1173,10 @@ export class FishingTournamentGame {
       }
     }
 
-    // 8. Rival Angler Animations + Catch Simulation
+    // 8. Rival Angler Animations + AI Bot Catch Simulation (human peers report catches via socket!)
     for (const r of this.rivals) {
-      if (r.char) r.char.update(dt);
-      if (this.phase === 'RUNNING') {
+      if (r.char && r.char.group.visible) r.char.update(dt);
+      if (this.phase === 'RUNNING' && r.isActiveBot !== false && !r.mappedPeerId) {
         r.nextCatchTimer -= dt;
         if (r.nextCatchTimer <= 0) {
           // Rival catches a real fish from the same loot pool!

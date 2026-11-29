@@ -801,51 +801,73 @@ function broadcastRoomHost(roomCode) {
   }
 }
 
+// Shared helper: pick Game Host for any minigame lobby in a roomCode
+// Priority 1: Room Host if present in lobby -> Priority 2: Earliest joined lobby member
+function resolveGameLobbyHost(roomCode, playersMap, joinOrder) {
+  const activeIds = Object.keys(playersMap || {});
+  if (activeIds.length === 0) return { gameHostId: null, gameHostName: null, isRoomHost: false };
+  const roomHostInfo = ensureRoomHost(roomCode);
+  if (roomHostInfo && playersMap[roomHostInfo.hostSocketId]) {
+    return {
+      gameHostId: roomHostInfo.hostSocketId,
+      gameHostName: playersMap[roomHostInfo.hostSocketId].name,
+      isRoomHost: true
+    };
+  }
+  const cleanOrder = (joinOrder || []).filter(id => Boolean(playersMap[id]));
+  const chosenId = cleanOrder[0] || activeIds[0];
+  return {
+    gameHostId: chosenId,
+    gameHostName: playersMap[chosenId]?.name || 'Chủ sảnh',
+    isRoomHost: false
+  };
+}
+
 // ==========================================
 // BOMB ARENA 3D MULTIPLAYER LOBBY & TEAM MANAGER
 // ==========================================
-const roomBombLobbies = {}; // roomCode -> { mapId, mode: 'solo'|'team', matchSize: 2|4, players: { [socketId]: {...} }, joinOrder: [] }
+const roomBombLobbies = {}; // roomCode -> { status, mapId, mode, matchSize, seriesRounds, players, joinOrder, waitQueue, activeMatchIds }
 
 function getBombLobby(roomCode) {
   const key = roomCode || 'default';
   if (!roomBombLobbies[key]) {
     roomBombLobbies[key] = {
+      status: 'WAITING', // 'WAITING' | 'RUNNING'
       mapId: 'sakura',
       mode: 'team',
       matchSize: 4, // 2 | 4 | 8
       seriesRounds: 3, // 1 | 3
       players: {},
-      joinOrder: []
+      joinOrder: [],
+      waitQueue: [],
+      activeMatchIds: []
     };
   }
   return roomBombLobbies[key];
 }
 
-// Game Lobby Host Rule:
-// 1. If the Room Host is inside this Bomb Arena lobby -> Room Host controls settings & Start!
-// 2. If the Room Host is NOT in this Bomb Arena -> first player in this Bomb Arena lobby becomes Game Host!
 function getBombGameHost(roomCode) {
   const lobby = getBombLobby(roomCode);
-  const activeIds = Object.keys(lobby.players);
-  if (activeIds.length === 0) return { gameHostId: null, gameHostName: null, isRoomHost: false };
-
-  const roomHostInfo = ensureRoomHost(roomCode);
-  if (roomHostInfo && lobby.players[roomHostInfo.hostSocketId]) {
-    return {
-      gameHostId: roomHostInfo.hostSocketId,
-      gameHostName: lobby.players[roomHostInfo.hostSocketId].name,
-      isRoomHost: true
-    };
-  }
-
-  // Fallback: earliest joined player still inside this Bomb Arena lobby
   lobby.joinOrder = (lobby.joinOrder || []).filter(id => Boolean(lobby.players[id]));
-  const chosenId = lobby.joinOrder[0] || activeIds[0];
-  return {
-    gameHostId: chosenId,
-    gameHostName: lobby.players[chosenId]?.name || 'Chủ sảnh',
-    isRoomHost: false
-  };
+  return resolveGameLobbyHost(roomCode, lobby.players, lobby.joinOrder);
+}
+
+function promoteBombWaitQueue(lobby) {
+  if (!lobby || lobby.status !== 'WAITING') return;
+  lobby.waitQueue = (lobby.waitQueue || []).filter(w => players[w.id] && players[w.id].space === 'bomb_arena');
+  const maxPerTeam = Math.max(1, Math.floor(lobby.matchSize / 2));
+  while (lobby.waitQueue.length > 0 && Object.keys(lobby.players).length < lobby.matchSize) {
+    const next = lobby.waitQueue.shift();
+    if (!next || lobby.players[next.id]) continue;
+    const counts = getBombTeamCounts(lobby);
+    let assignedTeam = null;
+    if (counts.red < maxPerTeam && counts.red <= counts.blue) assignedTeam = 'red';
+    else if (counts.blue < maxPerTeam) assignedTeam = 'blue';
+    else if (counts.red < maxPerTeam) assignedTeam = 'red';
+    lobby.players[next.id] = { ...next, team: assignedTeam };
+    lobby.joinOrder = lobby.joinOrder || [];
+    if (!lobby.joinOrder.includes(next.id)) lobby.joinOrder.push(next.id);
+  }
 }
 
 function getBombTeamCounts(lobby) {
@@ -890,6 +912,7 @@ function serializeBombLobby(roomCode) {
   const hostInfo = getBombGameHost(roomCode);
   return {
     roomCode,
+    status: lobby.status || 'WAITING',
     mapId: lobby.mapId,
     mode: lobby.mode,
     matchSize: lobby.matchSize,
@@ -899,16 +922,37 @@ function serializeBombLobby(roomCode) {
     gameHostId: hostInfo.gameHostId,
     gameHostName: hostInfo.gameHostName,
     gameHostIsRoomHost: hostInfo.isRoomHost,
-    players: lobbyPlayers
+    players: lobbyPlayers,
+    waitQueue: (lobby.waitQueue || []).map(w => ({ id: w.id, name: w.name })),
+    activeMatchIds: lobby.activeMatchIds || []
   };
 }
 
 function removePlayerFromBombLobbies(socketId) {
   for (const rc in roomBombLobbies) {
     const lobby = roomBombLobbies[rc];
+    let changed = false;
     if (lobby.players[socketId]) {
       delete lobby.players[socketId];
       lobby.joinOrder = (lobby.joinOrder || []).filter(id => id !== socketId);
+      changed = true;
+    }
+    if (lobby.waitQueue && lobby.waitQueue.some(w => w.id === socketId)) {
+      lobby.waitQueue = lobby.waitQueue.filter(w => w.id !== socketId);
+      changed = true;
+    }
+    if (lobby.activeMatchIds && lobby.activeMatchIds.includes(socketId)) {
+      lobby.activeMatchIds = lobby.activeMatchIds.filter(id => id !== socketId);
+      if (lobby.status === 'RUNNING' && lobby.activeMatchIds.length === 0) {
+        lobby.status = 'WAITING';
+        promoteBombWaitQueue(lobby);
+      }
+      changed = true;
+    }
+    if (lobby.status === 'WAITING') {
+      promoteBombWaitQueue(lobby);
+    }
+    if (changed) {
       io.to(`private:${rc}:bomb_arena`).emit('bomb-lobby-sync', serializeBombLobby(rc));
     }
   }
@@ -1121,7 +1165,15 @@ const roomRaftLobbies = {};
 
 function getRaftLobbyState(room) {
   if (!roomRaftLobbies[room]) {
-    roomRaftLobbies[room] = { mode: 'solo', slots: {} };
+    roomRaftLobbies[room] = {
+      status: 'WAITING', // 'WAITING' | 'RUNNING'
+      mode: 'solo',
+      slots: {},
+      participants: {},
+      joinOrder: [],
+      waitQueue: [],
+      activeRaceIds: []
+    };
   }
   const lobby = roomRaftLobbies[room];
   for (const k of Object.keys(lobby.slots)) {
@@ -1130,7 +1182,35 @@ function getRaftLobbyState(room) {
       delete lobby.slots[k];
     }
   }
+  for (const id of Object.keys(lobby.participants)) {
+    if (!players[id] || players[id].room !== room) {
+      delete lobby.participants[id];
+    }
+  }
+  lobby.joinOrder = (lobby.joinOrder || []).filter(id => Boolean(lobby.participants[id]));
+  lobby.waitQueue = (lobby.waitQueue || []).filter(w => players[w.id] && players[w.id].room === room);
+  lobby.activeRaceIds = (lobby.activeRaceIds || []).filter(id => players[id] && players[id].room === room);
+  if (lobby.status === 'RUNNING' && lobby.activeRaceIds.length === 0) {
+    lobby.status = 'WAITING';
+  }
   return lobby;
+}
+
+function serializeRaftLobby(room) {
+  const lobby = getRaftLobbyState(room);
+  const rc = players[Object.keys(lobby.participants)[0]]?.roomCode || room.split(':')[1] || 'default';
+  const hostInfo = resolveGameLobbyHost(rc, lobby.participants, lobby.joinOrder);
+  return {
+    status: lobby.status || 'WAITING',
+    mode: lobby.mode,
+    slots: lobby.slots,
+    participants: Object.values(lobby.participants),
+    waitQueue: lobby.waitQueue,
+    activeRaceIds: lobby.activeRaceIds,
+    gameHostId: hostInfo.gameHostId,
+    gameHostName: hostInfo.gameHostName,
+    gameHostIsRoomHost: hostInfo.isRoomHost
+  };
 }
 
 function releaseRaftSlotIfHolder(socketId, room) {
@@ -1143,8 +1223,151 @@ function releaseRaftSlotIfHolder(socketId, room) {
       changed = true;
     }
   }
+  if (lobby.participants && lobby.participants[socketId]) {
+    delete lobby.participants[socketId];
+    changed = true;
+  }
+  if (lobby.joinOrder) {
+    lobby.joinOrder = lobby.joinOrder.filter(id => id !== socketId);
+  }
+  if (lobby.waitQueue && lobby.waitQueue.some(w => w.id === socketId)) {
+    lobby.waitQueue = lobby.waitQueue.filter(w => w.id !== socketId);
+    changed = true;
+  }
+  if (lobby.activeRaceIds && lobby.activeRaceIds.includes(socketId)) {
+    lobby.activeRaceIds = lobby.activeRaceIds.filter(id => id !== socketId);
+    if (lobby.status === 'RUNNING' && lobby.activeRaceIds.length === 0) {
+      lobby.status = 'WAITING';
+      // Promote waiting players when race ends/empties
+      const waitList = lobby.waitQueue.splice(0);
+      for (const w of waitList) {
+        if (players[w.id] && players[w.id].room === room) {
+          lobby.participants[w.id] = { id: w.id, name: w.name };
+          if (!lobby.joinOrder.includes(w.id)) lobby.joinOrder.push(w.id);
+        }
+      }
+    }
+    changed = true;
+  }
   if (changed) {
-    io.to(room).emit('raft-lobby-sync', getRaftLobbyState(room));
+    io.to(room).emit('raft-lobby-sync', serializeRaftLobby(room));
+  }
+}
+
+// ==========================================
+// FISHING TOURNAMENT 3D MULTIPLAYER LOBBY & MATCH MANAGER
+// ==========================================
+const roomFTLobbies = {}; // roomCode -> { status, durationSec, players, joinOrder, waitQueue, activeMatchIds, endsAt, matchTimer }
+const MAX_FT_PLAYERS = 8;
+
+function getFTLobby(roomCode) {
+  const key = roomCode || 'default';
+  if (!roomFTLobbies[key]) {
+    roomFTLobbies[key] = {
+      status: 'WAITING', // 'WAITING' | 'RUNNING'
+      durationSec: 150,
+      players: {}, // [socketId]: { id, name, catches: [] }
+      joinOrder: [],
+      waitQueue: [], // [{ id, name }]
+      activeMatchIds: [],
+      endsAt: 0,
+      matchTimer: null
+    };
+  }
+  return roomFTLobbies[key];
+}
+
+function getFTGameHost(roomCode) {
+  const lobby = getFTLobby(roomCode);
+  lobby.joinOrder = (lobby.joinOrder || []).filter(id => Boolean(lobby.players[id]));
+  return resolveGameLobbyHost(roomCode, lobby.players, lobby.joinOrder);
+}
+
+function serializeFTLobby(roomCode) {
+  const lobby = getFTLobby(roomCode);
+  const hostInfo = getFTGameHost(roomCode);
+  const islandCount = Object.values(players).filter(x => x.roomCode === roomCode).length || 1;
+  const remainingSec = lobby.status === 'RUNNING' && lobby.endsAt > 0
+    ? Math.max(0, Math.ceil((lobby.endsAt - Date.now()) / 1000))
+    : lobby.durationSec;
+  return {
+    roomCode,
+    status: lobby.status,
+    durationSec: lobby.durationSec,
+    remainingSec,
+    endsAt: lobby.endsAt,
+    islandCount,
+    maxPlayers: MAX_FT_PLAYERS,
+    gameHostId: hostInfo.gameHostId,
+    gameHostName: hostInfo.gameHostName,
+    gameHostIsRoomHost: hostInfo.isRoomHost,
+    players: Object.values(lobby.players).map(pl => ({ id: pl.id, name: pl.name, catches: pl.catches || [] })),
+    waitQueue: (lobby.waitQueue || []).map(w => ({ id: w.id, name: w.name })),
+    activeMatchIds: lobby.activeMatchIds || []
+  };
+}
+
+function promoteFTWaitQueue(lobby, roomCode) {
+  if (!lobby || lobby.status !== 'WAITING') return;
+  lobby.waitQueue = (lobby.waitQueue || []).filter(w => players[w.id] && players[w.id].space === 'fishing_tournament');
+  while (lobby.waitQueue.length > 0 && Object.keys(lobby.players).length < MAX_FT_PLAYERS) {
+    const next = lobby.waitQueue.shift();
+    if (!next || lobby.players[next.id]) continue;
+    lobby.players[next.id] = { id: next.id, name: next.name, catches: [] };
+    lobby.joinOrder = lobby.joinOrder || [];
+    if (!lobby.joinOrder.includes(next.id)) lobby.joinOrder.push(next.id);
+  }
+}
+
+function endFTMatch(roomCode, earlyEndedByName = null) {
+  const lobby = getFTLobby(roomCode);
+  if (lobby.matchTimer) {
+    clearTimeout(lobby.matchTimer);
+    lobby.matchTimer = null;
+  }
+  if (lobby.status !== 'RUNNING') return;
+  lobby.status = 'WAITING';
+  lobby.endsAt = 0;
+  const endedPlayers = Object.values(lobby.players).map(pl => ({ id: pl.id, name: pl.name, catches: pl.catches || [] }));
+  lobby.activeMatchIds = [];
+  for (const id in lobby.players) {
+    lobby.players[id].catches = [];
+  }
+  promoteFTWaitQueue(lobby, roomCode);
+  io.to(`private:${roomCode}:fishing_tournament`).emit('ft-match-ended', {
+    endedBy: earlyEndedByName,
+    players: endedPlayers
+  });
+  io.to(`private:${roomCode}:fishing_tournament`).emit('ft-lobby-sync', serializeFTLobby(roomCode));
+}
+
+function removePlayerFromFTLobbies(socketId) {
+  for (const rc in roomFTLobbies) {
+    const lobby = roomFTLobbies[rc];
+    let changed = false;
+    if (lobby.players[socketId]) {
+      delete lobby.players[socketId];
+      lobby.joinOrder = (lobby.joinOrder || []).filter(id => id !== socketId);
+      changed = true;
+    }
+    if (lobby.waitQueue && lobby.waitQueue.some(w => w.id === socketId)) {
+      lobby.waitQueue = lobby.waitQueue.filter(w => w.id !== socketId);
+      changed = true;
+    }
+    if (lobby.activeMatchIds && lobby.activeMatchIds.includes(socketId)) {
+      lobby.activeMatchIds = lobby.activeMatchIds.filter(id => id !== socketId);
+      if (lobby.status === 'RUNNING' && lobby.activeMatchIds.length === 0) {
+        endFTMatch(rc);
+        return;
+      }
+      changed = true;
+    }
+    if (lobby.status === 'WAITING') {
+      promoteFTWaitQueue(lobby, rc);
+    }
+    if (changed) {
+      io.to(`private:${rc}:fishing_tournament`).emit('ft-lobby-sync', serializeFTLobby(rc));
+    }
   }
 }
 
@@ -1404,6 +1627,9 @@ io.on('connection', (socket) => {
     socket.to(oldRoom).emit('webrtc-peer-left', { id: socket.id });
     if (p.space === 'bomb_arena' && targetConfig.space !== 'bomb_arena') {
       removePlayerFromBombLobbies(socket.id);
+    }
+    if (p.space === 'fishing_tournament' && targetConfig.space !== 'fishing_tournament') {
+      removePlayerFromFTLobbies(socket.id);
     }
 
     players[socket.id].room = newRoom;
@@ -1899,21 +2125,71 @@ io.on('connection', (socket) => {
     socket.emit('study-leaderboard-sync', leaderboard);
   });
 
-  // Raft Racing Multiplayer Lobby & Tandem Duo Sync
+  // Raft Racing Multiplayer Lobby, Capacity, Host Authority, Running-Wait & Tandem Duo Sync
+  function syncPlayerIntoRaftLobby(socketId) {
+    const p = players[socketId];
+    if (!p || p.space !== 'raft_race') return null;
+    const room = p.room;
+    const lobby = getRaftLobbyState(room);
+    const maxCap = lobby.mode === 'duo' ? 8 : 4;
+    if (!lobby.participants[socketId]) {
+      const alreadyQueued = lobby.waitQueue.some(w => w.id === socketId);
+      if (lobby.status === 'RUNNING' || Object.keys(lobby.participants).length >= maxCap) {
+        if (!alreadyQueued) {
+          lobby.waitQueue.push({ id: socketId, name: p.displayName || p.name || 'Người chơi' });
+        }
+      } else {
+        lobby.participants[socketId] = { id: socketId, name: p.displayName || p.name || 'Người chơi' };
+        if (!lobby.joinOrder.includes(socketId)) lobby.joinOrder.push(socketId);
+      }
+    } else {
+      lobby.participants[socketId].name = p.displayName || p.name || lobby.participants[socketId].name;
+    }
+    return lobby;
+  }
+
   socket.on('raft-lobby-get', () => {
     const p = players[socket.id];
     if (!p) return;
-    socket.emit('raft-lobby-sync', getRaftLobbyState(p.room));
+    syncPlayerIntoRaftLobby(socket.id);
+    const payload = serializeRaftLobby(p.room);
+    io.to(p.room).emit('raft-lobby-sync', payload);
+    socket.emit('raft-lobby-sync', payload);
   });
 
   socket.on('raft-team-select', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
     const room = p.room;
-    const lobby = getRaftLobbyState(room);
-    const mode = data.mode === 'duo' ? 'duo' : 'solo';
+    const lobby = syncPlayerIntoRaftLobby(socket.id) || getRaftLobbyState(room);
+    if (lobby.status === 'RUNNING') {
+      socket.emit('room-permission-error', {
+        message: '⏳ Cuộc đua đang diễn ra! Vui lòng chờ hết trận rồi vào lượt tiếp theo.'
+      });
+      socket.emit('raft-lobby-sync', serializeRaftLobby(room));
+      return;
+    }
+    if (!lobby.participants[socket.id]) {
+      socket.emit('room-permission-error', {
+        message: '⏳ Bàn đua hiện đã đủ người — bạn đang ở hàng chờ lượt kế tiếp!'
+      });
+      socket.emit('raft-lobby-sync', serializeRaftLobby(room));
+      return;
+    }
+
+    const reqMode = data.mode === 'duo' ? 'duo' : 'solo';
+    const rc = p.roomCode || 'default';
+    const hostInfo = resolveGameLobbyHost(rc, lobby.participants, lobby.joinOrder);
+    let finalMode = lobby.mode;
+    if (reqMode !== lobby.mode) {
+      if (!hostInfo.gameHostId || hostInfo.gameHostId === socket.id) {
+        finalMode = reqMode;
+        lobby.slots = {}; // Reset slots cleanly when mode switches
+      }
+    }
+
     const team = ['red', 'blue', 'yellow', 'green'].includes(data.team) ? data.team : 'red';
-    const role = (mode === 'solo') ? 'solo' : (data.role === 'right' ? 'right' : 'left');
+    const role = (finalMode === 'solo') ? 'solo' : (data.role === 'right' ? 'right' : 'left');
     const slotKey = `${team}:${role}`;
 
     const existing = lobby.slots[slotKey];
@@ -1921,7 +2197,7 @@ io.on('connection', (socket) => {
       socket.emit('room-permission-error', {
         message: `🔒 Vị trí này đã có ${existing.name} chọn rồi! Hãy chọn bên còn lại hoặc đội khác.`
       });
-      socket.emit('raft-lobby-sync', lobby);
+      socket.emit('raft-lobby-sync', serializeRaftLobby(room));
       return;
     }
 
@@ -1931,14 +2207,14 @@ io.on('connection', (socket) => {
         delete lobby.slots[k];
       }
     }
-    lobby.mode = mode;
+    lobby.mode = finalMode;
     lobby.slots[slotKey] = {
       socketId: socket.id,
       name: p.displayName || p.name || 'Người chơi',
       team,
       role
     };
-    io.to(room).emit('raft-lobby-sync', lobby);
+    io.to(room).emit('raft-lobby-sync', serializeRaftLobby(room));
   });
 
   socket.on('raft-paddle', (data = {}) => {
@@ -1978,14 +2254,211 @@ io.on('connection', (socket) => {
     const p = players[socket.id];
     if (!p) return;
     const lobby = getRaftLobbyState(p.room);
-    io.to(p.room).emit('raft-race-started', {
+    if (lobby.status === 'RUNNING') {
+      socket.emit('room-permission-error', {
+        message: '⏳ Cuộc đua đang diễn ra! Vui lòng chờ hết trận rồi vào lượt tiếp theo.'
+      });
+      socket.emit('raft-lobby-sync', serializeRaftLobby(p.room));
+      return;
+    }
+    const rc = p.roomCode || 'default';
+    const hostInfo = resolveGameLobbyHost(rc, lobby.participants, lobby.joinOrder);
+    if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
+      socket.emit('room-permission-error', {
+        message: `👑 Đang chờ ${hostInfo.isRoomHost ? 'Chủ phòng' : 'Chủ sảnh game'} (${hostInfo.gameHostName}) bấm Bắt Đầu!`
+      });
+      return;
+    }
+
+    lobby.status = 'RUNNING';
+    const participantIds = Object.keys(lobby.participants);
+    lobby.activeRaceIds = participantIds.length > 0 ? participantIds : [socket.id];
+
+    const startPayload = {
       ...data,
       starterId: socket.id,
       slots: lobby.slots
+    };
+    lobby.activeRaceIds.forEach((pid) => {
+      io.to(pid).emit('raft-race-started', startPayload);
+    });
+    io.to(p.room).emit('raft-lobby-sync', serializeRaftLobby(p.room));
+  });
+
+  socket.on('raft-race-finished', () => {
+    const p = players[socket.id];
+    if (!p) return;
+    const room = p.room;
+    const lobby = getRaftLobbyState(room);
+    if (lobby.status === 'RUNNING') {
+      lobby.status = 'WAITING';
+      lobby.activeRaceIds = [];
+      const maxCap = lobby.mode === 'duo' ? 8 : 4;
+      while (lobby.waitQueue.length > 0 && Object.keys(lobby.participants).length < maxCap) {
+        const next = lobby.waitQueue.shift();
+        if (next && players[next.id] && players[next.id].room === room && !lobby.participants[next.id]) {
+          lobby.participants[next.id] = { id: next.id, name: next.name };
+          if (!lobby.joinOrder.includes(next.id)) lobby.joinOrder.push(next.id);
+        }
+      }
+      io.to(room).emit('raft-lobby-sync', serializeRaftLobby(room));
+    }
+  });
+
+  // ==========================================
+  // FISHING TOURNAMENT 3D MULTIPLAYER LOBBY & MATCH SYNC
+  // ==========================================
+  socket.on('ft-lobby-join', () => {
+    const p = players[socket.id];
+    if (!p) return;
+    const rc = p.roomCode || 'default';
+    const lobby = getFTLobby(rc);
+    // Prune anyone who left fishing_tournament
+    for (const id of Object.keys(lobby.players)) {
+      if (!players[id] || players[id].roomCode !== rc || players[id].space !== 'fishing_tournament') {
+        delete lobby.players[id];
+      }
+    }
+    lobby.joinOrder = (lobby.joinOrder || []).filter(id => Boolean(lobby.players[id]));
+    lobby.waitQueue = (lobby.waitQueue || []).filter(w => players[w.id] && players[w.id].roomCode === rc && players[w.id].space === 'fishing_tournament');
+
+    if (!lobby.players[socket.id]) {
+      const queued = lobby.waitQueue.some(w => w.id === socket.id);
+      if (lobby.status === 'RUNNING' || Object.keys(lobby.players).length >= MAX_FT_PLAYERS) {
+        if (!queued) {
+          lobby.waitQueue.push({ id: socket.id, name: p.name || 'Cần thủ' });
+        }
+      } else {
+        lobby.players[socket.id] = {
+          id: socket.id,
+          name: p.name || 'Cần thủ',
+          catches: []
+        };
+        if (!lobby.joinOrder.includes(socket.id)) lobby.joinOrder.push(socket.id);
+      }
+    } else {
+      lobby.players[socket.id].name = p.name || lobby.players[socket.id].name;
+    }
+
+    const payload = serializeFTLobby(rc);
+    io.to(`private:${rc}:fishing_tournament`).emit('ft-lobby-sync', payload);
+    socket.emit('ft-lobby-sync', payload);
+  });
+
+  socket.on('ft-lobby-config', (data = {}) => {
+    const p = players[socket.id];
+    if (!p) return;
+    const rc = p.roomCode || 'default';
+    const lobby = getFTLobby(rc);
+    if (lobby.status === 'RUNNING') {
+      socket.emit('ft-lobby-error', { message: '⏳ Cuộc thi đang diễn ra, không thể đổi cài đặt lúc này!' });
+      socket.emit('ft-lobby-sync', serializeFTLobby(rc));
+      return;
+    }
+    const hostInfo = getFTGameHost(rc);
+    if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
+      socket.emit('ft-lobby-error', {
+        message: `👑 Chỉ ${hostInfo.isRoomHost ? 'Chủ phòng' : 'Chủ sảnh game'} (${hostInfo.gameHostName}) mới có quyền chỉnh thời gian!`
+      });
+      socket.emit('ft-lobby-sync', serializeFTLobby(rc));
+      return;
+    }
+    const sec = parseInt(data.durationSec, 10);
+    if (!isNaN(sec)) {
+      lobby.durationSec = Math.max(30, Math.min(1800, sec));
+    }
+    io.to(`private:${rc}:fishing_tournament`).emit('ft-lobby-sync', serializeFTLobby(rc));
+  });
+
+  socket.on('ft-match-start', (data = {}) => {
+    const p = players[socket.id];
+    if (!p) {
+      const fallbackSec = Math.max(30, Math.min(1800, parseInt(data.durationSec, 10) || 150));
+      socket.emit('ft-match-started', { durationSec: fallbackSec, players: [], startedBy: 'Bạn' });
+      return;
+    }
+    const rc = p.roomCode || 'default';
+    const lobby = getFTLobby(rc);
+    if (lobby.status === 'RUNNING') {
+      socket.emit('ft-lobby-error', { message: '⏳ Cuộc thi câu cá đang diễn ra! Vui lòng chờ hết giờ.' });
+      socket.emit('ft-lobby-sync', serializeFTLobby(rc));
+      return;
+    }
+    const hostInfo = getFTGameHost(rc);
+    if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
+      socket.emit('ft-lobby-error', {
+        message: `👑 Đang chờ ${hostInfo.isRoomHost ? 'Chủ phòng' : 'Chủ sảnh game'} (${hostInfo.gameHostName}) bấm Bắt Đầu!`
+      });
+      return;
+    }
+    if (!lobby.players[socket.id]) {
+      socket.emit('ft-lobby-error', { message: '⏳ Bạn đang ở hàng chờ lượt sau!' });
+      return;
+    }
+
+    const reqSec = parseInt(data.durationSec, 10);
+    if (!isNaN(reqSec)) {
+      lobby.durationSec = Math.max(30, Math.min(1800, reqSec));
+    }
+    lobby.status = 'RUNNING';
+    lobby.activeMatchIds = Object.keys(lobby.players);
+    for (const id in lobby.players) {
+      lobby.players[id].catches = [];
+    }
+    lobby.endsAt = Date.now() + lobby.durationSec * 1000;
+    if (lobby.matchTimer) clearTimeout(lobby.matchTimer);
+    lobby.matchTimer = setTimeout(() => endFTMatch(rc), lobby.durationSec * 1000 + 800);
+
+    const startPayload = {
+      durationSec: lobby.durationSec,
+      endsAt: lobby.endsAt,
+      startedBy: p.name || 'Chủ sảnh',
+      players: Object.values(lobby.players).map(pl => ({ id: pl.id, name: pl.name, catches: [] }))
+    };
+    lobby.activeMatchIds.forEach((pid) => {
+      io.to(pid).emit('ft-match-started', startPayload);
+    });
+    io.to(`private:${rc}:fishing_tournament`).emit('ft-lobby-sync', serializeFTLobby(rc));
+  });
+
+  socket.on('ft-player-catch', (data = {}) => {
+    const p = players[socket.id];
+    if (!p || p.space !== 'fishing_tournament') return;
+    const rc = p.roomCode || 'default';
+    const lobby = getFTLobby(rc);
+    if (lobby.status !== 'RUNNING' || !lobby.players[socket.id]) return;
+    if (Array.isArray(data.catches)) {
+      lobby.players[socket.id].catches = data.catches.slice(0, 120);
+    }
+    socket.to(`private:${rc}:fishing_tournament`).emit('ft-remote-catch', {
+      id: socket.id,
+      name: p.name || 'Cần thủ',
+      catches: lobby.players[socket.id].catches,
+      latestFish: data.latestFish || null
     });
   });
 
-  // Bomb Arena 3D Multiplayer Lobby, Free Team Picking, Game Host Fallback & Seeded Match Sync
+  socket.on('ft-match-finish', (data = {}) => {
+    const p = players[socket.id];
+    if (!p) return;
+    const rc = p.roomCode || 'default';
+    const lobby = getFTLobby(rc);
+    if (lobby.status !== 'RUNNING') return;
+    const hostInfo = getFTGameHost(rc);
+    if (data.early) {
+      if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
+        socket.emit('ft-lobby-error', {
+          message: `👑 Chỉ ${hostInfo.isRoomHost ? 'Chủ phòng' : 'Chủ sảnh game'} (${hostInfo.gameHostName}) mới kết thúc sớm được!`
+        });
+        return;
+      }
+      endFTMatch(rc, p.name || 'Chủ sảnh');
+    } else if (Date.now() >= (lobby.endsAt - 1500)) {
+      endFTMatch(rc, null);
+    }
+  });
+
+  // Bomb Arena 3D Multiplayer Lobby, Free Team Picking, Running-Wait, Game Host Fallback & Seeded Match Sync
   socket.on('bomb-lobby-join', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
@@ -1994,22 +2467,36 @@ io.on('connection', (socket) => {
     const maxPerTeam = Math.max(1, Math.floor(lobby.matchSize / 2));
 
     if (!lobby.players[socket.id]) {
-      const counts = getBombTeamCounts(lobby);
-      let assignedTeam = null;
-      if (counts.red < maxPerTeam && counts.red <= counts.blue) assignedTeam = 'red';
-      else if (counts.blue < maxPerTeam) assignedTeam = 'blue';
-      else if (counts.red < maxPerTeam) assignedTeam = 'red';
+      const queued = (lobby.waitQueue || []).some(w => w.id === socket.id);
+      if (lobby.status === 'RUNNING' || Object.keys(lobby.players).length >= lobby.matchSize) {
+        if (!queued) {
+          lobby.waitQueue = lobby.waitQueue || [];
+          lobby.waitQueue.push({
+            id: socket.id,
+            name: p.name || 'Người chơi',
+            color: p.color || '#ff758c',
+            species: p.species || 'chibi_girl',
+            accessory: p.accessory || 'none'
+          });
+        }
+      } else {
+        const counts = getBombTeamCounts(lobby);
+        let assignedTeam = null;
+        if (counts.red < maxPerTeam && counts.red <= counts.blue) assignedTeam = 'red';
+        else if (counts.blue < maxPerTeam) assignedTeam = 'blue';
+        else if (counts.red < maxPerTeam) assignedTeam = 'red';
 
-      lobby.players[socket.id] = {
-        id: socket.id,
-        name: p.name || 'Người chơi',
-        team: assignedTeam,
-        color: p.color || '#ff758c',
-        species: p.species || 'chibi_girl',
-        accessory: p.accessory || 'none'
-      };
-      lobby.joinOrder = lobby.joinOrder || [];
-      if (!lobby.joinOrder.includes(socket.id)) lobby.joinOrder.push(socket.id);
+        lobby.players[socket.id] = {
+          id: socket.id,
+          name: p.name || 'Người chơi',
+          team: assignedTeam,
+          color: p.color || '#ff758c',
+          species: p.species || 'chibi_girl',
+          accessory: p.accessory || 'none'
+        };
+        lobby.joinOrder = lobby.joinOrder || [];
+        if (!lobby.joinOrder.includes(socket.id)) lobby.joinOrder.push(socket.id);
+      }
     } else {
       lobby.players[socket.id].name = p.name || lobby.players[socket.id].name;
     }
@@ -2024,6 +2511,11 @@ io.on('connection', (socket) => {
     if (!p) return;
     const rc = p.roomCode || 'default';
     const lobby = getBombLobby(rc);
+    if (lobby.status === 'RUNNING') {
+      socket.emit('bomb-lobby-error', { message: '⏳ Trận đấu đang diễn ra, vui lòng chờ hết trận!' });
+      socket.emit('bomb-lobby-sync', serializeBombLobby(rc));
+      return;
+    }
     const hostInfo = getBombGameHost(rc);
 
     if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
@@ -2042,7 +2534,24 @@ io.on('connection', (socket) => {
     }
     if (data.matchSize === 2 || data.matchSize === 4 || data.matchSize === 8) {
       lobby.matchSize = data.matchSize;
+      // Move overflow players to waitQueue if shrinking size
+      lobby.joinOrder = (lobby.joinOrder || []).filter(id => Boolean(lobby.players[id]));
+      while (Object.keys(lobby.players).length > lobby.matchSize) {
+        const overflowId = lobby.joinOrder.pop();
+        if (!overflowId || !lobby.players[overflowId]) break;
+        const removed = lobby.players[overflowId];
+        delete lobby.players[overflowId];
+        lobby.waitQueue = lobby.waitQueue || [];
+        lobby.waitQueue.unshift({
+          id: removed.id,
+          name: removed.name,
+          color: removed.color,
+          species: removed.species,
+          accessory: removed.accessory
+        });
+      }
       rebalanceBombTeams(lobby);
+      promoteBombWaitQueue(lobby);
     }
     if (data.seriesRounds === 1 || data.seriesRounds === 3) {
       lobby.seriesRounds = data.seriesRounds;
@@ -2056,21 +2565,19 @@ io.on('connection', (socket) => {
     if (!p) return;
     const rc = p.roomCode || 'default';
     const lobby = getBombLobby(rc);
+    if (lobby.status === 'RUNNING') {
+      socket.emit('bomb-lobby-error', { message: '⏳ Trận đấu đang diễn ra, vui lòng chờ hết trận!' });
+      socket.emit('bomb-lobby-sync', serializeBombLobby(rc));
+      return;
+    }
+    if (!lobby.players[socket.id]) {
+      socket.emit('bomb-lobby-error', { message: '⏳ Bàn đấu đã đủ người — bạn đang ở hàng chờ lượt kế tiếp!' });
+      socket.emit('bomb-lobby-sync', serializeBombLobby(rc));
+      return;
+    }
+
     const targetTeam = data.team === 'blue' ? 'blue' : 'red';
     const maxPerTeam = Math.max(1, Math.floor(lobby.matchSize / 2));
-
-    if (!lobby.players[socket.id]) {
-      lobby.players[socket.id] = {
-        id: socket.id,
-        name: p.name || 'Người chơi',
-        team: null,
-        color: p.color || '#ff758c',
-        species: p.species || 'chibi_girl',
-        accessory: p.accessory || 'none'
-      };
-      lobby.joinOrder = lobby.joinOrder || [];
-      if (!lobby.joinOrder.includes(socket.id)) lobby.joinOrder.push(socket.id);
-    }
 
     const me = lobby.players[socket.id];
     if (me.team === targetTeam) {
@@ -2118,6 +2625,11 @@ io.on('connection', (socket) => {
 
     const rc = p.roomCode || 'default';
     const lobby = getBombLobby(rc);
+    if (lobby.status === 'RUNNING' && !data.isNextRound) {
+      socket.emit('bomb-lobby-error', { message: '⏳ Trận đấu đang diễn ra! Vui lòng chờ hết trận.' });
+      socket.emit('bomb-lobby-sync', serializeBombLobby(rc));
+      return;
+    }
     const hostInfo = getBombGameHost(rc);
 
     if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
@@ -2137,6 +2649,10 @@ io.on('connection', (socket) => {
       lobby.seriesRounds = data.seriesRounds;
     }
 
+    lobby.status = 'RUNNING';
+    const participantIds = Object.keys(lobby.players);
+    lobby.activeMatchIds = participantIds.length > 0 ? participantIds : [socket.id];
+
     const resolvedMapId = lobby.mapId === 'random'
       ? allMaps[Math.floor(Math.random() * allMaps.length)]
       : lobby.mapId;
@@ -2151,9 +2667,24 @@ io.on('connection', (socket) => {
       startedBy: p.name || 'Chủ sảnh'
     };
 
-    // Always deliver directly to starter AND broadcast to everyone else in the bomb_arena room!
-    socket.emit('bomb-match-started', payload);
-    socket.to(`private:${rc}:bomb_arena`).emit('bomb-match-started', payload);
+    // Deliver start event ONLY to active match participants; spectators in waitQueue receive RUNNING sync
+    lobby.activeMatchIds.forEach((pid) => {
+      io.to(pid).emit('bomb-match-started', payload);
+    });
+    io.to(`private:${rc}:bomb_arena`).emit('bomb-lobby-sync', serializeBombLobby(rc));
+  });
+
+  socket.on('bomb-match-ended', () => {
+    const p = players[socket.id];
+    if (!p) return;
+    const rc = p.roomCode || 'default';
+    const lobby = getBombLobby(rc);
+    if (lobby.status === 'RUNNING') {
+      lobby.status = 'WAITING';
+      lobby.activeMatchIds = [];
+      promoteBombWaitQueue(lobby);
+      io.to(`private:${rc}:bomb_arena`).emit('bomb-lobby-sync', serializeBombLobby(rc));
+    }
   });
 
   // Ultra-lightweight WebSocket RTT Ping Probe
@@ -2202,6 +2733,7 @@ io.on('connection', (socket) => {
       console.log(`[-] ${p.name} rời phòng`);
       delete players[socket.id];
       removePlayerFromBombLobbies(socket.id);
+      removePlayerFromFTLobbies(socket.id);
       if (oldRoomCode) broadcastRoomHost(oldRoomCode);
     }
   });

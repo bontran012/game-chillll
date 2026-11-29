@@ -2560,6 +2560,9 @@ export class RaftRaceGame {
   }
 
   showRaceResults() {
+    if (this.game && typeof this.game.onRaftRaceFinished === 'function') {
+      this.game.onRaftRaceFinished();
+    }
     const modal = document.getElementById('raft-results-modal');
     if (!modal) return;
     modal.style.display = 'flex';
