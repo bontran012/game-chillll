@@ -762,8 +762,24 @@ export function createUserRoom(username, space, customRoomCode = null) {
     user.rooms = { island: null, study: null, lounge: null };
   }
 
-  // Clean room code & enforce unique ownership across users
   let cleanCode = (customRoomCode || '').trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '');
+
+  // Enforce "create once per space": if this space already has an assigned permanent room, do NOT overwrite it!
+  if (user.rooms[validSpace]) {
+    const existingRoom = user.rooms[validSpace];
+    if (cleanCode && cleanCode !== existingRoom) {
+      throw new Error(`Bạn đã tạo phòng [${existingRoom}] cho không gian này rồi — mỗi không gian chỉ tạo 1 lần!`);
+    }
+    return {
+      success: true,
+      alreadyExists: true,
+      space: validSpace,
+      roomCode: existingRoom,
+      rooms: user.rooms
+    };
+  }
+
+  // Clean room code & enforce unique ownership across users
   if (cleanCode) {
     const existingOwner = getRoomOwnerUsername(cleanCode);
     if (existingOwner && existingOwner !== cleanUsername) {

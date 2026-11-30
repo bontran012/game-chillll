@@ -381,7 +381,7 @@
               <span class="lobby-input-icon">🏷️</span>
               <input type="text" id="create-room-code-input" class="text-input" placeholder="Mã phòng (VD: chill-4821, team-lop-12...)" maxlength="24">
             </div>
-            <div class="private-field-hint">💡 Bạn bè có thể nhập mã này hoặc click link bạn chia sẻ để vào cùng phòng!</div>
+            <div id="create-room-hint" class="private-field-hint">💡 Bạn bè có thể nhập mã này hoặc click link bạn chia sẻ để vào cùng phòng!</div>
           </div>
 
           <button type="button" id="lobby-create-room-btn" class="submit-btn lobby-action-main-btn" style="margin-top: 8px;">
@@ -406,11 +406,16 @@
         </div>
       </div>
 
-      <!-- User's Saved 3 Rooms (Mandatory & Direct Entry) -->
+      <!-- Guest Notice (Shown ONLY when playing without registration) -->
+      <div id="lobby-guest-notice" style="display: none; margin-top: 10px; padding: 10px 14px; border-radius: 14px; background: #fff7ed; border: 1.5px solid #fed7aa; font-size: 12.5px; color: #9a3412; line-height: 1.45;">
+        👤 <strong>Bạn đang chơi chế độ Khách (chưa đăng ký):</strong> Phòng tạo mới chỉ dùng tạm trong phiên hiện tại. Hãy <strong>Đăng ký tài khoản</strong> để sở hữu phòng riêng cố định!
+      </div>
+
+      <!-- User's Saved Rooms (1 permanent room per space, max 2 spaces: Thư Viện & Đảo) -->
       <div id="user-saved-rooms-box" class="saved-rooms-card" style="margin-top: 10px; display: none;">
         <div class="saved-rooms-header">
-          <div style="font-weight: 700; font-size: 13px; color: #2b7a78;">🏠 PHÒNG RIÊNG CỦA BẠN (Tối đa 2/2 phòng)</div>
-          <span id="saved-rooms-count" class="badge-tag">2 phòng</span>
+          <div id="saved-rooms-header-title" style="font-weight: 700; font-size: 13px; color: #2b7a78;">🏠 PHÒNG RIÊNG CỦA BẠN (0/2 phòng)</div>
+          <span id="saved-rooms-count" class="badge-tag">0/2 phòng</span>
         </div>
         <div class="saved-rooms-list">
           <div class="saved-room-row">

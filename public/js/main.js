@@ -732,6 +732,7 @@ class CozyGame {
         }
 
         this.currentUser = data.user;
+        this._hydratedForUsername = null;
         this.resetStudyIntroForNewLogin();
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
 
@@ -786,18 +787,10 @@ class CozyGame {
         }
 
         this.currentUser = data.user;
+        this._hydratedForUsername = null;
         this.resetStudyIntroForNewLogin();
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
-        this.openRoomLobby({
-          username: data.user.username,
-          name: data.user.displayName,
-          color: data.user.color,
-          accessory: data.user.accessory,
-          species: data.user.species || species,
-          outfitType: data.user.outfitType || species,
-          avatarModel: data.user.avatarModel || species,
-          gender: data.user.gender || gender
-        });
+        this.openRoomLobby(this.buildUserGameConfig(data.user));
       } catch (err) {
         showAlert('Lỗi kết nối máy chủ: ' + err.message, 'error');
       }
@@ -809,7 +802,15 @@ class CozyGame {
         const cuteNames = ['Mai Anh', 'Phương Thảo', 'Khánh Linh', 'Bảo Ngọc', 'Minh Châu', 'Hà My', 'Quỳnh Anh'];
         const randomName = cuteNames[Math.floor(Math.random() * cuteNames.length)];
 
+        this.clearLocalUserSessionStorage();
         this.currentUser = null;
+        this._hydratedForUsername = null;
+        this.fishInventory = {};
+        this.fishCount = 0;
+        this.studyPoints = 0;
+        this.studyTomatoes = 0;
+        this.wisdomScore = 0;
+        this.activeRodSkin = 'bamboo';
         this.resetStudyIntroForNewLogin();
         this.openRoomLobby({
           username: null,
@@ -1006,70 +1007,123 @@ class CozyGame {
       this.switchLobbyPrivateTab('create');
     }
 
-    // Generate initial random code for Create tab
     const createCodeInput = document.getElementById('create-room-code-input');
-    if (createCodeInput && !createCodeInput.value) {
-      createCodeInput.value = 'chill-' + Math.floor(1000 + Math.random() * 9000);
-    }
-
-    // Render user's 3 personal rooms (study, island, lounge)
-    const savedRoomsBox = document.getElementById('user-saved-rooms-box');
+    const isRegisteredUser = Boolean(this.currentUser && this.currentUser.username);
     const userRooms = this.currentUser?.rooms || {};
+
+    const syncLobbyCreateSpaceUI = () => {
+      const selectedSpace = document.querySelector('input[name="create-space"]:checked')?.value || 'study';
+      const existingCode = isRegisteredUser ? (userRooms[selectedSpace] || null) : null;
+      const refreshBtn = document.getElementById('lobby-refresh-code-btn');
+      const createBtn = document.getElementById('lobby-create-room-btn');
+      const hintEl = document.getElementById('create-room-hint');
+      const tabCreate = document.getElementById('tab-btn-create');
+
+      if (tabCreate) {
+        tabCreate.textContent = isRegisteredUser ? '✨ 1. Tạo / Vào Phòng Riêng' : '✨ 1. Tạo Phòng Tạm (Khách)';
+      }
+
+      if (existingCode) {
+        if (createCodeInput) {
+          createCodeInput.value = existingCode;
+          createCodeInput.readOnly = true;
+          createCodeInput.style.background = '#f1f5f9';
+          createCodeInput.style.color = '#475569';
+        }
+        if (refreshBtn) refreshBtn.style.display = 'none';
+        if (hintEl) {
+          hintEl.textContent = `🔒 Bạn đã tạo phòng [${existingCode}] cho không gian này rồi (mỗi không gian chỉ tạo 1 lần).`;
+        }
+        if (createBtn) {
+          createBtn.textContent = `🚀 Vào Phòng Đã Tạo (${existingCode}) ❯`;
+        }
+      } else {
+        if (createCodeInput) {
+          if (createCodeInput.readOnly || !createCodeInput.value) {
+            createCodeInput.value = 'chill-' + Math.floor(1000 + Math.random() * 9000);
+          }
+          createCodeInput.readOnly = false;
+          createCodeInput.style.background = '';
+          createCodeInput.style.color = '';
+        }
+        if (refreshBtn) refreshBtn.style.display = 'inline-block';
+        if (hintEl) {
+          hintEl.textContent = isRegisteredUser
+            ? '💡 Mỗi không gian chỉ tạo phòng 1 lần. Bạn bè có thể nhập mã này hoặc click link chia sẻ để vào cùng!'
+            : '💡 Phòng Khách chỉ dùng tạm trong phiên này — bạn vẫn có thể chia sẻ mã cho bạn bè cùng vào!';
+        }
+        if (createBtn) {
+          createBtn.textContent = isRegisteredUser
+            ? '✨ Tạo Phòng & Bước Vào Ngay ❯'
+            : '✨ Tạo Phòng Tạm & Vào Ngay ❯';
+        }
+      }
+    };
+    this._syncLobbyCreateSpaceUI = syncLobbyCreateSpaceUI;
+
+    // Render Guest notice vs Registered user's saved personal rooms (max 1 per space: study, island)
+    const guestNotice = document.getElementById('lobby-guest-notice');
+    const savedRoomsBox = document.getElementById('user-saved-rooms-box');
+    if (guestNotice) {
+      guestNotice.style.display = isRegisteredUser ? 'none' : 'block';
+    }
     if (savedRoomsBox) {
-      savedRoomsBox.style.display = 'block';
-      const slotStudy = document.getElementById('slot-code-study');
-      const slotIsland = document.getElementById('slot-code-island');
-      const slotLounge = document.getElementById('slot-code-lounge');
+      savedRoomsBox.style.display = isRegisteredUser ? 'block' : 'none';
+      if (isRegisteredUser) {
+        const ownedCount = [userRooms.study, userRooms.island].filter(Boolean).length;
+        const headerTitle = document.getElementById('saved-rooms-header-title');
+        const countBadge = document.getElementById('saved-rooms-count');
+        if (headerTitle) headerTitle.textContent = `🏠 PHÒNG RIÊNG CỦA BẠN (${ownedCount}/2 phòng)`;
+        if (countBadge) countBadge.textContent = `${ownedCount}/2 phòng`;
 
-      const btnStudy = document.getElementById('btn-enter-study');
-      const btnIsland = document.getElementById('btn-enter-island');
-      const btnLounge = document.getElementById('btn-enter-lounge');
+        const slotStudy = document.getElementById('slot-code-study');
+        const slotIsland = document.getElementById('slot-code-island');
+        const btnStudy = document.getElementById('btn-enter-study');
+        const btnIsland = document.getElementById('btn-enter-island');
 
-      if (slotStudy) slotStudy.textContent = userRooms.study ? `Mã: ${userRooms.study}` : '(Chưa khởi tạo)';
-      if (slotIsland) slotIsland.textContent = userRooms.island ? `Mã: ${userRooms.island}` : '(Chưa khởi tạo)';
-      if (slotLounge) slotLounge.textContent = userRooms.lounge ? `Mã: ${userRooms.lounge}` : '(Chưa khởi tạo)';
+        if (slotStudy) slotStudy.textContent = userRooms.study ? `Mã: ${userRooms.study}` : '(Chưa khởi tạo)';
+        if (slotIsland) slotIsland.textContent = userRooms.island ? `Mã: ${userRooms.island}` : '(Chưa khởi tạo)';
 
-      if (btnStudy) {
-        btnStudy.textContent = userRooms.study ? 'Vào ngay ❯' : '+ Tạo phòng';
-        btnStudy.onclick = () => {
-          if (userRooms.study) {
-            this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.study, space: 'study' });
-          } else {
-            const r = document.querySelector('input[name="create-space"][value="study"]');
-            if (r) r.checked = true;
-            this.switchLobbyPrivateTab('create');
-          }
-        };
-      }
-      if (btnIsland) {
-        btnIsland.textContent = userRooms.island ? 'Vào ngay ❯' : '+ Tạo phòng';
-        btnIsland.onclick = () => {
-          if (userRooms.island) {
-            this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.island, space: 'island' });
-          } else {
-            const r = document.querySelector('input[name="create-space"][value="island"]');
-            if (r) r.checked = true;
-            this.switchLobbyPrivateTab('create');
-          }
-        };
-      }
-      if (btnLounge) {
-        btnLounge.textContent = userRooms.lounge ? 'Vào ngay ❯' : '+ Tạo phòng';
-        btnLounge.onclick = () => {
-          if (userRooms.lounge) {
-            this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.lounge, space: 'lounge' });
-          } else {
-            const r = document.querySelector('input[name="create-space"][value="lounge"]');
-            if (r) r.checked = true;
-            this.switchLobbyPrivateTab('create');
-          }
-        };
+        if (btnStudy) {
+          btnStudy.textContent = userRooms.study ? 'Vào ngay ❯' : '+ Tạo phòng';
+          btnStudy.onclick = () => {
+            if (userRooms.study) {
+              this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.study, space: 'study' });
+            } else {
+              const r = document.querySelector('input[name="create-space"][value="study"]');
+              if (r) r.checked = true;
+              this.switchLobbyPrivateTab('create');
+              syncLobbyCreateSpaceUI();
+            }
+          };
+        }
+        if (btnIsland) {
+          btnIsland.textContent = userRooms.island ? 'Vào ngay ❯' : '+ Tạo phòng';
+          btnIsland.onclick = () => {
+            if (userRooms.island) {
+              this.enterGame({ ...this.pendingUserConfig, roomCode: userRooms.island, space: 'island' });
+            } else {
+              const r = document.querySelector('input[name="create-space"][value="island"]');
+              if (r) r.checked = true;
+              this.switchLobbyPrivateTab('create');
+              syncLobbyCreateSpaceUI();
+            }
+          };
+        }
       }
     }
+
+    syncLobbyCreateSpaceUI();
 
     // Attach Lobby events once
     if (!this._lobbyEventsBound) {
       this._lobbyEventsBound = true;
+
+      document.querySelectorAll('input[name="create-space"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          if (this._syncLobbyCreateSpaceUI) this._syncLobbyCreateSpaceUI();
+        });
+      });
 
       // 2. Tab switching in Private Room section
       const tabCreate = document.getElementById('tab-btn-create');
@@ -1081,7 +1135,7 @@ class CozyGame {
       const refreshCodeBtn = document.getElementById('lobby-refresh-code-btn');
       if (refreshCodeBtn) {
         refreshCodeBtn.addEventListener('click', () => {
-          if (createCodeInput) {
+          if (createCodeInput && !createCodeInput.readOnly) {
             createCodeInput.value = 'chill-' + Math.floor(1000 + Math.random() * 9000);
             createCodeInput.focus();
             createCodeInput.select();
@@ -1089,16 +1143,55 @@ class CozyGame {
         });
       }
 
-      // 4. Create Room button
+      // 4. Create Room button (Enforces 1-time creation per space for registered users!)
       const createRoomBtn = document.getElementById('lobby-create-room-btn');
       if (createRoomBtn) {
-        createRoomBtn.addEventListener('click', () => {
+        createRoomBtn.addEventListener('click', async () => {
           const selectedSpace = document.querySelector('input[name="create-space"]:checked')?.value || 'study';
+          const existingCode = (this.currentUser && this.currentUser.rooms)
+            ? (this.currentUser.rooms[selectedSpace] || null)
+            : null;
+
+          if (existingCode) {
+            this.enterGame({ ...this.pendingUserConfig, roomCode: existingCode, space: selectedSpace });
+            return;
+          }
+
           let code = (createCodeInput?.value || '').trim().toLowerCase();
           if (!code) {
             code = 'chill-' + Math.floor(1000 + Math.random() * 9000);
           }
           code = code.replace(/[^a-z0-9_-]/g, '') || ('chill-' + Math.floor(1000 + Math.random() * 9000));
+
+          if (this.currentUser && this.currentUser.username && this.currentUser.authToken) {
+            createRoomBtn.disabled = true;
+            try {
+              const res = await fetch('/api/user-rooms/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  username: this.currentUser.username,
+                  space: selectedSpace,
+                  roomCode: code,
+                  authToken: this.currentUser.authToken
+                })
+              });
+              const data = await res.json();
+              if (!res.ok || !data.success) {
+                this.showToast('❌ ' + (data?.message || 'Không thể tạo phòng, vui lòng thử mã khác!'), 3500);
+                return;
+              }
+              this.currentUser.rooms = data.rooms || { ...(this.currentUser.rooms || {}), [selectedSpace]: data.roomCode || code };
+              code = data.roomCode || code;
+              localStorage.setItem('cozy_user', JSON.stringify(this.currentUser));
+            } catch (err) {
+              this.showToast('❌ Lỗi kết nối khi tạo phòng: ' + err.message, 3200);
+              return;
+            } finally {
+              createRoomBtn.disabled = false;
+            }
+          }
+
           this.enterGame({ ...this.pendingUserConfig, roomCode: code, space: selectedSpace });
         });
       }
@@ -1410,23 +1503,29 @@ class CozyGame {
       } catch (e) {}
     }
 
-    // Only save room ownership when creating/entering OWN room (NEVER overwrite personal rooms when joining a friend's room!)
+    // Only save room ownership when creating a space room the FIRST time (never overwrite an already-created personal room!)
     if (this.currentUser && !config.isGuestJoin && ['island', 'study', 'lounge'].includes(space)) {
       this.currentUser.rooms = this.currentUser.rooms || { island: null, study: null, lounge: null };
-      this.currentUser.rooms[space] = roomCode;
+      const alreadyOwned = this.currentUser.rooms[space];
+      if (!alreadyOwned) {
+        this.currentUser.rooms[space] = roomCode;
+        fetch('/api/user-rooms/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: this.currentUser.username,
+            space,
+            roomCode,
+            authToken: this.currentUser.authToken
+          })
+        }).catch(() => {});
+      } else {
+        roomCode = alreadyOwned;
+      }
+      this.currentRoomCode = roomCode;
       this.currentUser.lastRoom = roomCode;
       this.currentUser.lastSpace = space;
       localStorage.setItem('cozy_user', JSON.stringify(this.currentUser));
-      fetch('/api/user-rooms/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: this.currentUser.username,
-          space,
-          roomCode,
-          authToken: this.currentUser.authToken
-        })
-      }).catch(() => {});
     }
 
     this.updateUserBadgeUI(config.name, config.color, config.accessory);
@@ -5689,13 +5788,15 @@ class CozyGame {
       if (leaveRoomBtn) {
         leaveRoomBtn.addEventListener('click', () => {
           roomDropdown.style.display = 'none';
-          const cfg = {
-            username: this.currentUser?.username || null,
-            name: (this.myPlayer && this.myPlayer.name) || this.currentUser?.displayName || 'Bạn nhỏ',
-            color: (this.myPlayer && this.myPlayer.color) || this.currentUser?.color || '#ff758c',
-            accessory: (this.myPlayer && this.myPlayer.accessory) || this.currentUser?.accessory || 'none',
-            gender: this.currentUser?.gender || 'female'
-          };
+          const cfg = this.currentUser
+            ? this.buildUserGameConfig(this.currentUser)
+            : (this.pendingUserConfig || {
+              username: null,
+              name: (this.myPlayer && this.myPlayer.name) || 'Bạn nhỏ',
+              color: (this.myPlayer && this.myPlayer.color) || '#ff758c',
+              accessory: (this.myPlayer && this.myPlayer.accessory) || 'none',
+              gender: 'female'
+            });
           this.openRoomLobby(cfg);
         });
       }
