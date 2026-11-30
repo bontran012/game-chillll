@@ -1899,6 +1899,7 @@ export class CozyCharacter {
     this.bubbleSprite = new THREE.Sprite(mat);
     this.bubbleSprite.scale.set(1.5, 0.47, 1);
     this.bubbleSprite.position.set(0, 1.98, 0);
+    this.bubbleSprite.renderOrder = 999;
     this.bubbleSprite.visible = false;
     this.group.add(this.bubbleSprite);
 
@@ -1919,7 +1920,7 @@ export class CozyCharacter {
     ctx.fill();
 
     if (isEmote) {
-      ctx.font = '46px system-ui';
+      ctx.font = '48px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, 160, 48);
@@ -2241,8 +2242,8 @@ export class CozyCharacter {
     if (!delta || delta > 0.1) delta = 0.016;
     this.idleTime += delta;
 
-    // 1. Jump Physics & Ground Snapping
-    if (!this.externalPhysics) {
+    // 1. Jump Physics & Ground Snapping (local player only; remote players sync targetPos cleanly including altitude!)
+    if (this.isSelf && !this.externalPhysics) {
       let targetFloorY = this.floorY || 0;
       if (this.isSitting && this.sitY !== undefined) {
         targetFloorY = this.sitY;
@@ -2294,10 +2295,10 @@ export class CozyCharacter {
       this.blinkTimer = 2.4 + Math.random() * 3.8;
     }
 
-    // 4. Remote Player Smoothing (FPS-independent exponential interpolation for 60Hz-144Hz butter smoothness)
+    // 4. Remote Player Smoothing (FPS-independent exponential interpolation + anti-stuck-leg idle guard)
     if (!this.isSelf) {
       const dtSmooth = Math.min(delta || 0.016, 0.05);
-      const posAlpha = 1 - Math.exp(-15 * dtSmooth);
+      const posAlpha = 1 - Math.exp(-16 * dtSmooth);
       if (this.group.position.distanceToSquared(this.targetPos) > 36) {
         this.group.position.copy(this.targetPos);
       } else {
@@ -2308,6 +2309,12 @@ export class CozyCharacter {
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
       this.group.rotation.y += diff * rotAlpha;
+
+      const remDistSq = this.group.position.distanceToSquared(this.targetPos);
+      if (this.isMoving && remDistSq < 0.0005 && (performance.now() - (this._lastNetMoveAt || 0) > 160)) {
+        this.isMoving = false;
+        this.isSprinting = false;
+      }
     }
 
     // Orbiting wizard crystal & ghost skirt sway

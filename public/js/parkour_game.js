@@ -1284,7 +1284,7 @@ export class SkyParkourGame {
       if (len > 0.001) { inX /= len; inZ /= len; }
     }
 
-    const maxSpeed = (keys && keys.shift) ? 8.3 : 6.7;
+    const maxSpeed = 7.4;
     const accel = p.isGrounded ? 42.0 : 28.0; // Snappy ground + responsive air control!
     const decel = p.isGrounded ? 36.0 : 10.0;
 
@@ -1842,7 +1842,9 @@ export class SkyParkourGame {
       this.phys.vx = 0; this.phys.vy = 0; this.phys.vz = 0;
       this.phys.isGrounded = true;
       this.phys.jumpsUsed = 0;
+      this.phys.spinAnimTimer = 0;
       this.phys.activePlatform = null;
+      if (player.modelGroup) player.modelGroup.rotation.x = 0;
       player.isJumping = false;
       player.jumpVelocity = 0;
       player.floorY = cp0.y;

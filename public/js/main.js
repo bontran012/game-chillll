@@ -732,6 +732,7 @@ class CozyGame {
         }
 
         this.currentUser = data.user;
+        this.resetStudyIntroForNewLogin();
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
 
         const inviteRoomParam = (urlParams.get('room') || '').trim().toLowerCase();
@@ -785,6 +786,7 @@ class CozyGame {
         }
 
         this.currentUser = data.user;
+        this.resetStudyIntroForNewLogin();
         localStorage.setItem('cozy_user', JSON.stringify(data.user));
         this.openRoomLobby({
           username: data.user.username,
@@ -808,6 +810,7 @@ class CozyGame {
         const randomName = cuteNames[Math.floor(Math.random() * cuteNames.length)];
 
         this.currentUser = null;
+        this.resetStudyIntroForNewLogin();
         this.openRoomLobby({
           username: null,
           name: randomName,
@@ -830,6 +833,7 @@ class CozyGame {
   buildUserGameConfig(user) {
     return {
       username: user.username,
+      authToken: user.authToken || null,
       name: user.displayName || user.username,
       color: user.color,
       accessory: user.accessory,
@@ -1137,8 +1141,7 @@ class CozyGame {
       const logoutBtn = document.getElementById('lobby-logout-btn');
       if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
-          localStorage.removeItem('cozy_user');
-          localStorage.removeItem('cozy_active_session');
+          this.clearLocalUserSessionStorage();
           this.currentUser = null;
           this.pendingUserConfig = null;
           lobbyModal.style.display = 'none';
@@ -1200,7 +1203,161 @@ class CozyGame {
     return { roomCode, space };
   }
 
+  clearLocalUserSessionStorage() {
+    [
+      'cozy_user', 'cozy_active_session', 'cozy_storage_owner',
+      'cozy_fish_inv', 'cozy_rod_skin', 'cozy_wisdom_score',
+      'cozy_study_tomatoes', 'cozy_study_points', 'cozy_study_streak',
+      'cozy_study_last_date', 'cozy_study_unlocked', 'cozy_custom_decks'
+    ].forEach((k) => {
+      try { localStorage.removeItem(k); } catch (e) {}
+    });
+    this.resetStudyIntroForNewLogin();
+  }
+
+  resetStudyIntroForNewLogin() {
+    this._studyIntroShownThisLogin = false;
+    try { sessionStorage.removeItem('cozy_study_intro_seen'); } catch (e) {}
+  }
+
+  openCozyGuideModal() {
+    const modal = document.getElementById('cozy-guide-modal');
+    if (modal) modal.style.display = 'flex';
+  }
+
+  maybeShowStudyIntroOnce() {
+    let alreadySeen = !!this._studyIntroShownThisLogin;
+    try {
+      if (sessionStorage.getItem('cozy_study_intro_seen') === '1') alreadySeen = true;
+    } catch (e) {}
+    if (alreadySeen) return false;
+    this._studyIntroShownThisLogin = true;
+    try { sessionStorage.setItem('cozy_study_intro_seen', '1'); } catch (e) {}
+    this.openCozyGuideModal();
+    return true;
+  }
+
+  syncCloudUserData(fields = {}) {
+    if (this._isHydratingCloud) return;
+    if (!this.currentUser || !this.currentUser.username || !this.currentUser.authToken) return;
+    Object.assign(this.currentUser, fields);
+    try {
+      localStorage.setItem('cozy_user', JSON.stringify(this.currentUser));
+      localStorage.setItem('cozy_storage_owner', this.currentUser.username);
+    } catch (e) {}
+
+    this._pendingCloudFields = { ...(this._pendingCloudFields || {}), ...fields };
+    if (this._cloudSyncInFlight) return;
+
+    this._cloudSyncInFlight = (async () => {
+      try {
+        while (this._pendingCloudFields && Object.keys(this._pendingCloudFields).length > 0) {
+          const batch = this._pendingCloudFields;
+          this._pendingCloudFields = null;
+          if (!this.currentUser || !this.currentUser.username || !this.currentUser.authToken) break;
+          try {
+            await fetch('/api/update-profile', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                username: this.currentUser.username,
+                authToken: this.currentUser.authToken,
+                ...batch
+              })
+            });
+          } catch (e) {}
+        }
+      } finally {
+        this._cloudSyncInFlight = null;
+      }
+    })();
+  }
+
+  hydrateUserProgressFromCloud(user) {
+    if (!user || !user.username) return;
+    if (this._hydratedForUsername === user.username) return;
+    this._hydratedForUsername = user.username;
+    this._isHydratingCloud = true;
+    try {
+      let prevOwner = null;
+      try { prevOwner = localStorage.getItem('cozy_storage_owner'); } catch (e) {}
+      const sameOwner = (prevOwner === user.username);
+      const isLegacyMigration = (!prevOwner && (
+        Object.keys(this.fishInventory || {}).length > 0 ||
+        (this.studyPoints || 0) > 0 ||
+        (this.customDecks || []).length > 0 ||
+        (this.wisdomScore || 0) > 0 ||
+        (this.activeRodSkin && this.activeRodSkin !== 'bamboo')
+      ));
+
+      const cloudInvCount = Object.keys(user.fishInventory || {}).length;
+      const cloudHasProgress = Boolean(
+        cloudInvCount > 0 ||
+        (user.fishCount || 0) > 0 ||
+        (user.studyPoints || 0) > 0 ||
+        (user.studyTomatoes || 0) > 0 ||
+        (user.quizScore || 0) > 0 ||
+        (user.studyUnlocked || []).length > 0 ||
+        (user.customDecks || []).length > 0 ||
+        (user.activeRodSkin && user.activeRodSkin !== 'bamboo')
+      );
+
+      if (!sameOwner && !isLegacyMigration || cloudHasProgress) {
+        this.activeRodSkin = user.activeRodSkin || 'bamboo';
+        this.fishInventory = (user.fishInventory && typeof user.fishInventory === 'object') ? user.fishInventory : {};
+        this.fishCount = Math.max(
+          user.fishCount || 0,
+          Object.values(this.fishInventory).reduce((s, item) => s + (item?.count || 0), 0)
+        );
+        this.wisdomScore = user.quizScore || 0;
+        this.studyPoints = user.studyPoints || 0;
+        this.studyTomatoes = user.studyTomatoes || 0;
+        this.studyStreak = user.studyStreak || 1;
+        this.studyUnlocked = Array.isArray(user.studyUnlocked) ? [...user.studyUnlocked] : [];
+        this.customDecks = Array.isArray(user.customDecks) ? [...user.customDecks] : [];
+        this.activeCustomDeckId = this.customDecks.length > 0 ? this.customDecks[0].id : null;
+
+        try {
+          localStorage.setItem('cozy_rod_skin', this.activeRodSkin);
+          localStorage.setItem('cozy_fish_inv', JSON.stringify(this.fishInventory));
+          localStorage.setItem('cozy_wisdom_score', String(this.wisdomScore));
+          if (user.studyLastDate) localStorage.setItem('cozy_study_last_date', user.studyLastDate);
+          this.saveStudyStats();
+          this.saveCustomDecks();
+          localStorage.setItem('cozy_storage_owner', user.username);
+        } catch (e) {}
+      } else {
+        try { localStorage.setItem('cozy_storage_owner', user.username); } catch (e) {}
+      }
+    } finally {
+      this._isHydratingCloud = false;
+    }
+
+    // Push legacy local progress up to cloud if cloud was still empty for this user
+    const cloudStillEmpty = !((user.fishCount || 0) > 0 || (user.studyPoints || 0) > 0 || (user.customDecks || []).length > 0 || (user.quizScore || 0) > 0);
+    const localHasData = (this.fishCount > 0 || this.studyPoints > 0 || (this.customDecks || []).length > 0 || this.wisdomScore > 0 || this.activeRodSkin !== 'bamboo');
+    if (cloudStillEmpty && localHasData) {
+      let lastDate = null;
+      try { lastDate = localStorage.getItem('cozy_study_last_date'); } catch (e) {}
+      this.syncCloudUserData({
+        activeRodSkin: this.activeRodSkin,
+        fishInventory: this.fishInventory,
+        fishCount: this.fishCount,
+        quizScore: this.wisdomScore,
+        studyPoints: this.studyPoints,
+        studyTomatoes: this.studyTomatoes,
+        studyStreak: this.studyStreak,
+        studyLastDate: lastDate,
+        studyUnlocked: this.studyUnlocked,
+        customDecks: this.customDecks
+      });
+    }
+  }
+
   enterGame(config) {
+    if (this.currentUser) {
+      this.hydrateUserProgressFromCloud(this.currentUser);
+    }
     const authModal = document.getElementById('auth-modal');
     if (authModal) authModal.style.display = 'none';
     const lobbyModal = document.getElementById('room-lobby-modal');
@@ -1263,7 +1420,12 @@ class CozyGame {
       fetch('/api/user-rooms/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: this.currentUser.username, space, roomCode })
+        body: JSON.stringify({
+          username: this.currentUser.username,
+          space,
+          roomCode,
+          authToken: this.currentUser.authToken
+        })
       }).catch(() => {});
     }
 
@@ -1273,7 +1435,8 @@ class CozyGame {
       roomCode,
       space,
       gender: config.gender || this.currentUser?.gender || 'female',
-      avatarModel: config.avatarModel || this.currentUser?.avatarModel,
+      species: config.species || this.currentUser?.species || config.outfitType || this.currentUser?.outfitType,
+      avatarModel: config.avatarModel || this.currentUser?.avatarModel || config.species || this.currentUser?.species,
       hairStyle: config.hairStyle || this.currentUser?.hairStyle || 'short_part',
       hairColor: config.hairColor || this.currentUser?.hairColor || '#2c2420',
       outfitType: config.outfitType || this.currentUser?.outfitType || 'student_uniform',
@@ -1392,6 +1555,7 @@ class CozyGame {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 username: this.currentUser.username,
+                authToken: this.currentUser.authToken,
                 displayName: newName,
                 color: newColor,
                 accessory: newAcc,
@@ -1403,8 +1567,8 @@ class CozyGame {
             });
             const data = await res.json();
             if (data.success) {
-              this.currentUser = data.user;
-              localStorage.setItem('cozy_user', JSON.stringify(data.user));
+              this.currentUser = { ...(this.currentUser || {}), ...data.user };
+              localStorage.setItem('cozy_user', JSON.stringify(this.currentUser));
               this.showToast('Đã lưu diện mạo nhân vật mới thành công! ✨');
             }
           } catch (err) {
@@ -1420,8 +1584,7 @@ class CozyGame {
 
     if (logoutBtn) {
       logoutBtn.addEventListener('click', () => {
-        localStorage.removeItem('cozy_user');
-        localStorage.removeItem('cozy_active_session');
+        this.clearLocalUserSessionStorage();
         window.location.reload();
       });
     }
@@ -1478,12 +1641,18 @@ class CozyGame {
       console.log('Connected to server with ID:', this.socket.id);
       this.socket.emit('join', {
         ...playerConfig,
+        authToken: playerConfig.authToken || this.currentUser?.authToken || null,
         roomCode: this.currentRoomCode || playerConfig.roomCode,
         space: this.currentRoom || playerConfig.space,
+        isGuestJoin: !!this._activeSessionIsGuestJoin,
         clientId
       });
       if (this.currentRoom === 'bomb_arena') {
         this.socket.emit('bomb-lobby-join', {});
+      } else if (this.currentRoom === 'raft_race') {
+        this.socket.emit('raft-lobby-get');
+      } else if (this.currentRoom === 'fishing_tournament') {
+        this.socket.emit('ft-lobby-join');
       }
       setTimeout(measurePing, 250);
     });
@@ -1514,6 +1683,7 @@ class CozyGame {
         color: selfData.color,
         accessory: selfData.accessory,
         gender: selfData.gender || this.currentUser?.gender || 'female',
+        species: selfData.species || this.currentUser?.species,
         avatarModel: selfData.avatarModel || this.currentUser?.avatarModel,
         hairStyle: selfData.hairStyle || this.currentUser?.hairStyle || (selfIsFemale ? 'long_wavy' : 'short_part'),
         hairColor: selfData.hairColor || this.currentUser?.hairColor || '#2c2420',
@@ -1521,6 +1691,7 @@ class CozyGame {
         outfitColor: selfData.outfitColor || selfData.color || this.currentUser?.outfitColor || (selfIsFemale ? '#ff758c' : '#2b5c8f'),
         pantsColor: selfData.pantsColor || this.currentUser?.pantsColor || (selfIsFemale ? '#1e272e' : '#2c3e50'),
         skinColor: selfData.skinColor || this.currentUser?.skinColor || '#ffeedd',
+        rodSkin: this.activeRodSkin || 'bamboo',
         x: selfData.x,
         y: selfData.y,
         z: selfData.z,
@@ -1598,15 +1769,24 @@ class CozyGame {
     this.socket.on('player-moved', (data) => {
       const p = this.remotePlayers.get(data.id);
       if (p) {
+        const distChanged = Math.hypot(data.x - p.targetPos.x, data.z - p.targetPos.z) > 0.005 || Math.abs(data.y - p.targetPos.y) > 0.005;
         p.targetPos.set(data.x, data.y, data.z);
         p.targetRot = data.rotation;
-        p.isMoving = data.isMoving;
-        p.isSitting = data.isSitting;
+        p.isMoving = !!data.isMoving;
+        p.isSprinting = !!data.isSprinting;
+        p.isJumping = !!data.isJumping;
+        p.isSitting = !!data.isSitting;
         p.sitStyle = data.sitStyle || null;
         p.sitSpot = data.sitSpot || null;
-        p.isAtDesk = data.isAtDesk;
-        p.isTyping = data.isTyping;
+        p.isAtDesk = !!data.isAtDesk;
+        p.isTyping = !!data.isTyping;
         p.sitY = data.isSitting ? data.y : 0;
+        if (distChanged || p.isMoving) {
+          p._lastNetMoveAt = performance.now();
+        }
+        if (!p.isMoving && p.group.position.distanceTo(p.targetPos) < 0.05) {
+          p.group.position.copy(p.targetPos);
+        }
       }
     });
 
@@ -1615,6 +1795,7 @@ class CozyGame {
       if (p) {
         p.updateAppearance(data.color, data.accessory, data.name, {
           gender: data.gender,
+          species: data.species,
           hairStyle: data.hairStyle,
           hairColor: data.hairColor,
           outfitType: data.outfitType,
@@ -1632,9 +1813,11 @@ class CozyGame {
     });
 
     this.socket.on('player-emoted', (data) => {
-      const p = (this.myPlayer && this.myPlayer.id === data.id)
-        ? this.myPlayer
-        : this.remotePlayers.get(data.id);
+      const isMe = (this.myPlayer && this.myPlayer.id === data.id);
+      if (isMe && this._lastLocalEmoteAt && (Date.now() - this._lastLocalEmoteAt < 800)) {
+        return;
+      }
+      const p = isMe ? this.myPlayer : this.remotePlayers.get(data.id);
       if (p) {
         p.showBubble(data.emote, true);
         cozyAudio.playEmote();
@@ -1747,19 +1930,23 @@ class CozyGame {
       if (data && data.message) this.showToast(data.message, 3400);
     });
 
-    // Real-Time WebRTC Voice Chat Signaling
+    // Real-Time WebRTC Voice Chat Signaling (supports listen-only peers & deterministic tie-break)
     this.socket.on('webrtc-peers-list', async (data) => {
-      if (!this.isMicOn || !data || !Array.isArray(data.peers)) return;
+      if (!data || !Array.isArray(data.peers)) return;
       for (const peer of data.peers) {
         if (peer && peer.id && peer.id !== this.socket.id) {
-          await this.createVoicePeer(peer.id, true);
+          if (!this.isMicOn && !peer.hasMic) continue;
+          const hadEntry = this.getVoicePeersMap().has(peer.id);
+          const shouldOffer = this.isMicOn ? (!peer.hasMic || hadEntry || (this.socket.id < peer.id)) : false;
+          await this.createVoicePeer(peer.id, shouldOffer);
         }
       }
     });
     this.socket.on('webrtc-peer-joined', async (data) => {
       if (!data || !data.id || data.id === this.socket.id) return;
       if (this.isMicOn) {
-        await this.createVoicePeer(data.id, true);
+        const shouldOffer = !data.hasMic || (this.socket.id < data.id);
+        await this.createVoicePeer(data.id, shouldOffer);
       }
     });
     this.socket.on('webrtc-offer', async (data) => {
@@ -1859,18 +2046,55 @@ class CozyGame {
           this.raftRaceMode = data.mode;
           this.syncRaftModeTabsUI?.(data.mode);
         }
+        const myId = this.socket ? this.socket.id : null;
+        const mySlot = myId ? Object.values(this.raftLobbySlots).find(s => s && s.socketId === myId) : null;
+        if (mySlot) {
+          this.selectedRaftTeam = mySlot.team;
+          this.selectedRaftRole = mySlot.role;
+        } else if (myId && data?.status === 'WAITING' && Array.isArray(data?.participants) && data.participants.some(p => p.id === myId)) {
+          // Auto-assign the first free slot matching the lobby mode so late joiners never clash on Red
+          const mode = data.mode === 'duo' ? 'duo' : 'solo';
+          let picked = null;
+          if (mode === 'solo') {
+            for (const t of RAFT_TEAMS) {
+              if (!this.raftLobbySlots[`${t.id}:solo`]) {
+                picked = { team: t.id, role: 'solo' };
+                break;
+              }
+            }
+          } else {
+            for (const t of RAFT_TEAMS) {
+              for (const role of ['left', 'right']) {
+                if (!this.raftLobbySlots[`${t.id}:${role}`]) {
+                  picked = { team: t.id, role };
+                  break;
+                }
+              }
+              if (picked) break;
+            }
+          }
+          if (picked) {
+            this.selectRaftSlot(picked.team, picked.role);
+            return;
+          }
+        }
         this.renderSyncedRaftLobbySlots();
         this.updateRaftLobbyStatus();
       }
     });
     this.socket.on('raft-paddle-sync', (data) => {
-      if (this.currentRoom === 'raft_race' && this.raftGame && data && data.team === this.raftGame.myTeam) {
-        this.raftGame.paddle(data.side, { isPartnerStroke: true, skipSocket: true });
+      if (this.currentRoom === 'raft_race' && this.raftGame && data && data.team) {
+        this.raftGame.applyRemotePaddle(data.team, data.side);
       }
     });
     this.socket.on('raft-boat-synced', (data) => {
       if (this.currentRoom === 'raft_race' && this.raftGame) {
         this.raftGame.applyPartnerBoatSync(data);
+      }
+    });
+    this.socket.on('raft-steer-sync', (data) => {
+      if (this.currentRoom === 'raft_race' && this.raftGame) {
+        this.raftGame.applyRemoteSteer?.(data);
       }
     });
     this.socket.on('raft-race-started', (data) => {
@@ -1880,13 +2104,20 @@ class CozyGame {
         if (tutModal) tutModal.style.display = 'none';
         const lobbyModal = document.getElementById('raft-lobby-modal');
         if (lobbyModal) lobbyModal.style.display = 'none';
-        const myTeam = this.selectedRaftTeam || 'red';
-        const myRole = this.selectedRaftRole || (this.raftRaceMode === 'solo' ? 'solo' : 'left');
+        const myId = this.socket ? this.socket.id : null;
+        const slotList = Object.values(this.raftLobbySlots || {});
+        const mySlot = myId ? slotList.find(s => s && s.socketId === myId) : null;
+        const myTeam = mySlot?.team || this.selectedRaftTeam || 'red';
+        const myRole = mySlot?.role || this.selectedRaftRole || (this.raftRaceMode === 'solo' ? 'solo' : 'left');
+        this.selectedRaftTeam = myTeam;
+        this.selectedRaftRole = myRole;
+        const humanTeams = Array.from(new Set(slotList.map(s => s?.team).filter(Boolean)));
+        if (!humanTeams.includes(myTeam)) humanTeams.push(myTeam);
         const hasPartner = this.hasHumanRaftPartner(myTeam, myRole);
-        const teams = Array.isArray(data?.activeTeamIds) && data.activeTeamIds.length > 0
-          ? data.activeTeamIds
-          : [myTeam];
-        this.raftGame.startRace(myTeam, myRole, teams, { hasHumanPartner: hasPartner });
+        const teamSet = new Set(Array.isArray(data?.activeTeamIds) && data.activeTeamIds.length > 0 ? data.activeTeamIds : [myTeam]);
+        humanTeams.forEach(t => teamSet.add(t));
+        const teams = Array.from(teamSet);
+        this.raftGame.startRace(myTeam, myRole, teams, { hasHumanPartner: hasPartner, humanTeams });
       }
     });
 
@@ -1955,6 +2186,11 @@ class CozyGame {
         this.bombGame.syncRemoteBomb(data, lagSec);
       }
     });
+    this.socket.on('bomb-action-sync', (data) => {
+      if (this.currentRoom === 'bomb_arena' && this.bombGame) {
+        this.bombGame.syncRemoteAction(data);
+      }
+    });
   }
 
   addRemotePlayer(data) {
@@ -1973,6 +2209,7 @@ class CozyGame {
       color: data.color || (remoteIsFemale ? '#ff758c' : '#2b5c8f'),
       accessory: data.accessory || 'none',
       gender: data.gender || 'female',
+      species: data.species,
       avatarModel: data.avatarModel,
       hairStyle: data.hairStyle || (remoteIsFemale ? 'long_wavy' : 'short_part'),
       hairColor: data.hairColor || '#2c2420',
@@ -1988,8 +2225,8 @@ class CozyGame {
     });
     player.room = data.space || data.room || this.currentRoom;
     player.roomCode = data.roomCode || this.currentRoomCode;
-    // Sockets are already isolated per room/channel by server, guarantee visibility
-    player.group.visible = true;
+    // Hide generic room avatars inside minigames that render dedicated arena/boat models
+    player.group.visible = (this.currentRoom !== 'raft_race' && this.currentRoom !== 'bomb_arena');
     this.scene.add(player.group);
     this.remotePlayers.set(data.id, player);
   }
@@ -2045,6 +2282,7 @@ class CozyGame {
       this.raftLobbyState = null;
       if (this.raftGame) {
         this.raftGame.setVisible(false);
+        this.raftGame.state = 'LOBBY';
       }
       const raftLobby = document.getElementById('raft-lobby-modal');
       if (raftLobby) raftLobby.style.display = 'none';
@@ -2075,6 +2313,8 @@ class CozyGame {
       if (this.parkourGame) {
         this.parkourGame.setVisible(false);
       }
+      const pkGuide = document.getElementById('parkour-guide-modal');
+      if (pkGuide) pkGuide.style.display = 'none';
     }
 
     if (roomName === 'fishing_tournament') {
@@ -2240,9 +2480,9 @@ class CozyGame {
       this.updateHUDControlsText();
     }
 
-    // 3. Keep remote players visible (or hidden in raft race)
+    // 3. Keep remote players visible (hidden in raft race & bomb arena which render dedicated models)
     this.remotePlayers.forEach((p) => {
-      if (p.group) p.group.visible = (roomName !== 'raft_race');
+      if (p.group) p.group.visible = (roomName !== 'raft_race' && roomName !== 'bomb_arena');
     });
 
     // 4. Update UI Header Bar Dropdown text & icon
@@ -2273,7 +2513,7 @@ class CozyGame {
     }
 
     if (roomName !== 'island') {
-      ['basket-modal', 'portal-hub-modal'].forEach((id) => {
+      ['fish-basket-modal', 'game-portal-select-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
       });
@@ -2288,6 +2528,14 @@ class CozyGame {
     }
     if (islandSeasonBtn) {
       islandSeasonBtn.style.display = (roomName === 'island') ? 'inline-flex' : 'none';
+    }
+    const cozyGuideBtn = document.getElementById('cozy-guide-btn');
+    if (cozyGuideBtn) {
+      cozyGuideBtn.style.display = (roomName === 'island' || roomName === 'study') ? 'inline-flex' : 'none';
+    }
+    if (roomName !== 'island' && roomName !== 'study') {
+      const cozyGuideModal = document.getElementById('cozy-guide-modal');
+      if (cozyGuideModal) cozyGuideModal.style.display = 'none';
     }
 
     // Toggle Minimap (outdoor island only)
@@ -2312,8 +2560,9 @@ class CozyGame {
         this.world.studyTVScreenMesh.visible = true;
       }
     } else if (this.currentTVVideoId && tvIframe) {
+      const muteParam = this.isPlayerInLoftSoundproofZone() ? 1 : 0;
       if (!tvIframe.src || !tvIframe.src.includes(this.currentTVVideoId)) {
-        tvIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+        tvIframe.src = `https://www.youtube.com/embed/${this.currentTVVideoId}?autoplay=1&mute=${muteParam}&controls=1&enablejsapi=1&playsinline=1&rel=0`;
       }
       if (tvContainer) {
         this.updateTVScreenProjection();
@@ -2322,6 +2571,7 @@ class CozyGame {
         this.world.studyTVScreenMesh.visible = false;
       }
     }
+    this.updateLoftSoundproofing(true);
 
     // Highlight active dropdown option
     document.querySelectorAll('.room-option').forEach((opt) => {
@@ -2359,6 +2609,10 @@ class CozyGame {
     if (announce) {
       cozyAudio.playWhoosh();
       this.showToast(`Bạn đã chuyển sang: ${details.icon} ${details.title}! ✨`);
+    }
+
+    if (roomName === 'study') {
+      this.maybeShowStudyIntroOnce();
     }
   }
 
@@ -2474,6 +2728,30 @@ class CozyGame {
     }
   }
 
+  tuneOpusSDPForLowLatency(sdp) {
+    if (!sdp || typeof sdp !== 'string') return sdp;
+    // Prefer low-latency 10ms Opus frames + in-band FEC for crisp real-time voice without jitter bloat
+    return sdp.replace(/a=fmtp:111 ([^\r\n]+)/g, (match, params) => {
+      let next = params;
+      if (!/(?:^|;)minptime=/.test(next)) next += ';minptime=10';
+      if (!/(?:^|;)ptime=/.test(next)) next += ';ptime=10';
+      if (!/(?:^|;)useinbandfec=/.test(next)) next += ';useinbandfec=1';
+      return `a=fmtp:111 ${next}`;
+    });
+  }
+
+  applyLowLatencyAudioHints(pc) {
+    if (!pc || typeof pc.getReceivers !== 'function') return;
+    for (const recv of pc.getReceivers()) {
+      if (recv.track && recv.track.kind === 'audio') {
+        try {
+          if ('playoutDelayHint' in recv) recv.playoutDelayHint = 0.02;
+          if ('jitterBufferTarget' in recv) recv.jitterBufferTarget = 20;
+        } catch (e) {}
+      }
+    }
+  }
+
   async createVoicePeer(peerId, shouldCreateOffer = false) {
     if (!this.socket || !peerId || peerId === this.socket.id) return null;
     const peers = this.getVoicePeersMap();
@@ -2483,17 +2761,22 @@ class CozyGame {
       const pc = new RTCPeerConnection({
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' }
-        ]
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun.cloudflare.com:3478' }
+        ],
+        iceCandidatePoolSize: 4
       });
 
       const audioEl = document.createElement('audio');
       audioEl.autoplay = true;
       audioEl.playsInline = true;
+      audioEl.volume = 1.0;
       audioEl.style.display = 'none';
       document.body.appendChild(audioEl);
 
       pc.ontrack = (event) => {
+        this.applyLowLatencyAudioHints(pc);
         if (event.streams && event.streams[0]) {
           audioEl.srcObject = event.streams[0];
           audioEl.play().catch(() => {});
@@ -2507,12 +2790,14 @@ class CozyGame {
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        if (pc.connectionState === 'connected') {
+          this.applyLowLatencyAudioHints(pc);
+        } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
           this.closeVoicePeer(peerId);
         }
       };
 
-      entry = { pc, audioEl };
+      entry = { pc, audioEl, makingOffer: false };
       peers.set(peerId, entry);
     }
 
@@ -2528,11 +2813,15 @@ class CozyGame {
 
     if (shouldCreateOffer) {
       try {
+        entry.makingOffer = true;
         const offer = await entry.pc.createOffer({ offerToReceiveAudio: true });
+        offer.sdp = this.tuneOpusSDPForLowLatency(offer.sdp);
         await entry.pc.setLocalDescription(offer);
         this.socket.emit('webrtc-offer', { to: peerId, sdp: entry.pc.localDescription });
       } catch (err) {
         console.warn('[WebRTC Offer Error]', err);
+      } finally {
+        entry.makingOffer = false;
       }
     }
 
@@ -2543,9 +2832,19 @@ class CozyGame {
     try {
       const entry = await this.createVoicePeer(fromId, false);
       if (!entry) return;
+      const polite = this.socket && (this.socket.id > fromId);
+      const offerCollision = entry.makingOffer || entry.pc.signalingState !== 'stable';
+      if (offerCollision && !polite) {
+        return; // Glare guard: impolite peer keeps its outgoing offer
+      }
+      if (offerCollision && polite) {
+        try { await entry.pc.setLocalDescription({ type: 'rollback' }); } catch (e) {}
+      }
       await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
       const answer = await entry.pc.createAnswer();
+      answer.sdp = this.tuneOpusSDPForLowLatency(answer.sdp);
       await entry.pc.setLocalDescription(answer);
+      this.applyLowLatencyAudioHints(entry.pc);
       if (this.socket) {
         this.socket.emit('webrtc-answer', { to: fromId, sdp: entry.pc.localDescription });
       }
@@ -2559,6 +2858,7 @@ class CozyGame {
     if (!entry) return;
     try {
       await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      this.applyLowLatencyAudioHints(entry.pc);
     } catch (err) {
       console.warn('[WebRTC SetAnswer Error]', err);
     }
@@ -2579,7 +2879,7 @@ class CozyGame {
     const label = document.getElementById('voice-btn-label');
 
     if (this.isMicOn) {
-      // Turn Off Mic & stop outbound audio stream
+      // Turn Off Mic & stop outbound audio stream cleanly
       this.isMicOn = false;
       if (this.mediaStream) {
         this.mediaStream.getTracks().forEach((track) => track.stop());
@@ -2589,14 +2889,7 @@ class CozyGame {
         this.audioContext.close().catch(() => {});
         this.audioContext = null;
       }
-      // Remove outbound audio senders from active peer connections (still able to hear others!)
-      for (const entry of this.getVoicePeersMap().values()) {
-        for (const sender of entry.pc.getSenders()) {
-          if (sender.track && sender.track.kind === 'audio') {
-            try { entry.pc.removeTrack(sender); } catch (e) {}
-          }
-        }
-      }
+      this.closeAllVoicePeers();
       this.isSpeakingLocally = false;
       if (this.myPlayer) this.myPlayer.setSpeaking(false);
       if (this.socket) {
@@ -2606,6 +2899,10 @@ class CozyGame {
 
       if (btn) btn.classList.remove('active');
       if (label) label.textContent = 'Mic: Tắt';
+      ['ft-voice-toggle-btn', 'bomb-voice-toggle-btn'].forEach(id => {
+        const mb = document.getElementById(id);
+        if (mb) { mb.classList.remove('active'); mb.textContent = '🎙️'; mb.style.background = ''; mb.style.color = ''; }
+      });
       this.showToast('🔇 Đã tắt Micro.');
     } else {
       // Check secure context (HTTPS or localhost required by browsers for getUserMedia!)
@@ -2613,13 +2910,16 @@ class CozyGame {
         this.showToast('⚠️ Trình duyệt chặn Micro qua HTTP mạng LAN! Hãy truy cập bằng localhost hoặc HTTPS để dùng Voice Chat.', 4500);
         return;
       }
-      // Turn On Mic & start Real-Time WebRTC Voice Mesh!
+      // Turn On Mic & start Low-Latency Real-Time WebRTC Voice Mesh!
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
-            autoGainControl: true
+            autoGainControl: true,
+            channelCount: 1,
+            sampleRate: 48000,
+            latency: 0.01
           },
           video: false
         });
@@ -2637,6 +2937,10 @@ class CozyGame {
 
         if (btn) btn.classList.add('active');
         if (label) label.textContent = 'Mic: BẬT';
+        ['ft-voice-toggle-btn', 'bomb-voice-toggle-btn'].forEach(id => {
+          const mb = document.getElementById(id);
+          if (mb) { mb.classList.add('active'); mb.textContent = '🎙️ BẬT'; mb.style.background = '#10b981'; mb.style.color = '#ffffff'; }
+        });
         this.showToast('🎙️ Micro Real-Time đã BẬT! Mọi người trong cùng phòng sẽ nghe trực tiếp giọng bạn.');
 
         // Connect WebRTC audio mesh to all peers in current room
@@ -3023,6 +3327,7 @@ class CozyGame {
       try {
         localStorage.setItem('cozy_wisdom_score', this.wisdomScore.toString());
       } catch (e) {}
+      this.syncCloudUserData({ quizScore: this.wisdomScore });
 
       const scoreDisplay = document.getElementById('quiz-score-display');
       if (scoreDisplay) scoreDisplay.textContent = `⭐ Điểm: ${this.wisdomScore}`;
@@ -3511,7 +3816,9 @@ class CozyGame {
           }
           break;
         case 'KeyT':
-          this.toggleSmartTV();
+          if (this.currentRoom === 'study' && !e.repeat) {
+            this.toggleSmartTV();
+          }
           break;
         case 'Escape': {
           const pm = document.getElementById('game-portal-select-modal');
@@ -3539,17 +3846,19 @@ class CozyGame {
           if (this.currentRoom === 'tower_parkour' && this.parkourGame) {
             if (this.parkourGame.isFinished) {
               this.parkourGame.restart(this.myPlayer);
+              this.cameraFollowPlayer(true);
+              this.sendNetworkMove(true);
             } else {
               this.parkourGame.quickReset(this.myPlayer);
             }
           }
           break;
-        case 'Digit1': this.sendEmote('❤️'); break;
-        case 'Digit2': this.sendEmote('👋'); break;
-        case 'Digit3': this.sendEmote('☕'); break;
-        case 'Digit4': this.sendEmote('💤'); break;
-        case 'Digit5': this.sendEmote('🎵'); break;
-        case 'Digit6': this.sendEmote('🌸'); break;
+        case 'Digit1': case 'Numpad1': if (!e.repeat) this.sendEmote('❤️'); break;
+        case 'Digit2': case 'Numpad2': if (!e.repeat) this.sendEmote('👋'); break;
+        case 'Digit3': case 'Numpad3': if (!e.repeat) this.sendEmote('☕'); break;
+        case 'Digit4': case 'Numpad4': if (!e.repeat) this.sendEmote('💤'); break;
+        case 'Digit5': case 'Numpad5': if (!e.repeat) this.sendEmote('🎵'); break;
+        case 'Digit6': case 'Numpad6': if (!e.repeat) this.sendEmote('🌸'); break;
       }
     });
 
@@ -4104,6 +4413,7 @@ class CozyGame {
 
   toggleSit() {
     if (!this.myPlayer) return;
+    if (this.currentRoom !== 'island' && this.currentRoom !== 'study') return;
     if (this.isFishing) this.stopFishing();
     this.myPlayer.isSitting = !this.myPlayer.isSitting;
     if (this.myPlayer.isSitting) {
@@ -4213,6 +4523,7 @@ class CozyGame {
 
   sitAtSpot(spot) {
     if (!this.myPlayer || !spot) return;
+    if (this.currentRoom !== 'island' && this.currentRoom !== 'study') return;
     if (this.isFishing) this.stopFishing();
 
     let spotToUse = spot;
@@ -5121,6 +5432,10 @@ class CozyGame {
     try {
       localStorage.setItem('cozy_fish_inv', JSON.stringify(this.fishInventory));
     } catch (e) {}
+    this.syncCloudUserData({
+      fishCount: this.fishCount,
+      fishInventory: this.fishInventory
+    });
 
     const fishCountEl = document.getElementById('fish-count-text');
     if (fishCountEl) fishCountEl.textContent = this.fishCount;
@@ -5164,6 +5479,12 @@ class CozyGame {
     if (isInTourney) {
       tourneyPts = this.fishingTourney.recordPlayerCatch(caught, !!this._pendingInHotspot);
       this.updateTourneyCastBtn('IDLE');
+      if (tourneyPts && this.socket && this.socket.connected) {
+        this.socket.emit('ft-player-catch', {
+          catches: [...(this.fishingTourney.playerCatches || [])],
+          latestFish: { emoji: caught.emoji, name: caught.name, weightKg: caught.weightKg, pts: tourneyPts.total }
+        });
+      }
     }
 
     this.launchLeapingFish(startPos, endPos, caught, () => {
@@ -5175,13 +5496,6 @@ class CozyGame {
           `🎉 +${tourneyPts.total}đ — ${caught.emoji} ${caught.name} (${caught.weightKg}kg) | Hiếm +${tourneyPts.rarityPts}đ • Nặng +${tourneyPts.weightPts}đ • SL +${tourneyPts.qtyPts}đ`,
           4200
         );
-        if (this.socket && this.socket.connected) {
-          const mine = this.fishingTourney.scores?.me;
-          this.socket.emit('ft-player-catch', {
-            catches: mine ? mine.catches : [],
-            latestFish: { emoji: caught.emoji, name: caught.name, weightKg: caught.weightKg, pts: tourneyPts.total }
-          });
-        }
       } else {
         const catchTitle = document.getElementById('catch-title');
         if (catchTitle) catchTitle.textContent = '🎉 TUYỆT VỜI! BẠN VỪA CÂU ĐƯỢC:';
@@ -5506,7 +5820,7 @@ class CozyGame {
     }
     if (cardChoiceRaft) {
       cardChoiceRaft.addEventListener('click', (e) => {
-        if (e.target.tagName !== 'BUTTON') {
+        if (!e.target.closest('button')) {
           if (portalModal) portalModal.style.display = 'none';
           this.enterRaftRealm();
         }
@@ -5521,7 +5835,7 @@ class CozyGame {
     }
     if (cardChoiceParkour) {
       cardChoiceParkour.addEventListener('click', (e) => {
-        if (e.target.tagName !== 'BUTTON') {
+        if (!e.target.closest('button')) {
           if (portalModal) portalModal.style.display = 'none';
           this.enterParkourRealm();
         }
@@ -5538,7 +5852,7 @@ class CozyGame {
     }
     if (cardChoiceFishing) {
       cardChoiceFishing.addEventListener('click', (e) => {
-        if (e.target.tagName !== 'BUTTON') {
+        if (!e.target.closest('button')) {
           if (portalModal) portalModal.style.display = 'none';
           this.enterFishingTournament();
         }
@@ -5555,10 +5869,43 @@ class CozyGame {
     }
     if (cardChoiceBomb) {
       cardChoiceBomb.addEventListener('click', (e) => {
-        if (e.target.tagName !== 'BUTTON') {
+        if (!e.target.closest('button')) {
           if (portalModal) portalModal.style.display = 'none';
           this.enterBombArena();
         }
+      });
+    }
+
+    // Direct Guide Buttons on the Portal Selection Cards (Pre-Game Guides!)
+    const btnGuideRaft = document.getElementById('btn-guide-raft-game');
+    if (btnGuideRaft) {
+      btnGuideRaft.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openRaftTutorialModal(true);
+      });
+    }
+    const btnGuideParkour = document.getElementById('btn-guide-parkour-game');
+    if (btnGuideParkour) {
+      btnGuideParkour.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pkGuide = document.getElementById('parkour-guide-modal');
+        if (pkGuide) pkGuide.style.display = 'flex';
+      });
+    }
+    const btnGuideFishing = document.getElementById('btn-guide-fishing-game');
+    if (btnGuideFishing) {
+      btnGuideFishing.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const ftRules = document.getElementById('ft-rules-modal');
+        if (ftRules) ftRules.style.display = 'flex';
+      });
+    }
+    const btnGuideBomb = document.getElementById('btn-guide-bomb-game');
+    if (btnGuideBomb) {
+      btnGuideBomb.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const bGuide = document.getElementById('bomb-quick-guide-modal');
+        if (bGuide) bGuide.style.display = 'flex';
       });
     }
 
@@ -5752,12 +6099,18 @@ class CozyGame {
     const adminStatOnline = document.getElementById('admin-stat-online');
     const adminStatRiddles = document.getElementById('admin-stat-riddles');
 
+    const getAdminHeaders = () => {
+      const h = { 'Content-Type': 'application/json' };
+      if (this.currentUser?.authToken) h.Authorization = `Bearer ${this.currentUser.authToken}`;
+      return h;
+    };
+
     const loadAdminStats = async () => {
       try {
         const res = await fetch('/api/admin/stats', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ secret: 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ' })
+          headers: getAdminHeaders(),
+          body: JSON.stringify({})
         });
         const data = await res.json();
         if (data.success) {
@@ -5796,16 +6149,15 @@ class CozyGame {
         try {
           const res = await fetch('/api/admin/announcement', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              secret: 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ',
-              message: msg
-            })
+            headers: getAdminHeaders(),
+            body: JSON.stringify({ message: msg })
           });
           const data = await res.json();
           if (data.success) {
             this.showToast('🚀 Đã phát thông báo toàn máy chủ!');
             adminAnnouncementInput.value = '';
+          } else {
+            this.showToast(data.message || 'Từ chối quyền admin');
           }
         } catch (e) {
           this.showToast('Lỗi gửi thông báo');
@@ -5820,17 +6172,16 @@ class CozyGame {
         try {
           const res = await fetch('/api/admin/ai-key', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              secret: 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ',
-              apiKey: key
-            })
+            headers: getAdminHeaders(),
+            body: JSON.stringify({ apiKey: key })
           });
           const data = await res.json();
           if (data.success) {
             this.showToast('🚀 Đã cập nhật Gemini Key trên máy chủ!');
             adminApiKeyInput.value = '';
             loadAdminStats();
+          } else {
+            this.showToast(data.message || 'Từ chối quyền admin');
           }
         } catch (e) {
           this.showToast('Lỗi cập nhật Key');
@@ -6020,6 +6371,27 @@ class CozyGame {
       if (this.world.getIslandSeasonInfo) {
         syncIslandSeasonPill(this.world.getIslandSeasonInfo(), false);
       }
+    }
+
+    // Library 3D & Eco Island Guide Modal Controls
+    const cozyGuideBtn = document.getElementById('cozy-guide-btn');
+    const cozyGuideModal = document.getElementById('cozy-guide-modal');
+    const closeCozyGuideBtn = document.getElementById('close-cozy-guide-btn');
+    const okCozyGuideBtn = document.getElementById('cozy-guide-ok-btn');
+    if (cozyGuideBtn) {
+      cozyGuideBtn.addEventListener('click', () => this.openCozyGuideModal());
+    }
+    [closeCozyGuideBtn, okCozyGuideBtn].forEach((btn) => {
+      if (btn && cozyGuideModal) {
+        btn.addEventListener('click', () => {
+          cozyGuideModal.style.display = 'none';
+        });
+      }
+    });
+    if (cozyGuideModal) {
+      cozyGuideModal.addEventListener('click', (e) => {
+        if (e.target === cozyGuideModal) cozyGuideModal.style.display = 'none';
+      });
     }
   }
 
@@ -6277,6 +6649,7 @@ class CozyGame {
   }
 
   toggleSmartTV() {
+    if (this.currentRoom !== 'study') return;
     const tvModal = document.getElementById('tv-modal');
     if (!tvModal) return;
     if (tvModal.style.display === 'none' || tvModal.style.display === '') {
@@ -6346,6 +6719,53 @@ class CozyGame {
     this.updateTVPlayer(data.videoId, data.title, data.senderName);
   }
 
+  isPlayerInLoftSoundproofZone() {
+    if (this.currentRoom !== 'study' || !this.myPlayer || !this.myPlayer.group) return false;
+    const p = this.myPlayer.group.position;
+    const z = this.world?.loftSoundproofZone || { minY: 2.55, maxX: -10.15, minZ: -11.6, maxZ: 3.3 };
+    return p.y >= z.minY && p.x <= z.maxX && p.z >= z.minZ && p.z <= z.maxZ;
+  }
+
+  applyYouTubeTVMuteState(muted) {
+    this.isLoftTVMuted = !!muted;
+    const tvIframe = document.getElementById('tv-world-iframe');
+    if (tvIframe && tvIframe.src && tvIframe.contentWindow) {
+      try {
+        tvIframe.contentWindow.postMessage(JSON.stringify({
+          event: 'command',
+          func: muted ? 'mute' : 'unMute',
+          args: []
+        }), '*');
+        tvIframe.contentWindow.postMessage(JSON.stringify({
+          event: 'command',
+          func: 'setVolume',
+          args: [muted ? 0 : 100]
+        }), '*');
+      } catch (e) {}
+    }
+  }
+
+  updateLoftSoundproofing(silent = false) {
+    const inLoft = this.isPlayerInLoftSoundproofZone();
+    const badge = document.getElementById('loft-soundproof-badge');
+    if (badge) {
+      badge.style.display = (this.currentRoom === 'study' && inLoft) ? 'inline-flex' : 'none';
+    }
+    if (inLoft !== this._wasInLoftSoundproofZone) {
+      this._wasInLoftSoundproofZone = inLoft;
+      this.applyYouTubeTVMuteState(inLoft);
+      if (!silent && this.currentRoom === 'study') {
+        if (inLoft) {
+          this.showToast(this.currentTVVideoId
+            ? '🔇 Đã vào Gác Lửng Cách Âm — Tiếng Smart TV đã tự động tắt!'
+            : '🔇 Đã vào Gác Lửng Cách Âm (yên tĩnh tách biệt khỏi Smart TV)', 2800);
+        } else if (this.currentTVVideoId) {
+          this.showToast('🔊 Đã xuống tầng 1 — Âm thanh Smart TV đã bật lại!', 2400);
+        }
+      }
+    }
+  }
+
   updateTVPlayer(videoId, title, senderName) {
     this.currentTVVideoId = videoId;
     this.currentTVTitle = title;
@@ -6356,9 +6776,15 @@ class CozyGame {
     const tvIframe = document.getElementById('tv-world-iframe');
     const tvContainer = document.getElementById('tv-world-container');
     if (tvIframe) {
-      const targetSrc = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&enablejsapi=1&playsinline=1&rel=0`;
+      const muteParam = this.isPlayerInLoftSoundproofZone() ? 1 : 0;
+      const targetSrc = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=${muteParam}&controls=1&enablejsapi=1&playsinline=1&rel=0`;
       if (!tvIframe.src || !tvIframe.src.includes(videoId)) {
+        tvIframe.onload = () => {
+          this.applyYouTubeTVMuteState(this.isPlayerInLoftSoundproofZone());
+        };
         tvIframe.src = targetSrc;
+      } else {
+        this.applyYouTubeTVMuteState(this.isPlayerInLoftSoundproofZone());
       }
     }
     if (tvContainer && this.currentRoom === 'study') {
@@ -6430,6 +6856,7 @@ class CozyGame {
     const flashcardModal = document.getElementById('flashcard-modal');
     const poetryModal = document.getElementById('poetry-reading-modal');
     const lbModal = document.getElementById('study-leaderboard-modal');
+    const cozyGuideModal = document.getElementById('cozy-guide-modal');
     if (
       (npcModal && npcModal.style.display !== 'none' && npcModal.style.display !== '') ||
       (tvModal && tvModal.style.display !== 'none' && tvModal.style.display !== '') ||
@@ -6441,7 +6868,8 @@ class CozyGame {
       (todoModal && todoModal.style.display !== 'none' && todoModal.style.display !== '') ||
       (flashcardModal && flashcardModal.style.display !== 'none' && flashcardModal.style.display !== '') ||
       (poetryModal && poetryModal.style.display !== 'none' && poetryModal.style.display !== '') ||
-      (lbModal && lbModal.style.display !== 'none' && lbModal.style.display !== '')
+      (lbModal && lbModal.style.display !== 'none' && lbModal.style.display !== '') ||
+      (cozyGuideModal && cozyGuideModal.style.display !== 'none' && cozyGuideModal.style.display !== '')
     ) {
       container.style.display = 'none';
       return;
@@ -6603,6 +7031,7 @@ class CozyGame {
     }
     this.activeRodSkin = target.id;
     try { localStorage.setItem('cozy_rod_skin', target.id); } catch (e) {}
+    this.syncCloudUserData({ activeRodSkin: target.id });
     if (this.myPlayer && this.myPlayer.setRodSkin) {
       this.myPlayer.setRodSkin(target.id);
     }
@@ -6713,8 +7142,17 @@ class CozyGame {
   }
 
   sendEmote(emote) {
-    if (!this.myPlayer || !this.socket) return;
-    this.socket.emit('player-emote', { emote });
+    if (!this.myPlayer) return;
+    if (this.currentRoom !== 'island' && this.currentRoom !== 'study') return;
+    this._lastLocalEmoteAt = Date.now();
+    this.myPlayer.showBubble(emote, true);
+    cozyAudio.playEmote();
+    if (emote === '👋' && this.myPlayer.playWaveAnimation) {
+      this.myPlayer.playWaveAnimation();
+    }
+    if (this.socket && this.socket.connected) {
+      this.socket.emit('player-emote', { emote });
+    }
   }
 
   sendChat(message) {
@@ -7075,9 +7513,10 @@ class CozyGame {
       inPondWater = !onDock && pDistToPond < pondR;
     }
 
-    const isSprinting = !!this.keys.shift;
+    const canCozySprint = (this.currentRoom === 'island' || this.currentRoom === 'study');
+    const isSprinting = canCozySprint && !!this.keys.shift;
     const isIsland = (this.currentRoom === 'island');
-    const walkSpeed = isIsland ? 3.4 : this.moveSpeed;
+    const walkSpeed = isIsland ? 3.4 : (this.currentRoom === 'fishing_tournament' ? 3.0 : this.moveSpeed);
     const sprintSpeed = isIsland ? 5.4 : 4.0;
     const baseSpeed = isSprinting ? sprintSpeed : walkSpeed;
     const effectiveSpeed = inPondWater ? baseSpeed * 0.82 : baseSpeed;
@@ -7300,6 +7739,9 @@ class CozyGame {
 
     this.myPlayer.floorY = currentFloor;
     this.myPlayer.isInWater = inPondWater;
+    if (this.currentRoom === 'study') {
+      this.updateLoftSoundproofing();
+    }
 
     if (onBouncer && this.currentRoom === 'island') {
       if (this.myPlayer.isJumping && this.myPlayer.jumpVelocity < 0 && this.myPlayer.group.position.y <= onBouncer.height + 0.35) {
@@ -7460,40 +7902,67 @@ class CozyGame {
     // 6. Camera Tracking
     this.cameraFollowPlayer();
 
-    // 7. Send Network updates
-    this.sendInterval += delta;
-    if (this.sendInterval > 0.05) {
-      this.sendInterval = 0;
-      this.sendNetworkMove();
-    }
   }
 
-  sendNetworkMove() {
-    if (!this.myPlayer || !this.socket) return;
+  sendNetworkMove(force = false) {
+    if (!this.myPlayer || !this.socket || !this.socket.connected) return;
+    if (this.currentRoom === 'raft_race' || this.currentRoom === 'bomb_arena') return;
     const pos = this.myPlayer.group.position;
     const rot = this.myPlayer.group.rotation.y;
 
-    if (pos.distanceTo(this.lastSentPos) > 0.02 || Math.abs(rot - this.lastSentRot) > 0.02 || this.myPlayer.isMoving) {
+    const moving = !!this.myPlayer.isMoving;
+    const sprinting = !!this.myPlayer.isSprinting;
+    const jumping = !!this.myPlayer.isJumping;
+    const sitting = !!this.myPlayer.isSitting;
+    const typing = !!this.myPlayer.isTyping;
+
+    const stateChanged =
+      (moving !== this.lastSentMoving) ||
+      (sprinting !== this.lastSentSprinting) ||
+      (jumping !== this.lastSentJumping) ||
+      (sitting !== this.lastSentSitting) ||
+      (typing !== this.lastSentTyping);
+
+    const movedOrRotated =
+      pos.distanceTo(this.lastSentPos) > 0.015 ||
+      Math.abs(rot - this.lastSentRot) > 0.02;
+
+    if (force || stateChanged || movedOrRotated || moving) {
       this.lastSentPos.copy(pos);
       this.lastSentRot = rot;
+      this.lastSentMoving = moving;
+      this.lastSentSprinting = sprinting;
+      this.lastSentJumping = jumping;
+      this.lastSentSitting = sitting;
+      this.lastSentTyping = typing;
 
-      this.socket.volatile.emit('player-move', {
+      const payload = {
         x: pos.x,
         y: pos.y,
         z: pos.z,
         rotation: rot,
-        isMoving: this.myPlayer.isMoving,
-        isSitting: this.myPlayer.isSitting,
+        isMoving: moving,
+        isSprinting: sprinting,
+        isJumping: jumping,
+        isSitting: sitting,
         sitStyle: this.myPlayer.sitStyle,
         sitSpot: this.myPlayer.sitSpot ? {
           id: this.myPlayer.sitSpot.id,
           benchIdx: this.myPlayer.sitSpot.benchIdx,
           isCampfireBench: !!this.myPlayer.sitSpot.isCampfireBench
         } : null,
-        isAtDesk: this.myPlayer.isAtDesk,
-        isTyping: this.myPlayer.isTyping,
-        room: this.currentRoom
-      });
+        isAtDesk: !!this.myPlayer.isAtDesk,
+        isTyping: typing,
+        room: this.currentRoom,
+        reliable: !!(force || stateChanged)
+      };
+
+      // Use reliable emit on stop/sit/jump transitions so remote legs NEVER stay walking in place!
+      if (force || stateChanged) {
+        this.socket.emit('player-move', payload);
+      } else {
+        this.socket.volatile.emit('player-move', payload);
+      }
     }
   }
 
@@ -7673,6 +8142,11 @@ class CozyGame {
 
       this.updatePlayerMovement(delta);
       this.myPlayer.update(delta);
+      this.sendInterval += delta;
+      if (this.sendInterval >= 0.05) {
+        this.sendInterval = 0;
+        this.sendNetworkMove();
+      }
       if (this.currentRoom === 'raft_race') {
         this.myPlayer.group.visible = false;
       }
@@ -8239,6 +8713,15 @@ class CozyGame {
     localStorage.setItem('cozy_study_points', this.studyPoints);
     localStorage.setItem('cozy_study_streak', this.studyStreak);
     localStorage.setItem('cozy_study_unlocked', JSON.stringify(this.studyUnlocked));
+    let lastDate = null;
+    try { lastDate = localStorage.getItem('cozy_study_last_date'); } catch (e) {}
+    this.syncCloudUserData({
+      studyPoints: this.studyPoints,
+      studyTomatoes: this.studyTomatoes,
+      studyStreak: this.studyStreak,
+      studyLastDate: lastDate,
+      studyUnlocked: this.studyUnlocked
+    });
   }
 
   addStudyPoints(pts, reason = '') {
@@ -8662,6 +9145,7 @@ class CozyGame {
     } catch (e) {
       console.warn('Cannot save custom decks to localStorage:', e);
     }
+    this.syncCloudUserData({ customDecks: this.customDecks });
   }
 
   getCurrentCustomDeck() {
@@ -9466,12 +9950,29 @@ class CozyGame {
 
     if (this.myPlayer) {
       this.myPlayer.updateAppearance(null, acc, null);
+      this.updateUserBadgeUI(this.myPlayer.name, this.myPlayer.color, acc);
       if (this.socket) {
         this.socket.emit('player-update-appearance', {
           name: this.myPlayer.name,
           color: this.myPlayer.color,
-          accessory: acc
+          accessory: acc,
+          species: this.myPlayer.species,
+          outfitType: this.myPlayer.outfitType,
+          avatarModel: this.myPlayer.avatarModel
         });
+      }
+      if (this.currentUser) {
+        this.currentUser.accessory = acc;
+        try { localStorage.setItem('cozy_user', JSON.stringify(this.currentUser)); } catch (e) {}
+        fetch('/api/update-profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: this.currentUser.username,
+            authToken: this.currentUser.authToken,
+            accessory: acc
+          })
+        }).catch(() => {});
       }
       this.showToast(`Đã trang bị phụ kiện ${getAccessoryEmoji(acc)}! ✨`);
     }
@@ -9576,7 +10077,22 @@ class CozyGame {
     const tutStartBtn = document.getElementById('raft-tutorial-start-btn');
     if (tutStartBtn) {
       tutStartBtn.addEventListener('click', () => {
-        this.launchRaftRace();
+        const tutModal = document.getElementById('raft-tutorial-modal');
+        if (this.currentRoom === 'raft_race') {
+          this.launchRaftRace();
+        } else {
+          if (tutModal) tutModal.style.display = 'none';
+          const portalModal = document.getElementById('game-portal-select-modal');
+          if (portalModal) portalModal.style.display = 'none';
+          this.enterRaftRealm();
+        }
+      });
+    }
+    const tutCloseBtn2 = document.getElementById('raft-tutorial-close-btn-2');
+    if (tutCloseBtn2) {
+      tutCloseBtn2.addEventListener('click', () => {
+        const tutModal = document.getElementById('raft-tutorial-modal');
+        if (tutModal) tutModal.style.display = 'none';
       });
     }
 
@@ -9660,9 +10176,7 @@ class CozyGame {
     const myTeam = this.selectedRaftTeam || 'red';
     const myRole = this.selectedRaftRole || (this.raftRaceMode === 'solo' ? 'solo' : 'left');
     let participatingTeams = [myTeam];
-    if (this.raftRaceMode === 'solo') {
-      participatingTeams = this.raftAiPracticeMode ? ['red', 'blue', 'yellow', 'green'] : [myTeam];
-    } else if (this.raftAiPracticeMode) {
+    if (this.raftAiPracticeMode) {
       participatingTeams = ['red', 'blue', 'yellow', 'green'];
     } else {
       const slotTeams = new Set([myTeam]);
@@ -9733,37 +10247,50 @@ class CozyGame {
     });
   }
 
-  openRaftTutorialModal() {
+  openRaftTutorialModal(previewOnly = false) {
     const modal = document.getElementById('raft-tutorial-modal');
     if (!modal) return;
     const roleBadge = document.getElementById('tutorial-role-badge');
     const roleDesc = document.getElementById('tutorial-role-desc');
+    const startBtn = document.getElementById('raft-tutorial-start-btn');
     const teamObj = RAFT_TEAMS.find(t => t.id === this.selectedRaftTeam) || RAFT_TEAMS[0];
 
-    if (this.raftRaceMode === 'solo' || this.selectedRaftRole === 'solo') {
-      if (roleBadge) {
-        roleBadge.innerHTML = `🚣 ${teamObj.flagEmoji} ${teamObj.name}: ĐẤU ĐƠN (Chỉ 2 nút Trái [A/←] & Phải [D/→])`;
-        roleBadge.style.background = '#0284c7';
+    if (roleBadge) {
+      roleBadge.innerHTML = '🛶 HƯỚNG DẪN CHUNG: ĐẤU ĐƠN (1N/XUỒNG) &amp; ĐẤU ĐÔI (2N/XUỒNG)';
+      roleBadge.style.background = '#0284c7';
+    }
+
+    let currentSlotNote = '';
+    if (!previewOnly && this.currentRoom === 'raft_race') {
+      if (this.raftRaceMode === 'solo' || this.selectedRaftRole === 'solo') {
+        currentSlotNote = `<div class="raft-current-slot-note">🎯 Vị trí đang chọn: ${teamObj.flagEmoji} <strong>${teamObj.name}</strong> — Đấu Đơn (dùng cả <strong>[A / ←]</strong> &amp; <strong>[D / →]</strong>)</div>`;
+      } else if (this.selectedRaftRole === 'left') {
+        currentSlotNote = `<div class="raft-current-slot-note">🎯 Vị trí đang chọn: ${teamObj.flagEmoji} <strong>${teamObj.name}</strong> — 👈 Mái Chèo Trái (chỉ bấm <strong>[A / ←]</strong>)</div>`;
+      } else {
+        currentSlotNote = `<div class="raft-current-slot-note">🎯 Vị trí đang chọn: ${teamObj.flagEmoji} <strong>${teamObj.name}</strong> — 👉 Mái Chèo Phải (chỉ bấm <strong>[D / →]</strong>)</div>`;
       }
-      if (roleDesc) {
-        roleDesc.innerHTML = `Bạn đang thi đấu <strong>CHÈO ĐƠN (1 NGƯỜI/THUYỀN)</strong>. Chỉ dùng đúng 2 phím: <strong>[A / ←]</strong> Chèo Trái và <strong>[D / →]</strong> Chèo Phải. Nhấp luân phiên đều tay để tăng tốc và tự động kích Turbo!`;
-      }
-    } else if (this.selectedRaftRole === 'left') {
-      if (roleBadge) {
-        roleBadge.innerHTML = `👈 ${teamObj.flagEmoji} ${teamObj.name}: MÁI CHÈO TRÁI (Chỉ 1 nút [A / ←])`;
-        roleBadge.style.background = '#0284c7';
-      }
-      if (roleDesc) {
-        roleDesc.innerHTML = `Bạn đảm nhận duy nhất <strong>MÁI CHÈO TRÁI</strong>. Chỉ ấn phím <strong>[A / ←]</strong> hoặc nút Trái trên màn hình (phía Phải do đồng đội giữ, không thể ấn đè!).`;
-      }
-    } else {
-      if (roleBadge) {
-        roleBadge.innerHTML = `👉 ${teamObj.flagEmoji} ${teamObj.name}: MÁI CHÈO PHẢI (Chỉ 1 nút [D / →])`;
-        roleBadge.style.background = '#dc2626';
-      }
-      if (roleDesc) {
-        roleDesc.innerHTML = `Bạn đảm nhận duy nhất <strong>MÁI CHÈO PHẢI</strong>. Chỉ ấn phím <strong>[D / →]</strong> hoặc nút Phải trên màn hình (phía Trái do đồng đội giữ, không thể ấn đè!).`;
-      }
+    }
+
+    if (roleDesc) {
+      roleDesc.innerHTML = `
+        <div class="raft-dual-modes-grid">
+          <div class="raft-mode-guide-pill">
+            <div class="raft-mode-guide-title">🚣 Chế Độ Đấu Đơn (1 Người/Xuồng • Tối đa 4N)</div>
+            <div>1 người cầm cả 2 mái: bấm <strong>[A / ←]</strong> chèo Trái (bẻ lái sang <strong>Trái</strong>) &amp; <strong>[D / →]</strong> chèo Phải (bẻ lái sang <strong>Phải</strong>). Nhấp luân phiên đều tay để giữ thẳng &amp; tăng tốc!</div>
+          </div>
+          <div class="raft-mode-guide-pill duo">
+            <div class="raft-mode-guide-title">🤝 Chế Độ Đấu Đôi (2 Người/Xuồng • Tối đa 8N)</div>
+            <div>2 đồng đội ngồi chung 1 xuồng: 1 người giữ <strong>Mái Trái</strong> (chỉ bấm <strong>[A / ←]</strong>), 1 người giữ <strong>Mái Phải</strong> (chỉ bấm <strong>[D / →]</strong>). Phối hợp chèo nhịp đều để bẻ cua &amp; kích Turbo!</div>
+          </div>
+        </div>
+        ${currentSlotNote}
+      `;
+    }
+
+    if (startBtn) {
+      startBtn.textContent = (previewOnly || this.currentRoom !== 'raft_race')
+        ? '🛶 VÀO SẢNH ĐUA XUỒNG NGAY! 🚀'
+        : '🚣 ĐÃ HIỂU LUẬT • BẮT ĐẦU ĐUA NGAY! 🚀';
     }
     modal.style.display = 'flex';
   }
@@ -9785,12 +10312,17 @@ class CozyGame {
     const syncedMode = (st && (st.mode === 'solo' || st.mode === 'duo')) ? st.mode : 'solo';
     this.raftRaceMode = syncedMode;
     this.raftAiPracticeMode = true;
+    this.syncRaftModeTabsUI(syncedMode);
+    this.clearRaftSlots();
 
     if (this.socket && this.socket.connected) {
+      // Wait for raft-lobby-sync to auto-pick a free slot (avoids clashing on Red before sync arrives!)
       this.socket.emit('raft-lobby-get');
+      this.renderSyncedRaftLobbySlots();
+      this.updateRaftLobbyStatus();
+    } else {
+      this.setRaftRaceMode(syncedMode);
     }
-
-    this.setRaftRaceMode(syncedMode);
   }
 
   setRaftRaceMode(mode = 'solo') {
@@ -10124,6 +10656,8 @@ class CozyGame {
       replayBtn.addEventListener('click', () => {
         if (this.parkourGame && this.myPlayer) {
           this.parkourGame.restart(this.myPlayer);
+          this.cameraFollowPlayer(true);
+          this.sendNetworkMove(true);
         }
       });
     }
@@ -10133,6 +10667,29 @@ class CozyGame {
       backIslandBtn.addEventListener('click', () => {
         this._lastExitedFromParkour = true;
         this.switchRoom('island');
+      });
+    }
+
+    // 4. Parkour Guide Modal
+    const pkGuideModal = document.getElementById('parkour-guide-modal');
+    const pkOpenGuideBtn = document.getElementById('parkour-open-guide-btn');
+    const pkCloseGuideBtn = document.getElementById('parkour-close-guide-btn');
+    const pkGuideOkBtn = document.getElementById('parkour-guide-ok-btn');
+    const pkGuidePlayBtn = document.getElementById('parkour-guide-play-btn');
+    if (pkOpenGuideBtn && pkGuideModal) {
+      pkOpenGuideBtn.addEventListener('click', () => { pkGuideModal.style.display = 'flex'; });
+    }
+    const hidePkGuide = () => { if (pkGuideModal) pkGuideModal.style.display = 'none'; };
+    if (pkCloseGuideBtn) pkCloseGuideBtn.addEventListener('click', hidePkGuide);
+    if (pkGuideOkBtn) pkGuideOkBtn.addEventListener('click', hidePkGuide);
+    if (pkGuidePlayBtn) {
+      pkGuidePlayBtn.addEventListener('click', () => {
+        hidePkGuide();
+        const portalModal = document.getElementById('game-portal-select-modal');
+        if (portalModal) portalModal.style.display = 'none';
+        if (this.currentRoom !== 'tower_parkour') {
+          this.enterParkourRealm();
+        }
       });
     }
   }
@@ -10176,11 +10733,12 @@ class CozyGame {
 
     const rulesModal = document.getElementById('ft-rules-modal');
     const rulesBtn = document.getElementById('ft-rules-btn');
+    const inMatchRulesBtn = document.getElementById('ft-inmatch-rules-btn');
     const closeRulesBtn = document.getElementById('ft-close-rules-btn');
     const okRulesBtn = document.getElementById('ft-rules-ok-btn');
-    if (rulesBtn && rulesModal) {
-      rulesBtn.addEventListener('click', () => { rulesModal.style.display = 'flex'; });
-    }
+    const showRules = () => { if (rulesModal) rulesModal.style.display = 'flex'; };
+    if (rulesBtn) rulesBtn.addEventListener('click', showRules);
+    if (inMatchRulesBtn) inMatchRulesBtn.addEventListener('click', showRules);
     const hideRules = () => { if (rulesModal) rulesModal.style.display = 'none'; };
     if (closeRulesBtn) closeRulesBtn.addEventListener('click', hideRules);
     if (okRulesBtn) okRulesBtn.addEventListener('click', hideRules);
@@ -10404,11 +10962,13 @@ class CozyGame {
       if (setupModal) setupModal.style.display = 'none';
       const ftHud = document.getElementById('fishing-tourney-hud');
       if (ftHud) ftHud.style.display = 'block';
+      if (timeBtn) timeBtn.style.display = isGameHost() ? 'inline-flex' : 'none';
       if (liveBoard) liveBoard.style.display = 'none';
       const resModal = document.getElementById('fishing-tourney-result-modal');
       if (resModal) resModal.style.display = 'none';
       this.stopFishing();
       this.fishingTourney.resetTournament(this.myPlayer, totalSec, { humanPeers, aiCount, mySlotIndex });
+      this.sendNetworkMove();
       this.cameraFollowPlayer(true);
       this.updateTourneyCastBtn('IDLE');
       const mm = Math.floor(totalSec / 60);
@@ -10458,7 +11018,7 @@ class CozyGame {
           }
         });
       }
-      if (this.fishingTourney.active) {
+      if (this.fishingTourney.phase === 'RUNNING') {
         this._ftServerEnding = true;
         try {
           this.stopFishing();
@@ -10487,7 +11047,7 @@ class CozyGame {
           this.socket.emit('ft-match-start', { durationSec: totalSec });
           ftStartFallbackTimer = setTimeout(() => {
             ftStartFallbackTimer = null;
-            if (this.currentRoom === 'fishing_tournament' && !this.fishingTourney.active) {
+            if (this.currentRoom === 'fishing_tournament' && this.fishingTourney.phase !== 'RUNNING') {
               launchFTMatchLocally({ durationSec: totalSec });
             }
           }, 450);
@@ -10508,10 +11068,21 @@ class CozyGame {
     if (setupBackBtn) setupBackBtn.addEventListener('click', exitFromSetup);
     if (setupExitX) setupExitX.addEventListener('click', exitFromSetup);
 
+    const ftVoiceBtn = document.getElementById('ft-voice-toggle-btn');
+    if (ftVoiceBtn) {
+      ftVoiceBtn.addEventListener('click', () => this.toggleVoiceChat());
+    }
+
     if (timeBtn && setupModal) {
       timeBtn.addEventListener('click', () => {
-        if (lobbyState.players.length <= 1 && isGameHost()) {
-          if (this.socket && this.socket.connected) this.socket.emit('ft-match-finish', { early: true });
+        if (!isGameHost()) {
+          this.showToast(`👑 Chỉ ${lobbyState.gameHostName || 'Chủ sảnh'} mới chỉnh được thời gian!`, 2400);
+          return;
+        }
+        if (this.socket && this.socket.connected) {
+          this._ftServerEnding = true;
+          this.socket.emit('ft-match-finish', { early: true });
+          setTimeout(() => { this._ftServerEnding = false; }, 200);
         }
         this.stopFishing();
         this.fishingTourney.prepareLobby(this.myPlayer);
@@ -10752,6 +11323,11 @@ class CozyGame {
     };
 
     const getMedalLabel = (rank) => (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`);
+
+    const bombVoiceBtn = document.getElementById('bomb-voice-toggle-btn');
+    if (bombVoiceBtn) {
+      bombVoiceBtn.addEventListener('click', () => this.toggleVoiceChat());
+    }
 
     if (lbToggleBtn && liveBoard) {
       lbToggleBtn.addEventListener('click', () => {
@@ -11114,7 +11690,7 @@ class CozyGame {
       const resOpen = resModal && resModal.style.display !== 'none';
       if (!isNextRound && isQueuedOrRunning()) {
         if (resOpen && isGameHost()) {
-          if (this.socket && this.socket.connected) this.socket.emit('bomb-match-ended');
+          if (this.socket && this.socket.connected) this.socket.emit('bomb-match-ended', { forceReset: true });
           lobbyState.status = 'WAITING';
         } else {
           this.showToast('⏳ Trận Đặt Bom đang diễn ra trong phòng — Vui lòng chờ hết trận!', 2800);
@@ -11201,7 +11777,7 @@ class CozyGame {
       const setupOpen = setupModal && setupModal.style.display !== 'none';
       const resOpen = resModal && resModal.style.display !== 'none';
       if (this.currentRoom !== 'bomb_arena' && !setupOpen && !resOpen) return;
-      if (this.bombGame && this.bombGame.phase === 'RUNNING') return;
+      if (this.bombGame && this.bombGame.phase === 'RUNNING' && !data?.isNextRound) return;
       launchMatchLocally(data);
     };
 
@@ -11213,7 +11789,7 @@ class CozyGame {
       switchSetupTab('setup');
       if (this.socket && this.socket.connected) {
         if (isGameHost() && lobbyState.status === 'RUNNING') {
-          this.socket.emit('bomb-match-ended');
+          this.socket.emit('bomb-match-ended', { forceReset: true });
         }
         this.socket.emit('bomb-lobby-join', {});
       }
@@ -11256,15 +11832,24 @@ class CozyGame {
       });
     }
 
-    // Multiplayer Position (volatile anti-lag) & Bomb Emit Hooks
+    // Multiplayer Position (reliable on stop/start flip, volatile while running) & Bomb Emit Hooks
     this.bombGame.onLocalStateSync = (payload) => {
       if (this.socket && this.currentRoom === 'bomb_arena') {
-        this.socket.volatile.emit('bomb-player-state', payload);
+        if (payload && payload.reliable) {
+          this.socket.emit('bomb-player-state', payload);
+        } else {
+          this.socket.volatile.emit('bomb-player-state', payload);
+        }
       }
     };
     this.bombGame.onLocalBombPlaced = (payload) => {
       if (this.socket && this.currentRoom === 'bomb_arena') {
         this.socket.emit('bomb-place', payload);
+      }
+    };
+    this.bombGame.onLocalAction = (payload) => {
+      if (this.socket && this.currentRoom === 'bomb_arena') {
+        this.socket.emit('bomb-action', payload);
       }
     };
 

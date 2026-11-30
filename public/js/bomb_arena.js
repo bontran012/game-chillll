@@ -155,6 +155,8 @@ export class BombArenaGame {
     this.suddenDeathOrder = [];
     this.suddenDeathTimer = 0;
     this.suddenDeathAnnounced = false;
+    this.suddenDeathWarning = null;
+    this.fallingSuddenBlocks = [];
     this.rivals = [];
     this.playerState = null;
 
@@ -167,6 +169,7 @@ export class BombArenaGame {
     this.onAudio = null;
     this.onLocalStateSync = null;
     this.onLocalBombPlaced = null;
+    this.onLocalAction = null;
 
     this.buildMap('sakura');
   }
@@ -314,6 +317,8 @@ export class BombArenaGame {
     this.suddenDeathOrder = [];
     this.suddenDeathTimer = 0;
     this.suddenDeathAnnounced = false;
+    this.suddenDeathWarning = null;
+    this.fallingSuddenBlocks = [];
     this.rivals = [];
 
     const arenaW = COLS * TILE;
@@ -555,6 +560,8 @@ export class BombArenaGame {
     this.suddenDeathOrder = [];
     this.suddenDeathTimer = 0;
     this.suddenDeathAnnounced = false;
+    this.suddenDeathWarning = null;
+    this.fallingSuddenBlocks = [];
     for (let gx = 0; gx < COLS; gx++) this.suddenDeathOrder.push({ gx, gz: 0 });
     for (let gz = 1; gz < ROWS; gz++) this.suddenDeathOrder.push({ gx: COLS - 1, gz });
     for (let gx = COLS - 2; gx >= 0; gx--) this.suddenDeathOrder.push({ gx, gz: ROWS - 1 });
@@ -1283,6 +1290,7 @@ export class BombArenaGame {
     const seed = (options && typeof options.matchSeed === 'number')
       ? options.matchSeed
       : Math.floor(100000 + Math.random() * 899999);
+    this._aiRngState = ((seed * 1664525) + 1013904223) >>> 0;
     const resolvedMap = (mapId === 'random')
       ? ['sakura', 'desert', 'frost', 'volcano'][seed % 4]
       : (mapId || this.currentMapId || 'sakura');
@@ -1336,10 +1344,14 @@ export class BombArenaGame {
     const ent = this.rivals.find(r => r.isHuman && r.id === data.id);
     if (!ent || !ent.alive) return;
     if (typeof data.x === 'number' && typeof data.z === 'number') {
+      const movedPos = (typeof ent.netTargetX !== 'number') || Math.hypot(data.x - ent.netTargetX, data.z - ent.netTargetZ) > 0.005;
       ent.netTargetX = data.x;
       ent.netTargetZ = data.z;
       if (typeof data.rot === 'number') ent.netTargetRot = data.rot;
       ent.netMoving = !!data.isMoving;
+      if (movedPos || ent.netMoving) {
+        ent._lastNetAt = performance.now();
+      }
       // Snap immediately on large teleport/respawn jumps; otherwise smoothly interpolate every frame in update()
       if (Math.hypot(ent.x - data.x, ent.z - data.z) > TILE * 2.5) {
         ent.x = data.x;
@@ -1361,6 +1373,92 @@ export class BombArenaGame {
       ? { gx: data.gx, gz: data.gz }
       : null;
     this.placeBomb(ent, true, overrideTile, lagSec);
+  }
+
+  syncRemoteAction(data) {
+    if (!data || !data.id || this.phase !== 'RUNNING') return;
+    const all = this.getAllContestants();
+    const ent = this.rivals.find(r => r.isHuman && r.id === data.id);
+    if (data.type === 'respawn' && ent && !ent.eliminated) {
+      ent.respawnTimer = 0;
+      this.removeRespawnBeacon(ent);
+      ent.alive = true;
+      ent.trappedTimer = 0;
+      ent.invulnTimer = 3.0;
+      if (typeof data.destX === 'number' && typeof data.destZ === 'number') {
+        ent.x = data.destX;
+        ent.z = data.destZ;
+        ent.netTargetX = data.destX;
+        ent.netTargetZ = data.destZ;
+        if (ent.char && ent.char.group) {
+          ent.char.group.position.set(data.destX, 0, data.destZ);
+          if (ent.char.targetPos) ent.char.targetPos.set(data.destX, 0, data.destZ);
+          ent.char.group.visible = true;
+          ent.char.showBubble('✨ HỒI SINH!', true);
+        }
+      }
+      this.attachInvulnHalo(ent);
+      this.emitHUD();
+      return;
+    }
+    if (data.type === 'trap' && ent) {
+      const attacker = data.targetId ? all.find(c => c.id === data.targetId) : null;
+      this.trapInWaterBubble(ent, attacker, true);
+      return;
+    }
+    if (data.type === 'pop-life' && ent) {
+      const killer = data.killerId ? all.find(c => c.id === data.killerId) : null;
+      if (typeof data.lives === 'number') ent.lives = Math.max(0, data.lives);
+      this.popBubbleAndLoseLife(ent, killer, true);
+      return;
+    }
+    if (data.type === 'pickup' && ent) {
+      const idx = this.powerups.findIndex(pu => pu.gx === data.gx && pu.gz === data.gz);
+      if (idx >= 0) {
+        const pu = this.powerups[idx];
+        this.dynamicGroup.remove(pu.mesh);
+        this.powerups.splice(idx, 1);
+        if (pu.type === 'shield') { ent.shield = 1; this.attachShieldVisual(ent); }
+        else if (pu.type === 'bomb') ent.maxBombs = Math.min(6, ent.maxBombs + 1);
+        else if (pu.type === 'range') ent.range = Math.min(4, ent.range + 1);
+        else if (pu.type === 'speed') ent.speedLevel = Math.min(5, ent.speedLevel + 1);
+        else if (pu.type === 'kick') ent.canKick = true;
+        else if (pu.type === 'needle') ent.needles = Math.min(2, (ent.needles || 0) + 1);
+      }
+      return;
+    }
+    if (data.type === 'rescue' && data.targetId && ent) {
+      const target = all.find(c => c.id === data.targetId);
+      if (target && target.alive && target.trappedTimer > 0) {
+        this.rescueFromBubble(target, ent, true);
+      }
+      return;
+    }
+    if (!ent || !ent.alive) return;
+    if (data.type === 'needle') {
+      if (ent.trappedTimer > 0) {
+        ent.needles = Math.max(1, ent.needles || 0);
+        this.useNeedleEscape(ent, true);
+      }
+    } else if (data.type === 'kick') {
+      const targetBomb = this.bombs.find(b => b.gx === data.gx && b.gz === data.gz && !b.sliding);
+      if (targetBomb && (data.kdx || data.kdz)) {
+        targetBomb.sliding = true;
+        targetBomb.slideDx = data.kdx || 0;
+        targetBomb.slideDz = data.kdz || 0;
+        if (targetBomb.previewGroup) targetBomb.previewGroup.visible = false;
+      }
+    } else if (data.type === 'teleport' && typeof data.destX === 'number' && typeof data.destZ === 'number') {
+      ent.x = data.destX;
+      ent.z = data.destZ;
+      ent.netTargetX = data.destX;
+      ent.netTargetZ = data.destZ;
+      if (ent.char && ent.char.group) {
+        ent.char.group.position.set(data.destX, 0, data.destZ);
+        if (ent.char.targetPos) ent.char.targetPos.set(data.destX, 0, data.destZ);
+        ent.char.showBubble('🌀 DỊCH CHUYỂN!', true);
+      }
+    }
   }
 
   spawnContestants(player, options = {}) {
@@ -1409,36 +1507,50 @@ export class BombArenaGame {
     ];
 
     const roster = Array.isArray(options.roster) ? options.roster : [];
-    const meInRoster = roster.find(r => r.id && r.id === this.mySocketId);
+    const meId = this.mySocketId || 'player';
+    const meInRoster = roster.find(r => r.id && r.id === meId);
     const myTeam = mode === 'team' ? ((meInRoster && meInRoster.team) || this.myTeam || 'red') : null;
     this.myTeam = myTeam || 'red';
 
-    // Build ordered entries for all slots (local player + remote humans + AI fill)
-    const otherHumans = roster.filter(r => r.id && r.id !== this.mySocketId).slice(0, totalSlots - 1);
+    // Build deterministic ordered entries matching server roster order so ALL clients agree on spawn corners!
+    const orderedHumans = [];
+    const seenIds = new Set();
+    for (const r of roster) {
+      if (!r || !r.id || seenIds.has(r.id)) continue;
+      seenIds.add(r.id);
+      const isMe = (r.id === meId);
+      orderedHumans.push({
+        ...r,
+        name: isMe ? ((player && player.name) || r.name || 'Bạn') : r.name,
+        isMe,
+        isHuman: true
+      });
+    }
+    if (!seenIds.has(meId)) {
+      orderedHumans.unshift({
+        id: meId,
+        name: (player && player.name) || 'Bạn',
+        isMe: true,
+        isHuman: true,
+        team: myTeam
+      });
+    }
+    const cappedHumans = orderedHumans.slice(0, totalSlots);
     const assignedEntries = [];
 
     if (mode === 'team') {
       const redList = [];
       const blueList = [];
-      const meEntry = {
-        id: this.mySocketId || 'player',
-        name: (player && player.name) || 'Bạn',
-        isMe: true,
-        isHuman: true,
-        team: myTeam
-      };
-      (myTeam === 'blue' ? blueList : redList).push(meEntry);
-
-      for (const h of otherHumans) {
+      for (const h of cappedHumans) {
         const t = h.team === 'blue' ? 'blue' : 'red';
         if (t === 'red' && redList.length < maxPerTeam) {
-          redList.push({ ...h, isMe: false, isHuman: true, team: 'red' });
+          redList.push({ ...h, team: 'red' });
         } else if (t === 'blue' && blueList.length < maxPerTeam) {
-          blueList.push({ ...h, isMe: false, isHuman: true, team: 'blue' });
+          blueList.push({ ...h, team: 'blue' });
         } else if (redList.length < maxPerTeam) {
-          redList.push({ ...h, isMe: false, isHuman: true, team: 'red' });
+          redList.push({ ...h, team: 'red' });
         } else if (blueList.length < maxPerTeam) {
-          blueList.push({ ...h, isMe: false, isHuman: true, team: 'blue' });
+          blueList.push({ ...h, team: 'blue' });
         }
       }
 
@@ -1453,16 +1565,7 @@ export class BombArenaGame {
       redList.forEach((e, idx) => assignedEntries.push({ ...e, ...redCorners[idx] }));
       blueList.forEach((e, idx) => assignedEntries.push({ ...e, ...blueCorners[idx] }));
     } else {
-      const list = [{
-        id: this.mySocketId || 'player',
-        name: (player && player.name) || 'Bạn',
-        isMe: true,
-        isHuman: true,
-        team: null
-      }];
-      for (const h of otherHumans) {
-        if (list.length < totalSlots) list.push({ ...h, isMe: false, isHuman: true, team: null });
-      }
+      const list = cappedHumans.map(h => ({ ...h, team: null }));
       let aiIdx = 0;
       while (list.length < totalSlots && aiIdx < aiPool.length) {
         list.push({ ...aiPool[aiIdx++], isMe: false, isHuman: false, team: null });
@@ -1526,7 +1629,7 @@ export class BombArenaGame {
           color: entry.team === 'red' ? '#ef4444' : entry.team === 'blue' ? '#3b82f6' : (entry.color || '#f59e0b'),
           avatarModel: entry.species || 'cat',
           accessory: entry.accessory || 'none',
-          isLocal: false
+          isSelf: false
         });
         ch.group.position.set(pos.x, 0, pos.z);
         if (ch.targetPos) ch.targetPos.set(pos.x, 0, pos.z);
@@ -1570,8 +1673,8 @@ export class BombArenaGame {
           blocksBroken: 0,
           itemsPicked: 0,
           aiTargetTile: null,
-          aiThinkTimer: 0.35 + Math.random() * 0.4,
-          aiBombCooldown: 1.5 + Math.random() * 1.2
+          aiThinkTimer: 0.35 + this.nextAiRand() * 0.4,
+          aiBombCooldown: 1.5 + this.nextAiRand() * 1.2
         };
         this.attachTeamRing(rivalObj);
         this.rivals.push(rivalObj);
@@ -1601,6 +1704,29 @@ export class BombArenaGame {
       if (this.grid[c.gz][c.gx] === 0 && !danger.has(`${c.gx},${c.gz}`)) {
         return c;
       }
+    }
+    // Sudden Death fallback: pick safest interior empty tile (never spawn inside a Sudden Death hard wall!)
+    const candidates = [];
+    for (let gz = 0; gz < ROWS; gz++) {
+      for (let gx = 0; gx < COLS; gx++) {
+        if (this.grid[gz][gx] !== 1) {
+          candidates.push({
+            gx,
+            gz,
+            isEmpty: this.grid[gz][gx] === 0,
+            isSafe: !danger.has(`${gx},${gz}`),
+            distCenter: Math.hypot(gx - Math.floor(COLS / 2), gz - Math.floor(ROWS / 2))
+          });
+        }
+      }
+    }
+    candidates.sort((a, b) =>
+      (b.isEmpty - a.isEmpty) ||
+      (b.isSafe - a.isSafe) ||
+      (a.distCenter - b.distCenter)
+    );
+    if (candidates.length > 0) {
+      return { gx: candidates[0].gx, gz: candidates[0].gz };
     }
     return { gx: ent.spawnGx, gz: ent.spawnGz };
   }
@@ -1689,6 +1815,9 @@ export class BombArenaGame {
     }
 
     if (ent.isMe) {
+      if (typeof this.onLocalAction === 'function') {
+        this.onLocalAction({ type: 'respawn', destX: pos.x, destZ: pos.z });
+      }
       if (typeof this.onAudio === 'function') this.onAudio('powerup');
       if (typeof this.onToast === 'function') {
         this.onToast(`✨ Bạn đã hồi sinh! (Còn ${ent.lives} ❤️ • Miễn sát thương 3 giây!)`, 2800);
@@ -1747,6 +1876,9 @@ export class BombArenaGame {
             if (targetBomb.previewGroup) targetBomb.previewGroup.visible = false;
             if (ent.char) ent.char.showBubble('🥾 ĐÁ BOM!', true);
             if (typeof this.onAudio === 'function') this.onAudio('pop');
+            if (ent.isMe && typeof this.onLocalAction === 'function') {
+              this.onLocalAction({ type: 'kick', gx: targetBomb.gx, gz: targetBomb.gz, kdx, kdz });
+            }
           }
         }
       }
@@ -1881,6 +2013,9 @@ export class BombArenaGame {
     if (ent.isMe) {
       if (typeof this.onAudio === 'function') this.onAudio('powerup');
       if (typeof this.onToast === 'function') this.onToast('🌀 Đã dịch chuyển sang bờ đối diện!', 1800);
+      if (typeof this.onLocalAction === 'function') {
+        this.onLocalAction({ type: 'teleport', destX: dest.x, destZ: dest.z });
+      }
       this.emitHUD();
     }
     return true;
@@ -1902,7 +2037,7 @@ export class BombArenaGame {
   }
 
   // 📌 NEEDLE SELF-RESCUE: Pop your own water bubble when trapped!
-  useNeedleEscape(ent) {
+  useNeedleEscape(ent, fromRemote = false) {
     if (!ent || !ent.alive || ent.trappedTimer <= 0 || (ent.needles || 0) <= 0) return false;
     ent.needles--;
     ent.trappedTimer = 0;
@@ -1924,6 +2059,9 @@ export class BombArenaGame {
     if (typeof this.onAudio === 'function') this.onAudio('powerup');
     if (ent.isMe && typeof this.onToast === 'function') {
       this.onToast(`📌 Đã dùng Kim Châm tự phá bóng nước thoát hiểm! (Còn ${ent.needles} kim)`, 2600);
+    }
+    if (ent.isMe && !fromRemote && typeof this.onLocalAction === 'function') {
+      this.onLocalAction({ type: 'needle' });
     }
     this.emitHUD();
     return true;
@@ -2213,6 +2351,9 @@ export class BombArenaGame {
 
         if (ent.char) ent.char.showBubble(pu.label, true);
         if (ent.isMe) {
+          if (typeof this.onLocalAction === 'function') {
+            this.onLocalAction({ type: 'pickup', gx: pu.gx, gz: pu.gz, itemType: pu.type });
+          }
           if (typeof this.onAudio === 'function') this.onAudio('powerup');
           if (typeof this.onToast === 'function') this.onToast(detailToast, 2800);
           this.emitHUD();
@@ -2239,8 +2380,10 @@ export class BombArenaGame {
     }
   }
 
-  trapInWaterBubble(ent, attacker) {
-    if (!ent.alive || ent.invulnTimer > 0 || ent.trappedTimer > 0) return;
+  trapInWaterBubble(ent, attacker, fromRemote = false) {
+    if (!ent.alive || (!fromRemote && ent.invulnTimer > 0) || ent.trappedTimer > 0) return;
+    // Let remote human players' own client adjudicate their hit unless synced via network
+    if (ent.isHuman && !ent.isMe && !fromRemote) return;
 
     if (ent.shield > 0) {
       ent.shield = 0;
@@ -2248,6 +2391,9 @@ export class BombArenaGame {
       this.removeShieldVisual(ent);
       this.attachInvulnHalo(ent);
       if (ent.char) ent.char.showBubble('🛡️ ĐỠ ĐÒN!', true);
+      if (!fromRemote && ent.isMe && typeof this.onLocalAction === 'function') {
+        this.onLocalAction({ type: 'trap', targetId: attacker?.id || null });
+      }
       if (ent.isMe && typeof this.onToast === 'function') {
         this.onToast('🛡️ Khiên Bảo Vệ đã chặn cú nổ! Chạy mau!', 2400);
       }
@@ -2257,6 +2403,9 @@ export class BombArenaGame {
 
     ent.trappedTimer = 3.2;
     ent.trappedBy = attacker;
+    if (!fromRemote && ent.isMe && typeof this.onLocalAction === 'function') {
+      this.onLocalAction({ type: 'trap', targetId: attacker?.id || null });
+    }
     if (ent.char && ent.char.group) {
       const bubble = new THREE.Mesh(
         new THREE.SphereGeometry(1.06, 18, 14),
@@ -2278,7 +2427,7 @@ export class BombArenaGame {
   }
 
   // Team Mode: Touching a trapped teammate rescues them immediately!
-  rescueFromBubble(ent, rescuer) {
+  rescueFromBubble(ent, rescuer, fromRemote = false) {
     if (!ent.alive || ent.trappedTimer <= 0) return;
     ent.trappedTimer = 0;
     ent.invulnTimer = 1.5;
@@ -2288,6 +2437,9 @@ export class BombArenaGame {
     }
     this.attachInvulnHalo(ent);
     if (ent.char) ent.char.showBubble('💚 ĐƯỢC CỨU!', true);
+    if (!fromRemote && ((rescuer && rescuer.isMe) || ent.isMe) && typeof this.onLocalAction === 'function') {
+      this.onLocalAction({ type: 'rescue', targetId: ent.id });
+    }
 
     const healMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
     for (let i = 0; i < 10; i++) {
@@ -2304,12 +2456,23 @@ export class BombArenaGame {
   }
 
   // Handle losing 1 life: triggers Respawn Beacon if lives > 0, or permanent elimination if lives === 0!
-  popBubbleAndLoseLife(ent, killer = null) {
+  popBubbleAndLoseLife(ent, killer = null, fromRemote = false) {
     if (!ent.alive) return;
+    if (ent.isHuman && !ent.isMe && !fromRemote) return;
     ent.alive = false;
     ent.trappedTimer = 0;
     ent.deaths++;
-    ent.lives = Math.max(0, ent.lives - 1);
+    if (!fromRemote) {
+      ent.lives = Math.max(0, ent.lives - 1);
+    }
+    if (!fromRemote && ent.isMe && typeof this.onLocalAction === 'function') {
+      this.onLocalAction({
+        type: 'pop-life',
+        lives: ent.lives,
+        eliminated: ent.lives <= 0,
+        killerId: killer?.id || null
+      });
+    }
 
     if (ent.bubbleMesh && ent.char && ent.char.group) {
       ent.char.group.remove(ent.bubbleMesh);
@@ -2387,7 +2550,8 @@ export class BombArenaGame {
       }
     } else {
       const remaining = all.filter(c => !c.eliminated);
-      if (remaining.length <= 1 || this.playerState.eliminated) {
+      const humanCount = all.filter(c => c.isHuman).length;
+      if (remaining.length <= 1 || (humanCount <= 1 && this.playerState.eliminated)) {
         this.finishMatch();
       }
     }
@@ -2396,6 +2560,7 @@ export class BombArenaGame {
   finishMatch() {
     if (this.phase !== 'RUNNING') return;
     this.phase = 'FINISHED';
+    this.clearSuddenDeathWarning();
 
     const all = this.getAllContestants();
     for (const c of all) {
@@ -2465,6 +2630,9 @@ export class BombArenaGame {
   computeDangerSet() {
     const danger = new Set();
     for (const ex of this.explosions) danger.add(`${ex.gx},${ex.gz}`);
+    if (this.suddenDeathWarning) {
+      danger.add(`${this.suddenDeathWarning.gx},${this.suddenDeathWarning.gz}`);
+    }
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const b of this.bombs) {
       danger.add(`${b.gx},${b.gz}`);
@@ -2512,6 +2680,11 @@ export class BombArenaGame {
     return this.findNearestSafeTile(gx, gz, hyp, ent) !== null;
   }
 
+  nextAiRand() {
+    this._aiRngState = (Math.imul(1664525, this._aiRngState || 123456) + 1013904223) >>> 0;
+    return this._aiRngState / 4294967296;
+  }
+
   updateAI(rival, delta, dangerSet) {
     if (!rival.alive || rival.isHuman) return;
     if (rival.trappedTimer > 0) {
@@ -2528,7 +2701,7 @@ export class BombArenaGame {
       const esc = this.findNearestSafeTile(curG.gx, curG.gz, dangerSet, rival);
       if (esc) rival.aiTargetTile = esc;
     } else if (rival.aiThinkTimer <= 0 || !rival.aiTargetTile) {
-      rival.aiThinkTimer = 0.28 + Math.random() * 0.24;
+      rival.aiThinkTimer = 0.28 + this.nextAiRand() * 0.24;
       const allC = this.getAllContestants();
       const trappedAlly = this.gameMode === 'team'
         ? allC.find(c => c.alive && c !== rival && this.isSameTeam(c, rival) && c.trappedTimer > 0 && Math.hypot(c.x - rival.x, c.z - rival.z) < TILE * 6.0)
@@ -2542,7 +2715,7 @@ export class BombArenaGame {
         const nearOpp = allC.some(c => c.alive && c !== rival && !this.isSameTeam(c, rival) && c.trappedTimer <= 0 && Math.hypot(c.x - rival.x, c.z - rival.z) < TILE * 2.5);
         if ((nearSoft || nearOpp) && this.canEscapeAfterPlacingBomb(curG.gx, curG.gz, rival.range, rival)) {
           this.placeBomb(rival);
-          rival.aiBombCooldown = 2.1 + Math.random() * 1.4;
+          rival.aiBombCooldown = 2.1 + this.nextAiRand() * 1.4;
           const esc = this.findNearestSafeTile(curG.gx, curG.gz, this.computeDangerSet(), rival);
           if (esc) rival.aiTargetTile = esc;
           return;
@@ -2567,8 +2740,8 @@ export class BombArenaGame {
           safeMoves.sort((a, b) => Math.hypot(a.gx - nearPowerup.gx, a.gz - nearPowerup.gz) - Math.hypot(b.gx - nearPowerup.gx, b.gz - nearPowerup.gz));
           rival.aiTargetTile = safeMoves[0];
         } else {
-          safeMoves.sort(() => Math.random() - 0.5);
-          rival.aiTargetTile = safeMoves[0];
+          const idx = Math.floor(this.nextAiRand() * safeMoves.length);
+          rival.aiTargetTile = safeMoves[idx];
         }
       }
     }
@@ -2639,38 +2812,148 @@ export class BombArenaGame {
     }
   }
 
-  dropSuddenDeathBlock() {
+  clearSuddenDeathWarning() {
+    if (this.suddenDeathWarning && this.suddenDeathWarning.mesh) {
+      this.dynamicGroup.remove(this.suddenDeathWarning.mesh);
+    }
+    this.suddenDeathWarning = null;
+  }
+
+  scheduleNextSuddenDeathWarning() {
+    this.clearSuddenDeathWarning();
     while (this.suddenDeathOrder && this.suddenDeathOrder.length > 0) {
       const tile = this.suddenDeathOrder.shift();
       if (!this.isInBounds(tile.gx, tile.gz) || this.grid[tile.gz][tile.gx] === 1) continue;
 
-      // Crush any soft block sitting on that outer tile
-      if (this.grid[tile.gz][tile.gx] === 2) {
-        const key = `${tile.gx},${tile.gz}`;
-        const sm = this.softMeshes.get(key);
-        if (sm) {
-          this.dynamicGroup.remove(sm);
-          this.softMeshes.delete(key);
-        }
-      }
-      this.grid[tile.gz][tile.gx] = 1;
-
       const { x, z } = this.gridToWorld(tile.gx, tile.gz);
-      const sdBlock = new THREE.Mesh(
-        new THREE.BoxGeometry(TILE * 0.92, 1.15, TILE * 0.92),
-        new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xef4444, emissiveIntensity: 0.28, roughness: 0.55 })
-      );
-      sdBlock.position.set(x, 0.56, z);
-      sdBlock.castShadow = true;
-      this.dynamicGroup.add(sdBlock);
+      const warnGroup = new THREE.Group();
+      warnGroup.position.set(x, 0.045, z);
 
-      // Push or trap anyone standing right under the falling Sudden Death block!
-      for (const c of this.getAllContestants()) {
-        if (c.alive && Math.hypot(c.x - x, c.z - z) < TILE * 0.65) {
-          this.trapInWaterBubble(c, null);
+      const fillMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide
+      });
+      const fillPlane = new THREE.Mesh(new THREE.PlaneGeometry(TILE * 0.88, TILE * 0.88), fillMat);
+      fillPlane.rotation.x = -Math.PI / 2;
+
+      const borderMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide
+      });
+      const frameRing = new THREE.Mesh(new THREE.RingGeometry(TILE * 0.34, TILE * 0.46, 4), borderMat);
+      frameRing.rotation.x = -Math.PI / 2;
+      frameRing.rotation.z = Math.PI / 4;
+      frameRing.position.y = 0.01;
+
+      const targetRing = new THREE.Mesh(
+        new THREE.RingGeometry(TILE * 0.14, TILE * 0.24, 20),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+      );
+      targetRing.rotation.x = -Math.PI / 2;
+      targetRing.position.y = 0.015;
+
+      warnGroup.add(fillPlane, frameRing, targetRing);
+      this.dynamicGroup.add(warnGroup);
+      this.suddenDeathWarning = {
+        gx: tile.gx,
+        gz: tile.gz,
+        mesh: warnGroup,
+        fillMat,
+        borderMat,
+        targetRing,
+        elapsed: 0
+      };
+      return true;
+    }
+    return false;
+  }
+
+  dropSuddenDeathBlock() {
+    let tile = null;
+    if (this.suddenDeathWarning) {
+      tile = { gx: this.suddenDeathWarning.gx, gz: this.suddenDeathWarning.gz };
+      this.clearSuddenDeathWarning();
+    } else {
+      while (this.suddenDeathOrder && this.suddenDeathOrder.length > 0) {
+        const cand = this.suddenDeathOrder.shift();
+        if (this.isInBounds(cand.gx, cand.gz) && this.grid[cand.gz][cand.gx] !== 1) {
+          tile = cand;
+          break;
         }
       }
-      break;
+    }
+    if (!tile || !this.isInBounds(tile.gx, tile.gz) || this.grid[tile.gz][tile.gx] === 1) return;
+
+    // Crush any soft block sitting on that outer tile
+    if (this.grid[tile.gz][tile.gx] === 2) {
+      const key = `${tile.gx},${tile.gz}`;
+      const sm = this.softMeshes.get(key);
+      if (sm) {
+        this.dynamicGroup.remove(sm);
+        this.softMeshes.delete(key);
+      }
+    }
+    this.grid[tile.gz][tile.gx] = 1;
+
+    const { x, z } = this.gridToWorld(tile.gx, tile.gz);
+
+    // Clear any buried powerups or bombs sitting on the sealed tile
+    for (let i = this.powerups.length - 1; i >= 0; i--) {
+      const pu = this.powerups[i];
+      if (pu.gx === tile.gx && pu.gz === tile.gz) {
+        this.dynamicGroup.remove(pu.mesh);
+        this.powerups.splice(i, 1);
+      }
+    }
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const b = this.bombs[i];
+      if (b.gx === tile.gx && b.gz === tile.gz) {
+        if (b.mesh) this.dynamicGroup.remove(b.mesh);
+        if (b.owner) b.owner.activeBombs = Math.max(0, b.owner.activeBombs - 1);
+        this.bombs.splice(i, 1);
+      }
+    }
+
+    const sdBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(TILE * 0.92, 1.15, TILE * 0.92),
+      new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xef4444, emissiveIntensity: 0.28, roughness: 0.55 })
+    );
+    sdBlock.position.set(x, 6.8, z);
+    sdBlock.castShadow = true;
+    this.dynamicGroup.add(sdBlock);
+    this.fallingSuddenBlocks.push({ mesh: sdBlock, x, z, targetY: 0.56, vy: 8.0 });
+
+    // Push any overlapping contestant inward onto nearest open tile BEFORE trapping so Shield/Rescue never traps them inside stone!
+    const centerGx = Math.floor(COLS / 2);
+    const centerGz = Math.floor(ROWS / 2);
+    for (const c of this.getAllContestants()) {
+      if (c.alive && Math.hypot(c.x - x, c.z - z) < TILE * 0.72) {
+        const openNeighbors = [];
+        for (let rz = 0; rz < ROWS; rz++) {
+          for (let rx = 0; rx < COLS; rx++) {
+            if (this.grid[rz][rx] === 0) {
+              openNeighbors.push({
+                gx: rx,
+                gz: rz,
+                dSelf: Math.hypot(rx - tile.gx, rz - tile.gz),
+                dCenter: Math.hypot(rx - centerGx, rz - centerGz)
+              });
+            }
+          }
+        }
+        openNeighbors.sort((a, b) => a.dSelf - b.dSelf || a.dCenter - b.dCenter);
+        if (openNeighbors.length > 0) {
+          const safeW = this.gridToWorld(openNeighbors[0].gx, openNeighbors[0].gz);
+          c.x = safeW.x;
+          c.z = safeW.z;
+          if (c.char && c.char.group) c.char.group.position.set(c.x, 0, c.z);
+        }
+        this.trapInWaterBubble(c, null);
+      }
     }
   }
 
@@ -2863,10 +3146,14 @@ export class BombArenaGame {
 
     // 6B. Smooth 60-144Hz exponential interpolation for remote human contestants (eliminates 15Hz choppiness!)
     const netAlpha = 1 - Math.exp(-18 * dt);
+    const nowMs = performance.now();
     for (const r of this.rivals) {
       if (r.isHuman && r.alive && typeof r.netTargetX === 'number' && typeof r.netTargetZ === 'number') {
         r.x += (r.netTargetX - r.x) * netAlpha;
         r.z += (r.netTargetZ - r.z) * netAlpha;
+        if (r.netMoving && Math.hypot(r.netTargetX - r.x, r.netTargetZ - r.z) < 0.025 && (nowMs - (r._lastNetAt || 0) > 180)) {
+          r.netMoving = false;
+        }
         if (r.char && r.char.group) {
           r.char.group.position.set(r.x, 0, r.z);
           if (r.char.targetPos) r.char.targetPos.set(r.x, 0, r.z);
@@ -2889,11 +3176,12 @@ export class BombArenaGame {
         this._netSyncTimer = 0;
         const rot = this.playerState.char && this.playerState.char.group ? this.playerState.char.group.rotation.y : 0;
         const moving = !!(this.playerState.char && this.playerState.char.isMoving);
+        const movingChanged = moving !== this._lastNetMoving;
         const movedEnough =
           this._lastNetX === undefined ||
           Math.hypot(this.playerState.x - this._lastNetX, this.playerState.z - this._lastNetZ) > 0.015 ||
           Math.abs(rot - (this._lastNetRot || 0)) > 0.03 ||
-          moving !== this._lastNetMoving;
+          movingChanged;
         if (movedEnough) {
           this._lastNetX = this.playerState.x;
           this._lastNetZ = this.playerState.z;
@@ -2903,7 +3191,8 @@ export class BombArenaGame {
             x: this.playerState.x,
             z: this.playerState.z,
             rot,
-            isMoving: moving
+            isMoving: moving,
+            reliable: movingChanged
           });
         }
       }
@@ -2914,20 +3203,48 @@ export class BombArenaGame {
     for (const r of this.rivals) this.updateAI(r, dt, dangerSet);
 
     // 8. Countdown Timer & Sudden Death Shrinking Ring (Final 45s!)
+    if (this.suddenDeathWarning) {
+      this.suddenDeathWarning.elapsed += dt;
+      const pulse = 0.45 + 0.45 * Math.abs(Math.sin(this.animTime * 16));
+      this.suddenDeathWarning.fillMat.opacity = 0.25 + pulse * 0.42;
+      this.suddenDeathWarning.borderMat.opacity = 0.45 + pulse * 0.55;
+      const ratio = Math.max(0.25, 1.0 - (this.suddenDeathWarning.elapsed / 0.8) * 0.72);
+      this.suddenDeathWarning.targetRing.scale.setScalar(ratio);
+    }
+    for (let i = this.fallingSuddenBlocks.length - 1; i >= 0; i--) {
+      const fb = this.fallingSuddenBlocks[i];
+      fb.vy += 64 * dt;
+      fb.mesh.position.y -= fb.vy * dt;
+      if (fb.mesh.position.y <= fb.targetY) {
+        fb.mesh.position.y = fb.targetY;
+        const dustMat = new THREE.MeshBasicMaterial({ color: 0xfca5a5 });
+        for (let k = 0; k < 6; k++) {
+          const pm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), dustMat);
+          pm.position.set(fb.x, 0.22, fb.z);
+          this.dynamicGroup.add(pm);
+          const a = (k / 6) * Math.PI * 2;
+          this.particles.push({ mesh: pm, vx: Math.cos(a) * 2.4, vy: 2.2, vz: Math.sin(a) * 2.4, life: 0.35 });
+        }
+        this.fallingSuddenBlocks.splice(i, 1);
+      }
+    }
+
     const prevSec = Math.ceil(this.timeLeft);
     this.timeLeft = Math.max(0, this.timeLeft - dt);
     if (this.timeLeft <= 45) {
       if (!this.suddenDeathAnnounced) {
         this.suddenDeathAnnounced = true;
+        this.scheduleNextSuddenDeathWarning();
         if (typeof this.onToast === 'function') {
-          this.onToast('🔥 SUDDEN DEATH (45 giây cuối)! Vòng đá ngoài cùng đang thu hẹp dần vào giữa!', 3400);
+          this.onToast('🔥 SUDDEN DEATH (45 giây cuối)! Tránh các ô viền đỏ-vàng sắp bị đá rơi lấp!', 3400);
         }
         this.emitHUD();
       }
       this.suddenDeathTimer += dt;
-      if (this.suddenDeathTimer >= 2.0) {
+      if (this.suddenDeathTimer >= 0.8) {
         this.suddenDeathTimer = 0;
         this.dropSuddenDeathBlock();
+        this.scheduleNextSuddenDeathWarning();
       }
     }
     if (Math.ceil(this.timeLeft) !== prevSec) {

@@ -4282,6 +4282,111 @@ export class CozyWorld {
       loftGroup.add(bal);
     }
 
+    // 1B. Architectural 3D Acoustic Glass Soundproofing Enclosure (Isolates Mezzanine Loft from downstairs TV audio!)
+    this.loftSoundproofZone = { minY: 2.55, maxX: -10.15, minZ: -11.6, maxZ: 3.3 };
+    const acousticGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xbfe8ff,
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.08,
+      metalness: 0.15,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const mullionMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.35 });
+    const acousticFeltMat = new THREE.MeshToonMaterial({ color: 0x1e5c5a });
+    const glassBottomY = 4.60;
+    const glassTopY = 8.55;
+    const glassH = glassTopY - glassBottomY;
+    const glassMidY = (glassBottomY + glassTopY) / 2;
+
+    // East Acoustic Glass Wall along Loft edge (x = -10.45), split cleanly on either side of stair entry (z: -1.05 .. +0.55)
+    const addAcousticGlassRunZ = (zStart, zEnd) => {
+      const len = zEnd - zStart;
+      const zMid = (zStart + zEnd) / 2;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(len, glassH), acousticGlassMat);
+      pane.position.set(-10.45, glassMidY, zMid);
+      pane.rotation.y = Math.PI / 2;
+      loftGroup.add(pane);
+
+      const topTrack = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, len), mullionMat);
+      topTrack.position.set(-10.45, glassTopY - 0.06, zMid);
+      loftGroup.add(topTrack);
+
+      const botSeal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, len), mullionMat);
+      botSeal.position.set(-10.45, glassBottomY, zMid);
+      loftGroup.add(botSeal);
+    };
+    addAcousticGlassRunZ(-11.5, -1.05);
+    addAcousticGlassRunZ(0.55, 3.15);
+
+    // Mullion uprights along East Acoustic Glass Wall
+    [-11.45, -8.0, -4.5, -1.05, 0.55, 3.15].forEach((mz) => {
+      const mul = new THREE.Mesh(new THREE.BoxGeometry(0.09, glassH, 0.09), mullionMat);
+      mul.position.set(-10.45, glassMidY, mz);
+      loftGroup.add(mul);
+    });
+
+    // Clear Entry Portal Frame at Staircase Landing (z: -1.05 .. +0.55) + Upper Transom Glass (y: 6.15 .. 8.55)
+    const entryLintelsY = 6.12;
+    const entryLintel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.66), brassMat);
+    entryLintel.position.set(-10.45, entryLintelsY, -0.25);
+    loftGroup.add(entryLintel);
+
+    const transomH = glassTopY - entryLintelsY;
+    const transomPane = new THREE.Mesh(new THREE.PlaneGeometry(1.60, transomH), acousticGlassMat);
+    transomPane.position.set(-10.45, entryLintelsY + transomH / 2, -0.25);
+    transomPane.rotation.y = Math.PI / 2;
+    loftGroup.add(transomPane);
+
+    // Acoustic Soundproof Signboard above Loft Entry Portal
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 112;
+    const sCtx = signCanvas.getContext('2d');
+    sCtx.fillStyle = '#0f3f3c';
+    sCtx.fillRect(0, 0, 512, 112);
+    sCtx.strokeStyle = '#d4af37';
+    sCtx.lineWidth = 6;
+    sCtx.strokeRect(6, 6, 500, 100);
+    sCtx.fillStyle = '#ecfdf5';
+    sCtx.font = 'bold 30px "Segoe UI Emoji", system-ui, sans-serif';
+    sCtx.textAlign = 'center';
+    sCtx.textBaseline = 'middle';
+    sCtx.fillText('🔇 KHU CÁCH ÂM TV • YÊN TĨNH', 256, 56);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    const signMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.40, 1.56),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    signMesh.position.set(-10.42, entryLintelsY + 0.28, -0.25);
+    loftGroup.add(signMesh);
+
+    // South End Acoustic Glass Wall (z = 3.15, x: -15.7 .. -10.45)
+    const southGlass = new THREE.Mesh(new THREE.PlaneGeometry(5.25, glassH), acousticGlassMat);
+    southGlass.position.set(-13.075, glassMidY, 3.15);
+    loftGroup.add(southGlass);
+    const southTopTrack = new THREE.Mesh(new THREE.BoxGeometry(5.30, 0.12, 0.10), mullionMat);
+    southTopTrack.position.set(-13.075, glassTopY - 0.06, 3.15);
+    loftGroup.add(southTopTrack);
+    [-15.65, -13.1].forEach((mx) => {
+      const sMul = new THREE.Mesh(new THREE.BoxGeometry(0.09, glassH, 0.09), mullionMat);
+      sMul.position.set(mx, glassMidY, 3.15);
+      loftGroup.add(sMul);
+    });
+
+    // Warm Acoustic Ceiling Slat Baffles & Felt Sound-Absorbing Wall Panels inside Loft
+    for (let bz = -10.6; bz <= 2.4; bz += 1.3) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.10, 0.14), woodDark);
+      slat.position.set(-13.1, 8.44, bz);
+      loftGroup.add(slat);
+    }
+    [-7.8, -3.4].forEach((fz) => {
+      const feltPanel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 2.2), acousticFeltMat);
+      feltPanel.position.set(-15.72, 5.4, fz);
+      loftGroup.add(feltPanel);
+    });
+
     // 2. Architectural Grand Timber Staircase with Top Landing, Stringers, Newel Posts & Balusters
     //    Landing Deck (x: -10.45 .. -8.20, z: -1.05 .. +0.55, top = 3.60m) joins seamlessly into Loft!
     const landingDeck = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.26, 1.60), woodDeck);

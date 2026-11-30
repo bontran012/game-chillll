@@ -1681,7 +1681,14 @@ export class RaftRaceGame {
       if (action === 'left') this.input.right = false;
       if (action === 'right') this.input.left = false;
     }
-    this.input[action] = Boolean(pressed);
+    const nextPressed = Boolean(pressed);
+    const changed = this.input[action] !== nextPressed;
+    this.input[action] = nextPressed;
+
+    // In Duo mode, sync allowed steer hold state to partner so boat steering stays smooth without rubber-banding
+    if (changed && this.raceMode === 'duo' && this.hasHumanPartner && this.state === 'RACING' && this.game?.socket?.connected) {
+      this.game.socket.emit('raft-steer', { team: this.myTeam, side: action, pressed: nextPressed });
+    }
   }
 
   // Called on tap/click of A/ArrowLeft or D/ArrowRight (strictly locked by myRole in Duo mode)
@@ -1741,8 +1748,8 @@ export class RaftRaceGame {
       window.cozyAudio.playWaterStep();
     }
 
-    // Broadcast player's paddle stroke in Duo multiplayer
-    if (!isPartnerStroke && !skipSocket && this.raceMode === 'duo' && this.game && this.game.socket) {
+    // Broadcast player's paddle stroke in multiplayer (Duo partner & Solo/Duo opponents)
+    if (!isPartnerStroke && !skipSocket && this.game && this.game.socket && this.game.socket.connected) {
       this.game.socket.emit('raft-paddle', { team: this.myTeam, side });
     }
 
@@ -1936,7 +1943,8 @@ export class RaftRaceGame {
       }
     }
 
-    if (this.state === 'RACING') {
+    const anyUnfinished = this.rafts.some((r) => r.isParticipating && !r.finished);
+    if (this.state === 'RACING' || (this.state === 'FINISHED' && anyUnfinished)) {
       this.raceTimer += dt;
     }
 
@@ -1945,7 +1953,7 @@ export class RaftRaceGame {
       if (!raft.isParticipating) return;
       this.updateKayakPhysics(raft, dt);
       this.updateKayakAnimations(raft, dt);
-      if (raft.isAi && this.state === 'RACING' && !raft.finished) {
+      if (raft.isAi && (this.state === 'RACING' || this.state === 'FINISHED') && !raft.finished) {
         this.updateKayakAI(raft, dt);
       }
     });
@@ -1985,6 +1993,13 @@ export class RaftRaceGame {
         } else if (this.input.right && !this.input.left && this.isSideAllowed('right')) {
           raft.latVel += steerForce * dt;
         }
+        if (this.raceMode === 'duo' && this.hasHumanPartner && this.partnerSteer) {
+          if (this.myRole === 'left' && this.partnerSteer.right) {
+            raft.latVel += steerForce * dt;
+          } else if (this.myRole === 'right' && this.partnerSteer.left) {
+            raft.latVel -= steerForce * dt;
+          }
+        }
 
         // In Duo mode without a second human player on the opposite paddle, AI teammate paddles the opposite side
         if (this.raceMode === 'duo' && !this.hasHumanPartner && (this.myRole === 'left' || this.myRole === 'right')) {
@@ -2004,17 +2019,20 @@ export class RaftRaceGame {
           }
         }
 
-        // Sync Duo boat position periodically from left-paddle captain when playing with a human partner
-        if (this.raceMode === 'duo' && this.hasHumanPartner && this.myRole === 'left' && this.game?.socket) {
+        // Sync boat position periodically to partner & opposing human players
+        const shouldBroadcastBoat = (this.raceMode === 'solo') || (this.myRole === 'left') || (this.myRole === 'right' && !this.hasHumanPartner);
+        if (shouldBroadcastBoat && this.game?.socket?.connected) {
           this._boatSyncTimer = (this._boatSyncTimer || 0) + dt;
-          if (this._boatSyncTimer >= 0.14) {
+          if (this._boatSyncTimer >= 0.12) {
             this._boatSyncTimer = 0;
             this.game.socket.emit('raft-boat-sync', {
               team: this.myTeam,
               u: raft.u,
               lateral: raft.lateral,
               speed: raft.speed,
-              latVel: raft.latVel
+              latVel: raft.latVel,
+              finished: !!raft.finished,
+              finishTime: raft.finishTime || 0
             });
           }
         }
@@ -2414,18 +2432,55 @@ export class RaftRaceGame {
     }
   }
 
+  applyRemotePaddle(teamId, side) {
+    if (this.state !== 'RACING' || !teamId) return;
+    if (teamId === this.myTeam) {
+      this.paddle(side, { isPartnerStroke: true, skipSocket: true });
+      return;
+    }
+    const opponent = this.rafts.find((r) => r.team.id === teamId && !r.isAi);
+    if (!opponent || opponent.finished) return;
+    opponent.paddleDir = (side === 'left') ? -1 : 1;
+    opponent.paddlePhase = 1.0;
+  }
+
+  applyRemoteSteer(data) {
+    if (!data || data.team !== this.myTeam || this.raceMode !== 'duo') return;
+    if (!this.partnerSteer) this.partnerSteer = { left: false, right: false };
+    if (data.side === 'left' || data.side === 'right') {
+      this.partnerSteer[data.side] = !!data.pressed;
+    }
+  }
+
   applyPartnerBoatSync(data) {
-    if (!data || this.state !== 'RACING' || this.myRole !== 'right') return;
-    const myRaft = this.rafts.find((r) => r.team.id === this.myTeam && r.team.id === data.team);
-    if (!myRaft || myRaft.finished) return;
-    if (typeof data.u === 'number') {
-      myRaft.u = THREE.MathUtils.lerp(myRaft.u, data.u, 0.45);
+    if (!data || (this.state !== 'RACING' && this.state !== 'FINISHED')) return;
+    if (data.team === this.myTeam) {
+      if (this.state !== 'RACING' || this.myRole !== 'right') return;
+      const myRaft = this.rafts.find((r) => r.team.id === this.myTeam);
+      if (!myRaft || myRaft.finished) return;
+      if (typeof data.u === 'number') myRaft.u = THREE.MathUtils.lerp(myRaft.u, data.u, 0.45);
+      if (typeof data.lateral === 'number') myRaft.lateral = THREE.MathUtils.lerp(myRaft.lateral, data.lateral, 0.45);
+      if (typeof data.speed === 'number') myRaft.speed = THREE.MathUtils.lerp(myRaft.speed, data.speed, 0.35);
+      if (data.finished && !myRaft.finished) {
+        myRaft.u = Math.max(myRaft.u, data.u || this.finishU);
+        myRaft.progress = 1;
+        myRaft.finished = true;
+        myRaft.finishTime = data.finishTime || this.raceTimer;
+        this.onMyBoatFinished();
+      }
+      return;
     }
-    if (typeof data.lateral === 'number') {
-      myRaft.lateral = THREE.MathUtils.lerp(myRaft.lateral, data.lateral, 0.45);
-    }
-    if (typeof data.speed === 'number') {
-      myRaft.speed = THREE.MathUtils.lerp(myRaft.speed, data.speed, 0.35);
+    const oppRaft = this.rafts.find((r) => r.team.id === data.team && !r.isAi);
+    if (!oppRaft) return;
+    if (typeof data.u === 'number') oppRaft.u = THREE.MathUtils.lerp(oppRaft.u, data.u, 0.5);
+    if (typeof data.lateral === 'number') oppRaft.lateral = THREE.MathUtils.lerp(oppRaft.lateral, data.lateral, 0.5);
+    if (typeof data.speed === 'number') oppRaft.speed = THREE.MathUtils.lerp(oppRaft.speed, data.speed, 0.45);
+    if (typeof data.latVel === 'number') oppRaft.latVel = data.latVel;
+    if (data.finished && !oppRaft.finished) {
+      oppRaft.u = Math.max(oppRaft.u, data.u || this.finishU);
+      oppRaft.progress = 1;
+      oppRaft.finished = true;
+      oppRaft.finishTime = data.finishTime || this.raceTimer;
     }
   }
 
@@ -2439,6 +2494,9 @@ export class RaftRaceGame {
     this.hasHumanPartner = Boolean(options.hasHumanPartner);
     this._boatSyncTimer = 0;
 
+    const humanTeamSet = new Set(
+      Array.isArray(options.humanTeams) && options.humanTeams.length > 0 ? options.humanTeams : [userTeam]
+    );
     const participatingIds = activeTeamIds || (this.raceMode === 'solo' ? ['red', 'blue', 'yellow', 'green'] : ['red', 'blue', 'yellow', 'green']);
     const totalTeams = participatingIds.length;
 
@@ -2482,7 +2540,7 @@ export class RaftRaceGame {
       r.turboActiveTimer = 0;
       r.starsCollected = 0;
       r.gatesHit = 0;
-      r.isAi = (r.team.id !== this.myTeam);
+      r.isAi = !humanTeamSet.has(r.team.id);
 
       // Sync player's actual Cozy Avatar onto their kayak!
       if (r.team.id === this.myTeam) {
@@ -2504,6 +2562,7 @@ export class RaftRaceGame {
     this.lastCountdownDigit = 4;
     this.raceTimer = 0;
     this.input = { left: false, right: false, forward: false, turbo: false };
+    this.partnerSteer = { left: false, right: false };
 
     const raftHud = document.getElementById('raft-race-hud');
     if (raftHud) raftHud.style.display = 'block';
@@ -2547,6 +2606,18 @@ export class RaftRaceGame {
 
   onMyBoatFinished() {
     this.state = 'FINISHED';
+    const myRaft = this.rafts.find((r) => r.team.id === this.myTeam);
+    if (myRaft && this.game?.socket?.connected) {
+      this.game.socket.emit('raft-boat-sync', {
+        team: this.myTeam,
+        u: myRaft.u,
+        lateral: myRaft.lateral,
+        speed: myRaft.speed,
+        latVel: myRaft.latVel,
+        finished: true,
+        finishTime: myRaft.finishTime || this.raceTimer
+      });
+    }
     if (window.cozyAudio && window.cozyAudio.playQuizSuccess) {
       window.cozyAudio.playQuizSuccess();
     }

@@ -1336,7 +1336,9 @@ export function checkRiddleAnswer(riddle, userAnswer) {
 
   for (const acc of (riddle.acceptedAnswers || [])) {
     const cleanAcc = normalizeVietnamese(acc);
-    if (cleanAcc && (cleanUser.includes(cleanAcc) || cleanAcc.includes(cleanUser))) {
+    if (!cleanAcc) continue;
+    const minSubLen = Math.max(2, Math.floor(cleanAcc.length * 0.5));
+    if (cleanUser === cleanAcc || cleanUser.includes(cleanAcc) || (cleanUser.length >= minSubLen && cleanAcc.includes(cleanUser))) {
       return { isCorrect: true, matched: acc };
     }
   }

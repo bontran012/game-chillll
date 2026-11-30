@@ -39,6 +39,144 @@ if (SUPABASE_URL && SUPABASE_ANON_KEY) {
 
 // In-memory cache of users for ultra-fast response & offline fallback
 let localUsers = {};
+// Separate room-owner index preloaded from Supabase so passwordless stubs never pollute localUsers
+const preloadedRoomOwners = {};
+
+const CORE_USER_COLS = new Set([
+  'username', 'password_hash', 'salt', 'display_name',
+  'color', 'accessory', 'last_room', 'fish_count', 'quiz_score',
+  'created_at', 'last_login'
+]);
+const EXTENDED_USER_COLS = [
+  'gender', 'last_space', 'rooms', 'species', 'hair_style', 'hair_color',
+  'outfit_type', 'avatar_model', 'outfit_color', 'pants_color', 'skin_color', 'study_time',
+  'active_rod_skin', 'fish_inventory', 'study_points', 'study_tomatoes',
+  'study_streak', 'study_last_date', 'study_unlocked', 'custom_decks'
+];
+const supportedCloudCols = new Set(CORE_USER_COLS);
+let schemaProbed = false;
+let schemaProbePromise = null;
+
+async function ensureCloudSchemaProbed() {
+  if (!supabaseEnabled || !supabase) return;
+  if (schemaProbed) return;
+  if (schemaProbePromise) return schemaProbePromise;
+
+  schemaProbePromise = (async () => {
+    try {
+      const fastRes = await withTimeout(
+        supabase.from('users').select(EXTENDED_USER_COLS.join(', ')).limit(1),
+        2500
+      );
+      if (fastRes && !fastRes.error) {
+        EXTENDED_USER_COLS.forEach((c) => supportedCloudCols.add(c));
+      } else {
+        const missing = [];
+        for (const col of EXTENDED_USER_COLS) {
+          const check = await withTimeout(supabase.from('users').select(col).limit(1), 1500);
+          if (check && !check.error) supportedCloudCols.add(col);
+          else missing.push(col);
+        }
+        if (missing.length > 0) {
+          console.warn(`[Supabase] Bảng users đang thiếu cột mở rộng (${missing.join(', ')}). Hãy chạy supabase_schema.sql trong Supabase SQL Editor để đồng bộ 100% lên Cloud.`);
+        }
+      }
+    } catch (e) {
+      // Keep core cols only on timeout/network failure
+    } finally {
+      schemaProbed = true;
+    }
+  })();
+
+  return schemaProbePromise;
+}
+
+function filterCloudPayload(payload) {
+  const out = {};
+  for (const [k, v] of Object.entries(payload || {})) {
+    if (!supportedCloudCols.has(k) || v === undefined) continue;
+    out[k] = (k === 'last_room' && typeof v === 'string' && !supportedCloudCols.has('last_space'))
+      ? v.slice(0, 50)
+      : v;
+  }
+  return out;
+}
+
+function mapSupabaseRowToUser(row, fallback = {}) {
+  const gender = row.gender || fallback.gender || 'female';
+  const resolvedOutfit = row.outfit_type || fallback.outfitType || fallback.species || (gender === 'female' ? 'female_uniform' : 'student_uniform');
+  const resolvedSpecies = row.species || fallback.species || resolvedOutfit;
+  const resolvedAvatar = row.avatar_model || fallback.avatarModel || resolvedOutfit;
+  return {
+    ...fallback,
+    username: row.username,
+    passwordHash: row.password_hash ?? fallback.passwordHash,
+    salt: row.salt ?? fallback.salt,
+    displayName: row.display_name || fallback.displayName || row.username,
+    color: row.color || fallback.color || '#2b5c8f',
+    accessory: row.accessory || fallback.accessory || 'none',
+    gender,
+    species: resolvedSpecies,
+    outfitType: resolvedOutfit,
+    avatarModel: resolvedAvatar,
+    hairStyle: row.hair_style || fallback.hairStyle || (gender === 'female' ? 'long_wavy' : 'short_part'),
+    hairColor: row.hair_color || fallback.hairColor || '#2c2420',
+    outfitColor: row.outfit_color || fallback.outfitColor || row.color || '#2b5c8f',
+    pantsColor: row.pants_color || fallback.pantsColor || (gender === 'female' ? '#1e272e' : '#2c3e50'),
+    skinColor: row.skin_color || fallback.skinColor || '#ffeedd',
+    lastRoom: row.last_room || fallback.lastRoom || null,
+    lastSpace: row.last_space || fallback.lastSpace || 'study',
+    rooms: row.rooms || fallback.rooms || { island: null, study: null, lounge: null },
+    fishCount: row.fish_count ?? fallback.fishCount ?? 0,
+    quizScore: row.quiz_score ?? fallback.quizScore ?? 0,
+    studyTimeMinutes: row.study_time ?? fallback.studyTimeMinutes ?? 0,
+    activeRodSkin: row.active_rod_skin || fallback.activeRodSkin || 'bamboo',
+    fishInventory: row.fish_inventory || fallback.fishInventory || {},
+    studyPoints: row.study_points ?? fallback.studyPoints ?? 0,
+    studyTomatoes: row.study_tomatoes ?? fallback.studyTomatoes ?? 0,
+    studyStreak: row.study_streak ?? fallback.studyStreak ?? 1,
+    studyLastDate: row.study_last_date ?? fallback.studyLastDate ?? null,
+    studyUnlocked: Array.isArray(row.study_unlocked) ? row.study_unlocked : (fallback.studyUnlocked || []),
+    customDecks: Array.isArray(row.custom_decks) ? row.custom_decks : (fallback.customDecks || [])
+  };
+}
+
+function formatUserPayload(u, { includeToken = false } = {}) {
+  const gender = u.gender || 'female';
+  const outfit = u.outfitType || u.species || u.avatarModel || (gender === 'female' ? 'female_uniform' : 'student_uniform');
+  const rooms = u.rooms || { island: null, study: null, lounge: null };
+  const payload = {
+    username: u.username,
+    displayName: u.displayName || u.username,
+    color: u.color || '#2b5c8f',
+    accessory: u.accessory || 'none',
+    gender,
+    species: u.species || outfit,
+    lastRoom: u.lastRoom || (rooms.study || rooms.island || rooms.lounge || null),
+    lastSpace: u.lastSpace || 'study',
+    rooms,
+    hairStyle: u.hairStyle || (gender === 'female' ? 'long_wavy' : 'short_part'),
+    hairColor: u.hairColor || '#2c2420',
+    outfitType: outfit,
+    avatarModel: u.avatarModel || outfit,
+    outfitColor: u.outfitColor || u.color || '#2b5c8f',
+    pantsColor: u.pantsColor || (gender === 'female' ? '#1e272e' : '#2c3e50'),
+    skinColor: u.skinColor || '#ffeedd',
+    fishCount: u.fishCount || 0,
+    quizScore: u.quizScore || 0,
+    studyTimeMinutes: u.studyTimeMinutes || 0,
+    activeRodSkin: u.activeRodSkin || 'bamboo',
+    fishInventory: u.fishInventory || {},
+    studyPoints: u.studyPoints || 0,
+    studyTomatoes: u.studyTomatoes || 0,
+    studyStreak: u.studyStreak || 1,
+    studyLastDate: u.studyLastDate || null,
+    studyUnlocked: Array.isArray(u.studyUnlocked) ? u.studyUnlocked : [],
+    customDecks: Array.isArray(u.customDecks) ? u.customDecks : []
+  };
+  if (includeToken) payload.authToken = issueAuthToken(u.username);
+  return payload;
+}
 
 function loadLocalDatabase() {
   try {
@@ -67,6 +205,32 @@ function saveLocalDatabase() {
 
 loadLocalDatabase();
 
+// Preload registered room owners from Supabase on startup so host identity survives Render/VPS cold restarts
+async function preloadSupabaseRoomOwners() {
+  if (!supabaseEnabled || !supabase) return;
+  try {
+    await ensureCloudSchemaProbed();
+    if (!supportedCloudCols.has('rooms')) return;
+    const res = await withTimeout(
+      supabase.from('users').select('username, rooms').limit(1000),
+      4000
+    );
+    if (res && !res.error && Array.isArray(res.data)) {
+      for (const row of res.data) {
+        const uname = (row.username || '').trim().toLowerCase();
+        if (!uname || !row.rooms) continue;
+        preloadedRoomOwners[uname] = row.rooms;
+        if (localUsers[uname] && (!localUsers[uname].rooms || Object.values(row.rooms).some(Boolean))) {
+          localUsers[uname].rooms = { ...(localUsers[uname].rooms || {}), ...(row.rooms || {}) };
+        }
+      }
+    }
+  } catch (e) {
+    // Non-fatal fallback to local cache
+  }
+}
+preloadSupabaseRoomOwners();
+
 /**
  * Get Admin Credentials from admin.config.json (or environment)
  */
@@ -94,6 +258,28 @@ function hashPassword(password, salt) {
   return crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
 }
 
+function getAuthSecret() {
+  return process.env.SESSION_SECRET || getAdminCredentials().password || 'cozy-island-secret';
+}
+
+export function issueAuthToken(username) {
+  const clean = (username || '').trim().toLowerCase();
+  if (!clean) return null;
+  return crypto.createHmac('sha256', getAuthSecret()).update(clean).digest('hex');
+}
+
+export function verifyAuthToken(username, token) {
+  const clean = (username || '').trim().toLowerCase();
+  if (!clean || typeof token !== 'string' || !token) return false;
+  const expected = issueAuthToken(clean);
+  if (!expected || expected.length !== token.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(token, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 // Helper: wrap promise with fast timeout (fallback to local cache if cloud hangs)
 async function withTimeout(promise, ms = 2500) {
   let timer;
@@ -106,15 +292,16 @@ async function withTimeout(promise, ms = 2500) {
 /**
  * Register a new user (Writes to Supabase + Local Backup Cache)
  */
-export async function registerUser({ username, password, displayName, color, accessory, gender, hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor }) {
+export async function registerUser({ username, password, displayName, color, accessory, species, gender, hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor }) {
   const cleanUsername = (username || '').trim().toLowerCase();
   const cleanDisplayName = (displayName || cleanUsername).trim();
   const cleanColor = color || (gender === 'female' ? '#ff758c' : '#2b5c8f');
   const cleanAccessory = accessory || 'none';
   const cleanGender = (gender === 'female') ? 'female' : 'male';
   const cleanHairStyle = hairStyle || (cleanGender === 'female' ? 'long_wavy' : 'short_part');
-  const cleanOutfitType = outfitType || (cleanGender === 'female' ? 'female_uniform' : 'student_uniform');
-  const cleanAvatarModel = avatarModel || (cleanGender === 'female' ? (cleanOutfitType === 'varsity_jacket' ? 'AvatarSample_B' : 'AvatarSample_A') : (cleanOutfitType === 'student_blazer' ? 'AvatarSample_D' : 'AvatarSample_C'));
+  const cleanOutfitType = outfitType || species || (cleanGender === 'female' ? 'female_uniform' : 'student_uniform');
+  const cleanSpecies = species || cleanOutfitType;
+  const cleanAvatarModel = avatarModel || cleanSpecies || (cleanGender === 'female' ? (cleanOutfitType === 'varsity_jacket' ? 'AvatarSample_B' : 'AvatarSample_A') : (cleanOutfitType === 'student_blazer' ? 'AvatarSample_D' : 'AvatarSample_C'));
   const cleanPantsColor = pantsColor || (cleanGender === 'female' ? '#1e272e' : '#2c3e50');
 
   if (!cleanUsername || cleanUsername.length < 3 || cleanUsername.length > 24) {
@@ -144,6 +331,7 @@ export async function registerUser({ username, password, displayName, color, acc
     color: cleanColor,
     accessory: cleanAccessory,
     gender: cleanGender,
+    species: cleanSpecies,
     last_room: 'study-room-1',
     last_space: 'study',
     rooms: {
@@ -154,11 +342,21 @@ export async function registerUser({ username, password, displayName, color, acc
     hair_style: cleanHairStyle,
     hair_color: hairColor || '#2c2420',
     outfit_type: cleanOutfitType,
+    avatar_model: cleanAvatarModel,
     outfit_color: cleanColor,
     pants_color: cleanPantsColor,
     skin_color: skinColor || '#ffeedd',
     fish_count: 0,
     quiz_score: 0,
+    study_time: 0,
+    active_rod_skin: 'bamboo',
+    fish_inventory: {},
+    study_points: 0,
+    study_tomatoes: 0,
+    study_streak: 1,
+    study_last_date: null,
+    study_unlocked: [],
+    custom_decks: [],
     created_at: new Date().toISOString(),
     last_login: new Date().toISOString()
   };
@@ -166,11 +364,17 @@ export async function registerUser({ username, password, displayName, color, acc
   // 2. Try saving to Supabase Cloud with fast timeout
   if (supabaseEnabled && supabase) {
     try {
-      await withTimeout(
-        supabase.from('users').insert([newUserRecord]).select().single(),
+      await ensureCloudSchemaProbed();
+      const cloudRecord = filterCloudPayload(newUserRecord);
+      const sbRes = await withTimeout(
+        supabase.from('users').insert([cloudRecord]).select().single(),
         2500
       );
-      console.log(`[Supabase] Đăng ký thành công người dùng mới [${cleanUsername}] trên Cloud Database!`);
+      if (sbRes && sbRes.error) {
+        console.warn(`[Supabase] Lỗi ghi người dùng mới [${cleanUsername}]:`, sbRes.error.message);
+      } else {
+        console.log(`[Supabase] Đăng ký thành công người dùng mới [${cleanUsername}] trên Cloud Database!`);
+      }
     } catch (sbErr) {
       console.warn('[Supabase] Ghi cloud chậm/lỗi, dùng fallback local:', sbErr.message);
     }
@@ -195,38 +399,28 @@ export async function registerUser({ username, password, displayName, color, acc
     hairStyle: cleanHairStyle,
     hairColor: hairColor || '#2c2420',
     outfitType: cleanOutfitType,
+    species: cleanSpecies,
     avatarModel: cleanAvatarModel,
     outfitColor: cleanColor,
     pantsColor: cleanPantsColor,
     skinColor: skinColor || '#ffeedd',
     fishCount: 0,
     quizScore: 0,
+    studyTimeMinutes: 0,
+    activeRodSkin: 'bamboo',
+    fishInventory: {},
+    studyPoints: 0,
+    studyTomatoes: 0,
+    studyStreak: 1,
+    studyLastDate: null,
+    studyUnlocked: [],
+    customDecks: [],
     createdAt: newUserRecord.created_at,
     lastLogin: newUserRecord.last_login
   };
   saveLocalDatabase();
 
-  return {
-    username: cleanUsername,
-    displayName: cleanDisplayName,
-    color: cleanColor,
-    accessory: cleanAccessory,
-    gender: cleanGender,
-    hairStyle: cleanHairStyle,
-    hairColor: hairColor || '#2c2420',
-    outfitType: cleanOutfitType,
-    avatarModel: cleanAvatarModel,
-    outfitColor: cleanColor,
-    pantsColor: cleanPantsColor,
-    skinColor: skinColor || '#ffeedd',
-    lastRoom: 'study-room-1',
-    lastSpace: 'study',
-    rooms: {
-      island: null,
-      study: null,
-      lounge: null
-    }
-  };
+  return formatUserPayload(localUsers[cleanUsername], { includeToken: true });
 }
 
 /**
@@ -252,7 +446,8 @@ export async function loginUser({ username, password }) {
         lastRoom: null,
         rooms: getUserRooms(admin.username),
         fishCount: 999,
-        quizScore: 999
+        quizScore: 999,
+        authToken: issueAuthToken(admin.username)
       };
     } else {
       throw new Error('Tài khoản hoặc mật khẩu không chính xác');
@@ -274,26 +469,8 @@ export async function loginUser({ username, password }) {
       );
 
       if (res && !res.error && res.data) {
-        user = {
-          username: res.data.username,
-          passwordHash: res.data.password_hash,
-          salt: res.data.salt,
-          displayName: res.data.display_name,
-          color: res.data.color,
-          accessory: res.data.accessory,
-          gender: res.data.gender || 'female',
-          hairStyle: res.data.hair_style,
-          hairColor: res.data.hair_color,
-          outfitType: res.data.outfit_type,
-          outfitColor: res.data.outfit_color,
-          pantsColor: res.data.pants_color,
-          skinColor: res.data.skin_color,
-          lastRoom: res.data.last_room,
-          lastSpace: res.data.last_space,
-          rooms: res.data.rooms,
-          fishCount: res.data.fish_count || 0,
-          quizScore: res.data.quiz_score || 0
-        };
+        const cached = localUsers[cleanUsername] || {};
+        user = mapSupabaseRowToUser(res.data, cached);
       }
     } catch (sbErr) {
       console.warn('[Supabase] Đọc cloud chậm/lỗi, dùng fallback local cache:', sbErr.message);
@@ -307,6 +484,9 @@ export async function loginUser({ username, password }) {
 
   if (!user) {
     throw new Error('Tài khoản hoặc mật khẩu không chính xác');
+  }
+  if (!user.salt || !user.passwordHash) {
+    throw new Error('Dữ liệu xác thực đang đồng bộ từ máy chủ, vui lòng thử lại sau giây lát');
   }
 
   const hash = hashPassword(password, user.salt);
@@ -341,35 +521,20 @@ export async function loginUser({ username, password }) {
   if (!localUsers[cleanUsername]) {
     localUsers[cleanUsername] = { ...user, lastLogin: now };
   } else {
-    localUsers[cleanUsername].lastLogin = now;
-    localUsers[cleanUsername].rooms = user.rooms;
+    localUsers[cleanUsername] = { ...localUsers[cleanUsername], ...user, lastLogin: now };
   }
   saveLocalDatabase();
 
-  return {
-    username: user.username,
-    displayName: user.displayName,
-    color: user.color || '#2b5c8f',
-    accessory: user.accessory || 'none',
-    gender: user.gender || 'female',
-    lastRoom: user.lastRoom || (user.rooms.study || user.rooms.island || user.rooms.lounge || null),
-    lastSpace: user.lastSpace || 'study',
-    rooms: user.rooms,
-    hairStyle: user.hairStyle || (user.gender === 'female' ? 'long_wavy' : 'short_part'),
-    hairColor: user.hairColor || '#2c2420',
-    outfitType: user.outfitType || (user.gender === 'female' ? 'female_uniform' : 'student_uniform'),
-    outfitColor: user.outfitColor || user.color || '#2b5c8f',
-    pantsColor: user.pantsColor || (user.gender === 'female' ? '#1e272e' : '#2c3e50'),
-    skinColor: user.skinColor || '#ffeedd'
-  };
+  return formatUserPayload(localUsers[cleanUsername], { includeToken: true });
 }
 
 /**
  * Update user customization / profile
  */
 export async function updateUserProfile(username, {
-  displayName, color, accessory, gender, lastRoom, lastSpace, fishCount, quizScore,
-  hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor, rooms
+  displayName, color, accessory, gender, species, lastRoom, lastSpace, fishCount, quizScore,
+  hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor, rooms,
+  activeRodSkin, fishInventory, studyPoints, studyTomatoes, studyStreak, studyLastDate, studyUnlocked, customDecks
 }) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername) return null;
@@ -399,16 +564,65 @@ export async function updateUserProfile(username, {
   }
   if (lastSpace) {
     updates.lastSpace = lastSpace;
+    cloudUpdates.last_space = lastSpace;
   }
-  if (hairStyle) updates.hairStyle = hairStyle;
-  if (hairColor) updates.hairColor = hairColor;
-  if (outfitType) updates.outfitType = outfitType;
-  if (avatarModel) updates.avatarModel = avatarModel;
-  if (outfitColor) updates.outfitColor = outfitColor;
-  if (pantsColor) updates.pantsColor = pantsColor;
-  if (skinColor) updates.skinColor = skinColor;
-  if (rooms && typeof rooms === 'object') updates.rooms = rooms;
+  if (species) {
+    updates.species = species;
+    cloudUpdates.species = species;
+    if (!outfitType) {
+      updates.outfitType = species;
+      cloudUpdates.outfit_type = species;
+    }
+  }
+  if (hairStyle) {
+    updates.hairStyle = hairStyle;
+    cloudUpdates.hair_style = hairStyle;
+  }
+  if (hairColor) {
+    updates.hairColor = hairColor;
+    cloudUpdates.hair_color = hairColor;
+  }
+  if (outfitType) {
+    updates.outfitType = outfitType;
+    if (!species) {
+      updates.species = outfitType;
+      cloudUpdates.species = outfitType;
+    }
+    cloudUpdates.outfit_type = outfitType;
+  }
+  if (avatarModel) {
+    updates.avatarModel = avatarModel;
+    cloudUpdates.avatar_model = avatarModel;
+  } else if (outfitType || species) {
+    updates.avatarModel = outfitType || species;
+    cloudUpdates.avatar_model = outfitType || species;
+  }
+  if (outfitColor) {
+    updates.outfitColor = outfitColor;
+    cloudUpdates.outfit_color = outfitColor;
+  }
+  if (pantsColor) {
+    updates.pantsColor = pantsColor;
+    cloudUpdates.pants_color = pantsColor;
+  }
+  if (skinColor) {
+    updates.skinColor = skinColor;
+    cloudUpdates.skin_color = skinColor;
+  }
+  if (rooms && typeof rooms === 'object') {
+    updates.rooms = rooms;
+    cloudUpdates.rooms = rooms;
+  }
 
+  if (fishInventory && typeof fishInventory === 'object' && !Array.isArray(fishInventory)) {
+    updates.fishInventory = fishInventory;
+    cloudUpdates.fish_inventory = fishInventory;
+    if (fishCount === undefined) {
+      const computedCount = Object.values(fishInventory).reduce((sum, item) => sum + (item?.count || 0), 0);
+      updates.fishCount = computedCount;
+      cloudUpdates.fish_count = computedCount;
+    }
+  }
   if (fishCount !== undefined) {
     updates.fishCount = fishCount;
     cloudUpdates.fish_count = fishCount;
@@ -417,38 +631,88 @@ export async function updateUserProfile(username, {
     updates.quizScore = quizScore;
     cloudUpdates.quiz_score = quizScore;
   }
+  if (activeRodSkin) {
+    updates.activeRodSkin = activeRodSkin;
+    cloudUpdates.active_rod_skin = activeRodSkin;
+  }
+  if (studyPoints !== undefined) {
+    updates.studyPoints = studyPoints;
+    cloudUpdates.study_points = studyPoints;
+  }
+  if (studyTomatoes !== undefined) {
+    updates.studyTomatoes = studyTomatoes;
+    cloudUpdates.study_tomatoes = studyTomatoes;
+  }
+  if (studyStreak !== undefined) {
+    updates.studyStreak = studyStreak;
+    cloudUpdates.study_streak = studyStreak;
+  }
+  if (studyLastDate !== undefined) {
+    updates.studyLastDate = studyLastDate;
+    cloudUpdates.study_last_date = studyLastDate;
+  }
+  if (Array.isArray(studyUnlocked)) {
+    updates.studyUnlocked = studyUnlocked;
+    cloudUpdates.study_unlocked = studyUnlocked;
+  }
+  if (Array.isArray(customDecks)) {
+    updates.customDecks = customDecks;
+    cloudUpdates.custom_decks = customDecks;
+  }
 
   // Update Supabase
   if (supabaseEnabled && supabase && Object.keys(cloudUpdates).length > 0) {
     try {
-      await supabase
-        .from('users')
-        .update(cloudUpdates)
-        .eq('username', cleanUsername);
+      await ensureCloudSchemaProbed();
+      const filteredUpdates = filterCloudPayload(cloudUpdates);
+      if (Object.keys(filteredUpdates).length > 0) {
+        const updRes = await withTimeout(
+          supabase
+            .from('users')
+            .update(filteredUpdates)
+            .eq('username', cleanUsername),
+          2500
+        );
+        if (updRes && updRes.error) {
+          console.warn('[Supabase] Lỗi cập nhật profile cloud:', updRes.error.message);
+        }
+      }
     } catch (e) {
       console.warn('[Supabase] Lỗi cập nhật profile cloud:', e.message);
     }
+  }
+
+  // Ensure Supabase-backed user is hydrated into local cache on cold start
+  if (!localUsers[cleanUsername]) {
+    const admin = getAdminCredentials();
+    if (cleanUsername === admin.username) {
+      return {
+        username: admin.username,
+        displayName: updates.displayName || admin.displayName,
+        color: updates.color || admin.color,
+        accessory: updates.accessory || admin.accessory,
+        gender: updates.gender || 'male',
+        species: updates.species || updates.outfitType || 'wizard',
+        outfitType: updates.outfitType || updates.species || 'wizard',
+        avatarModel: updates.avatarModel || updates.outfitType || updates.species || 'wizard',
+        role: 'admin',
+        isAdmin: true,
+        lastRoom: updates.lastRoom || null,
+        lastSpace: updates.lastSpace || 'study',
+        rooms: updates.rooms || getUserRooms(admin.username),
+        fishCount: 999,
+        quizScore: 999,
+        authToken: issueAuthToken(admin.username)
+      };
+    }
+    await getUserByUsername(cleanUsername);
   }
 
   // Update local cache
   if (localUsers[cleanUsername]) {
     Object.assign(localUsers[cleanUsername], updates);
     saveLocalDatabase();
-    return {
-      username: cleanUsername,
-      displayName: localUsers[cleanUsername].displayName,
-      color: localUsers[cleanUsername].color,
-      accessory: localUsers[cleanUsername].accessory,
-      lastRoom: localUsers[cleanUsername].lastRoom,
-      lastSpace: localUsers[cleanUsername].lastSpace,
-      rooms: localUsers[cleanUsername].rooms || { island: null, study: null, lounge: null },
-      hairStyle: localUsers[cleanUsername].hairStyle || 'short_part',
-      hairColor: localUsers[cleanUsername].hairColor || '#3d2314',
-      outfitType: localUsers[cleanUsername].outfitType || 'student_uniform',
-      outfitColor: localUsers[cleanUsername].outfitColor || '#2b5c8f',
-      pantsColor: localUsers[cleanUsername].pantsColor || '#2d3748',
-      skinColor: localUsers[cleanUsername].skinColor || '#ffd5c0'
-    };
+    return formatUserPayload(localUsers[cleanUsername], { includeToken: true });
   }
 
   return null;
@@ -462,7 +726,7 @@ export function getUserRooms(username) {
   if (!cleanUsername) return { island: null, study: null, lounge: null };
 
   const user = localUsers[cleanUsername];
-  if (!user) return { island: null, study: null, lounge: null };
+  if (!user) return preloadedRoomOwners[cleanUsername] || { island: null, study: null, lounge: null };
 
   if (!user.rooms) {
     user.rooms = { island: null, study: null, lounge: null };
@@ -479,7 +743,10 @@ export function createUserRoom(username, space, customRoomCode = null) {
   if (!cleanUsername) throw new Error('Cần đăng nhập để sở hữu phòng');
 
   const validSpaces = ['island', 'study', 'lounge'];
-  const validSpace = validSpaces.includes(space) ? space : 'study';
+  if (!validSpaces.includes(space)) {
+    throw new Error('Không gian phòng cá nhân không hợp lệ');
+  }
+  const validSpace = space;
 
   let user = localUsers[cleanUsername];
   if (!user) {
@@ -495,10 +762,25 @@ export function createUserRoom(username, space, customRoomCode = null) {
     user.rooms = { island: null, study: null, lounge: null };
   }
 
-  // Clean room code
+  // Clean room code & enforce unique ownership across users
   let cleanCode = (customRoomCode || '').trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '');
-  if (!cleanCode) {
-    cleanCode = `${validSpace}-${cleanUsername.slice(0, 6)}-${Math.floor(1000 + Math.random() * 9000)}`;
+  if (cleanCode) {
+    const existingOwner = getRoomOwnerUsername(cleanCode);
+    if (existingOwner && existingOwner !== cleanUsername) {
+      throw new Error('Mã phòng này đã thuộc sở hữu của người khác, vui lòng chọn mã khác');
+    }
+  } else {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const candidate = `${validSpace}-${cleanUsername.slice(0, 6)}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const owner = getRoomOwnerUsername(candidate);
+      if (!owner || owner === cleanUsername) {
+        cleanCode = candidate;
+        break;
+      }
+    }
+    if (!cleanCode) {
+      cleanCode = `${validSpace}-${cleanUsername.slice(0, 6)}-${Date.now().toString(36).slice(-4)}`;
+    }
   }
 
   // Assign room for this space
@@ -509,12 +791,11 @@ export function createUserRoom(username, space, customRoomCode = null) {
 
   // Fire-and-forget cloud sync
   if (supabaseEnabled && supabase) {
-    supabase
-      .from('users')
-      .update({ last_room: cleanCode, last_space: validSpace, rooms: user.rooms })
-      .eq('username', cleanUsername)
-      .then(() => {})
-      .catch(() => {});
+    ensureCloudSchemaProbed().then(() => {
+      const payload = filterCloudPayload({ last_room: cleanCode, last_space: validSpace, rooms: user.rooms });
+      if (Object.keys(payload).length === 0) return;
+      return supabase.from('users').update(payload).eq('username', cleanUsername);
+    }).catch(() => {});
   }
 
   return {
@@ -533,6 +814,12 @@ export function getRoomOwnerUsername(roomCode) {
   if (!cleanCode) return null;
   for (const uname in localUsers) {
     const r = localUsers[uname]?.rooms;
+    if (r && (r.island === cleanCode || r.study === cleanCode || r.lounge === cleanCode)) {
+      return uname;
+    }
+  }
+  for (const uname in preloadedRoomOwners) {
+    const r = preloadedRoomOwners[uname];
     if (r && (r.island === cleanCode || r.study === cleanCode || r.lounge === cleanCode)) {
       return uname;
     }
@@ -583,16 +870,19 @@ export async function recordStudyTime(username, minutes = 1) {
     let cloudPrev = 0;
     if (supabaseEnabled && supabase) {
       try {
-        const prevRes = await withTimeout(
-          supabase
-            .from('users')
-            .select('study_time')
-            .eq('username', cleanUsername)
-            .maybeSingle(),
-          2500
-        );
-        if (prevRes && !prevRes.error && prevRes.data) {
-          cloudPrev = parseInt(prevRes.data.study_time, 10) || 0;
+        await ensureCloudSchemaProbed();
+        if (supportedCloudCols.has('study_time')) {
+          const prevRes = await withTimeout(
+            supabase
+              .from('users')
+              .select('study_time')
+              .eq('username', cleanUsername)
+              .maybeSingle(),
+            2500
+          );
+          if (prevRes && !prevRes.error && prevRes.data) {
+            cloudPrev = parseInt(prevRes.data.study_time, 10) || 0;
+          }
         }
       } catch (e) {
         // Fallback to addMins if read fails
@@ -604,10 +894,13 @@ export async function recordStudyTime(username, minutes = 1) {
   // Update Supabase
   if (supabaseEnabled && supabase) {
     try {
-      await supabase
-        .from('users')
-        .update({ study_time: curTime })
-        .eq('username', cleanUsername);
+      await ensureCloudSchemaProbed();
+      if (supportedCloudCols.has('study_time')) {
+        await supabase
+          .from('users')
+          .update({ study_time: curTime })
+          .eq('username', cleanUsername);
+      }
     } catch (e) {
       console.warn('[Supabase] Lỗi cập nhật study_time:', e.message);
     }
@@ -625,23 +918,26 @@ export async function getStudyLeaderboard(limit = 10) {
   // 1. Fetch from Supabase if available
   if (supabaseEnabled && supabase) {
     try {
-      const res = await withTimeout(
-        supabase
-          .from('users')
-          .select('username, display_name, color, accessory, study_time')
-          .order('study_time', { ascending: false })
-          .limit(limit),
-        2500
-      );
-      if (res && !res.error && res.data && res.data.length > 0) {
-        userList = res.data.map((u, i) => ({
-          rank: i + 1,
-          username: u.username,
-          displayName: u.display_name || u.username,
-          color: u.color || '#ffaaa5',
-          accessory: u.accessory || 'glasses',
-          studyTimeMinutes: u.study_time || 0
-        }));
+      await ensureCloudSchemaProbed();
+      if (supportedCloudCols.has('study_time')) {
+        const res = await withTimeout(
+          supabase
+            .from('users')
+            .select('username, display_name, color, accessory, study_time')
+            .order('study_time', { ascending: false })
+            .limit(limit),
+          2500
+        );
+        if (res && !res.error && res.data && res.data.length > 0) {
+          userList = res.data.map((u, i) => ({
+            rank: i + 1,
+            username: u.username,
+            displayName: u.display_name || u.username,
+            color: u.color || '#ffaaa5',
+            accessory: u.accessory || 'glasses',
+            studyTimeMinutes: u.study_time || 0
+          }));
+        }
       }
     } catch (e) {
       // fallback
@@ -701,37 +997,26 @@ export async function getUserByUsername(username) {
     };
   }
 
-  // 1. Try Supabase with fast timeout
+  // 1. Try Supabase with fast timeout (use '*' so core 12-col and extended schemas both succeed)
   if (supabaseEnabled && supabase) {
     try {
       const res = await withTimeout(
         supabase
           .from('users')
-          .select('username, display_name, color, accessory, gender, last_room, last_space, rooms, hair_style, hair_color, outfit_type, outfit_color, pants_color, skin_color, fish_count, quiz_score')
+          .select('*')
           .eq('username', cleanUsername)
           .maybeSingle(),
         2500
       );
 
       if (res && !res.error && res.data) {
-        return {
-          username: res.data.username,
-          displayName: res.data.display_name,
-          color: res.data.color,
-          accessory: res.data.accessory,
-          gender: res.data.gender || 'female',
-          lastRoom: res.data.last_room,
-          lastSpace: res.data.last_space || 'study',
-          rooms: res.data.rooms || getUserRooms(cleanUsername),
-          hairStyle: res.data.hair_style,
-          hairColor: res.data.hair_color,
-          outfitType: res.data.outfit_type,
-          outfitColor: res.data.outfit_color,
-          pantsColor: res.data.pants_color,
-          skinColor: res.data.skin_color,
-          fishCount: res.data.fish_count || 0,
-          quizScore: res.data.quiz_score || 0
-        };
+        const existingLocal = localUsers[cleanUsername] || {};
+        const merged = mapSupabaseRowToUser(res.data, {
+          ...existingLocal,
+          rooms: res.data.rooms || existingLocal.rooms || getUserRooms(cleanUsername)
+        });
+        localUsers[cleanUsername] = merged;
+        return formatUserPayload(merged);
       }
     } catch (e) {
       // Fast fallback to local cache
@@ -741,23 +1026,8 @@ export async function getUserByUsername(username) {
   // 2. Fallback to local
   const local = localUsers[cleanUsername];
   if (!local) return null;
-  return {
-    username: local.username,
-    displayName: local.displayName,
-    color: local.color,
-    accessory: local.accessory,
-    gender: local.gender || 'female',
-    lastRoom: local.lastRoom,
-    lastSpace: local.lastSpace || 'study',
-    rooms: local.rooms || getUserRooms(cleanUsername),
-    hairStyle: local.hairStyle || 'short_part',
-    hairColor: local.hairColor || '#3d2314',
-    outfitType: local.outfitType || 'student_uniform',
-    avatarModel: local.avatarModel,
-    outfitColor: local.outfitColor || '#2b5c8f',
-    pantsColor: local.pantsColor || '#2d3748',
-    skinColor: local.skinColor || '#ffd5c0',
-    fishCount: local.fishCount || 0,
-    quizScore: local.quizScore || 0
-  };
+  return formatUserPayload({
+    ...local,
+    rooms: local.rooms || getUserRooms(cleanUsername)
+  });
 }

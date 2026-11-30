@@ -5228,10 +5228,12 @@ body, html {
 }
 
 .raft-tutorial-box {
-  max-width: 620px;
+  max-width: 720px;
   width: 92%;
-  padding: 26px 28px;
-  border-radius: 28px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 18px 24px;
+  border-radius: 26px;
   background: #ffffff;
   box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
   border: 2px solid rgba(2, 132, 199, 0.2);
@@ -5240,9 +5242,9 @@ body, html {
 .tutorial-role-highlight {
   background: linear-gradient(135deg, #e0f2fe, #bae6fd);
   border: 2px solid #38bdf8;
-  border-radius: 18px;
-  padding: 14px 20px;
-  margin: 16px 0;
+  border-radius: 16px;
+  padding: 10px 14px;
+  margin: 10px 0;
   text-align: center;
 }
 
@@ -5250,19 +5252,59 @@ body, html {
   display: inline-block;
   background: #0284c7;
   color: #ffffff;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 800;
-  padding: 6px 18px;
-  border-radius: 12px;
-  margin-bottom: 6px;
-  letter-spacing: 0.5px;
+  padding: 5px 14px;
+  border-radius: 10px;
+  margin-bottom: 4px;
+  letter-spacing: 0.4px;
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
 }
 
 .tutorial-role-highlight .role-desc {
-  font-size: 14px;
+  font-size: 12.5px;
   color: #0369a1;
-  line-height: 1.5;
+  line-height: 1.42;
+}
+
+.raft-dual-modes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+  text-align: left;
+}
+@media (max-width: 640px) {
+  .raft-dual-modes-grid { grid-template-columns: 1fr; }
+}
+
+.raft-mode-guide-pill {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid #7dd3fc;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #0f172a;
+  line-height: 1.42;
+}
+.raft-mode-guide-pill.duo {
+  border-color: #fda4af;
+  background: rgba(255, 241, 242, 0.92);
+}
+.raft-mode-guide-title {
+  font-weight: 800;
+  font-size: 13px;
+  color: #0369a1;
+  margin-bottom: 3px;
+}
+.raft-mode-guide-pill.duo .raft-mode-guide-title {
+  color: #be123c;
+}
+.raft-current-slot-note {
+  margin-top: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .tutorial-grid {
@@ -6356,8 +6398,39 @@ body, html {
   border: 1px solid #e2e8f0;
 }
 
+.portal-card-actions {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: auto;
+}
+
+.portal-guide-btn {
+  flex-shrink: 0;
+  padding: 10px 13px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 14px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.portal-guide-btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
 .portal-play-btn {
   width: 100%;
+  flex: 1;
   padding: 12px 18px;
   border: none;
   border-radius: 14px;
@@ -6634,7 +6707,7 @@ body, html {
 
 .ft-rules-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
 }
 @media (max-width: 760px) {
@@ -6646,6 +6719,7 @@ body, html {
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: 12px 14px;
+  text-align: left;
 }
 .ft-rule-card h4 {
   margin: 0 0 8px 0;
@@ -6668,6 +6742,18 @@ body, html {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.ft-rule-card.ft-rule-prose li,
+.ft-rule-card li.ft-li-prose {
+  display: block;
+  line-height: 1.48;
+}
+.ft-rule-card code {
+  background: #ccfbf1;
+  color: #0f766e;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-weight: 800;
 }
 .ft-pill {
   padding: 2px 8px;
@@ -7366,6 +7452,73 @@ body, html {
   padding: 1px 5px;
   border-radius: 5px;
   font-weight: 800;
+}
+
+.cozy-guide-hud-btn {
+  background: rgba(240, 253, 250, 0.94);
+  color: #0f766e;
+  font-weight: 800;
+  border: 1.5px solid #99f6e4;
+}
+.cozy-guide-hud-btn:hover {
+  background: #ccfbf1;
+}
+
+.cozy-guide-box {
+  width: 100%;
+  max-width: 780px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.97);
+  text-align: left;
+}
+
+.cozy-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .cozy-guide-grid { grid-template-columns: 1fr; }
+}
+
+.cozy-guide-card {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px 14px;
+  text-align: left;
+}
+.cozy-guide-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #0f766e;
+  margin-bottom: 5px;
+}
+.cozy-guide-card p {
+  margin: 0;
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.5;
+}
+.cozy-guide-card code {
+  background: #ccfbf1;
+  color: #0f766e;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-weight: 800;
+}
+.cozy-guide-warn {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #b45309;
+  font-size: 11.5px;
 }
 
 @keyframes bombStatPop {
