@@ -1,4 +1,5 @@
 import * as THREE from '/three/build/three.module.js';
+import { mergeStaticGroup, collectRefsIntoSet } from './perf_utils.js';
 
 export class CozyWorld {
   constructor(scene) {
@@ -21,9 +22,9 @@ export class CozyWorld {
     this.npcs = [];
 
     this.buildSkyAndLights();
-    this.islandRadius = 50.0;
+    this.islandRadius = 64.0;
     this.pondCenter = { x: -19.5, z: 14.5, radius: 8.4 };
-    this.portalPos = { x: 30.0, y: 0, z: 0.0 };
+    this.portalPos = { x: 34.0, y: 0, z: 0.0 };
     this.buildIsland();
     this.buildCampfire();
     this.buildSwing();
@@ -39,9 +40,100 @@ export class CozyWorld {
     this.buildIslandWeatherSystem();
     this.buildClickMarker();
 
-    // 3D Multi-Room Spaces & AI NPCs (Game Lounge removed)
+    // 3D Multi-Room Spaces & AI NPCs (Game Lounge retired)
     this.buildStudyRoom();
-    this.buildGlampingLounge();
+    this.optimizeLightsAndShadows();
+    this.batchStaticWorldMeshes();
+  }
+
+  /** Giữ lại tối đa 2-3 PointLight chủ đạo mỗi khu vực & tắt castShadow trên đèn/vật thể nhỏ để tránh compile shader nặng & giảm shadow passes. */
+  optimizeLightsAndShadows() {
+    const keepLights = new Set([this.fireLight, this.portalLight, this.libraryFireLight].filter(Boolean));
+    let keptStudyFill = false;
+    const processGroup = (rootGroup, isStudy = false) => {
+      if (!rootGroup) return;
+      const toRemove = [];
+      rootGroup.traverse((obj) => {
+        if (obj.isPointLight) {
+          obj.castShadow = false;
+          if (keepLights.has(obj)) return;
+          if (isStudy && !keptStudyFill && obj.distance >= 20) {
+            keptStudyFill = true;
+            return;
+          }
+          toRemove.push(obj);
+        } else if (obj.isMesh && obj.castShadow && obj.geometry) {
+          if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+          const bs = obj.geometry.boundingSphere;
+          if (bs && bs.radius < 0.45) {
+            obj.castShadow = false;
+          }
+        }
+      });
+      toRemove.forEach((l) => { if (l.parent) l.parent.remove(l); });
+    };
+    processGroup(this.islandGroup, false);
+    processGroup(this.studyRoomGroup, true);
+    processGroup(this.loungeRoomGroup, false);
+  }
+
+  /** Gộp các mesh cảnh quan tĩnh trên Đảo & Phòng học (giữ nguyên toàn bộ đối tượng động, mùa, và raycast tương tác). */
+  batchStaticWorldMeshes() {
+    const addRefs = (targetSet, items) => {
+      for (const item of items) {
+        if (!item) continue;
+        if (Array.isArray(item)) collectRefsIntoSet(item, targetSet);
+        else if (item.isObject3D) targetSet.add(item);
+      }
+    };
+
+    if (this.islandGroup) {
+      const islandSkip = new Set();
+      addRefs(islandSkip, [
+        this.windmillRotor, this.lighthouseBeacon, this.portalVortexMesh,
+        this.raftPortalGroup, this.parkourPortalGroup, this.portalGroup,
+        this.swingPivot1, this.swingPivot2, this.flameMesh, this.innerFlame,
+        this.waterMesh, this.clickMarker, this.waterfallFoamDisc,
+        this.waterfallOuterRipple, this.emberPoints, this.grassMesh,
+        this.islandSakuraGroup, this.islandSummerMotes, this.islandRainLines,
+        this.islandAutumnGroup, this.islandSnowPoints,
+        this.islandNPCGroup, this.mushroomNPCGroup,
+        this.trees, this.islandFlowers, this.clouds, this.fountainJets,
+        this.bouncers, this.waterfallPuffs, this.waterfallSideFoams,
+        this._autumnLeaves, this._rainRipples, this.lakeFishPopulation,
+        this.islandSitMeshes
+      ]);
+      mergeStaticGroup(this.islandGroup, { skipSet: islandSkip });
+      if (Array.isArray(this.clouds)) {
+        for (const cl of this.clouds) {
+          if (cl?.isObject3D) mergeStaticGroup(cl, { disableShadowsOnMerged: true });
+        }
+      }
+    }
+
+    if (this.studyRoomGroup) {
+      const studySkip = new Set();
+      addRefs(studySkip, [
+        this.owlNPCGroup, this.studyPomodoroMesh, this.studyTVRemoteHolo,
+        this.libraryFireOuter, this.libraryFireInner, this.librarySleepingCat,
+        this.libraryCatTail, this.libraryRainPoints, this.librarySnowPoints,
+        this.studyTVGroup, this.studyTVRemoteGroup, this.studyTVScreenMesh,
+        this.studyTVRemoteMesh,
+        this.librarySteamPuffs, this.studyChairs, this.studyNPCMeshes,
+        this.studyCorkboardMeshes, this.studyLeaderboardMeshes,
+        this.studyBookshelves, this.studyCamOccluders
+      ]);
+      mergeStaticGroup(this.studyRoomGroup, { skipSet: studySkip });
+      if (Array.isArray(this.studyBookshelves)) {
+        const mergedShelves = new Set();
+        for (const sh of this.studyBookshelves) {
+          if (sh?.isGroup && !mergedShelves.has(sh)) {
+            mergedShelves.add(sh);
+            mergeStaticGroup(sh);
+          }
+        }
+      }
+    }
   }
 
   addIslandCircleCollider(x, z, radius, spotId = null) {
@@ -57,15 +149,15 @@ export class CozyWorld {
     this.hemiLight = new THREE.HemisphereLight(0xffecd2, 0x8cb369, 0.75);
     this.scene.add(this.hemiLight);
 
-    // 2. Warm Sun Light (Expanded coverage for 50m paradise island)
+    // 2. Warm Sun Light (Expanded coverage for 64m paradise island)
     this.dirLight = new THREE.DirectionalLight(0xfffae6, 0.98);
-    this.dirLight.position.set(42, 64, 34);
+    this.dirLight.position.set(48, 72, 38);
     this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.width = 2048;
-    this.dirLight.shadow.mapSize.height = 2048;
+    this.dirLight.shadow.mapSize.width = 1024;
+    this.dirLight.shadow.mapSize.height = 1024;
     this.dirLight.shadow.camera.near = 0.5;
-    this.dirLight.shadow.camera.far = 200;
-    const d = 60;
+    this.dirLight.shadow.camera.far = 220;
+    const d = 74;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
@@ -73,8 +165,8 @@ export class CozyWorld {
     this.dirLight.shadow.bias = -0.0005;
     this.scene.add(this.dirLight);
 
-    // Soft distant atmospheric fog for 50m paradise depth
-    this.scene.fog = new THREE.FogExp2(0xd6ecec, 0.0068);
+    // Soft distant atmospheric fog for 64m paradise depth
+    this.scene.fog = new THREE.FogExp2(0xd6ecec, 0.0052);
   }
 
   buildIsland() {
@@ -119,10 +211,10 @@ export class CozyWorld {
     cliffMesh.receiveShadow = true;
     this.islandGroup.add(cliffMesh);
 
-    // Stone rim segments on edges (52 rocks around expanded perimeter)
+    // Stone rim segments on edges (68 rocks around expanded 64m perimeter)
     const rimMat = new THREE.MeshToonMaterial({ color: 0x8a8f98 });
-    for (let i = 0; i < 52; i++) {
-      const angle = (i / 52) * Math.PI * 2;
+    for (let i = 0; i < 68; i++) {
+      const angle = (i / 68) * Math.PI * 2;
       const r = (R - 0.5) + Math.random() * 0.9;
       const rockGeo = new THREE.DodecahedronGeometry(0.75 + Math.random() * 0.65, 0);
       const rock = new THREE.Mesh(rockGeo, rimMat);
@@ -188,7 +280,7 @@ export class CozyWorld {
     // Warm Flickering Campfire Light
     this.fireLight = new THREE.PointLight(0xff8833, 2.4, 18, 1.8);
     this.fireLight.position.set(0, 0.9, 0);
-    this.fireLight.castShadow = true;
+    this.fireLight.castShadow = false;
     this.campfireGroup.add(this.fireLight);
 
     // Rising Embers
@@ -1449,7 +1541,7 @@ export class CozyWorld {
       z: pcSit.z,
       lookX: pcSit.x - 8.0,
       lookZ: pcSit.z,
-      standStepDist: -0.62,
+      standStepDist: -0.82,
       isChair: true,
       sitStyle: 'dock',
       label: 'Ghế ngồi câu cá ngắm thác đôi 🎣'
@@ -1634,7 +1726,7 @@ export class CozyWorld {
 
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 22px system-ui, sans-serif';
-      ctx.fillText('🛶 Đua Xuồng • ⛩️ Parkour • Nhấn chuột vào chơi', 280, 106);
+      ctx.fillText('🛶 Đua Thuyền • 🏂 Trượt Tuyết • ⛩️ Parkour', 280, 106);
 
       const titleTex = new THREE.CanvasTexture(c);
       const spriteMat = new THREE.SpriteMaterial({ map: titleTex, transparent: true });
@@ -1967,7 +2059,7 @@ export class CozyWorld {
     };
 
     addPath(-2.2, 2.2, -10.3, 14.5, 8);    // To Grand Waterfall Lake & Pier Entrance
-    addPath(3.5, 0.0, 24.5, 0.0, 10);      // To Unified Mystic Game Portal (30, 0)
+    addPath(3.5, 0.0, 28.5, 0.0, 12);      // To Unified Mystic Game Portal (34, 0)
     addPath(0.0, -3.8, 0.0, -29.5, 11);    // To North Windmill & Alpine Cottage
     addPath(3.0, -3.0, 23.0, -21.0, 11);   // Through Sakura Torii Avenue to Picnic Grove
     addPath(3.2, 3.2, 15.0, 18.8, 8);      // To Marble Botanical Fountain Plaza (18, 22)
@@ -1975,9 +2067,10 @@ export class CozyWorld {
     addPath(-3.0, -2.6, -24.5, -19.5, 11); // To Glamping Cabana (-28, -22)
     addPath(-3.5, -0.8, -30.5, -9.2, 11);  // To Coastal Lighthouse (-35, -10)
     addPath(0.0, 3.8, -1.0, 30.2, 11);     // To South Blossom Gazebo (-1, 34)
+    addPath(29.2, -23.0, 33.0, -21.0, 3);  // Picnic Grove -> Mushroom Trampoline Grove!
   }
 
-  // Cozy Lantern Posts lighting up the expanded 50m walking avenues
+  // Cozy Lantern Posts lighting up the expanded 64m walking avenues
   buildLanterns() {
     const postMat = new THREE.MeshToonMaterial({ color: 0x6f4e37 });
     const postGeo = new THREE.CylinderGeometry(0.08, 0.1, 2.2, 8);
@@ -1987,8 +2080,8 @@ export class CozyWorld {
     const lanternLocations = [
       { x: -6.8, z: 8.5 },
       { x: 11.5, z: -2.0 },
-      { x: 20.5, z: -2.0 },
-      { x: 13.0, z: -11.8 },
+      { x: 24.5, z: -2.0 },
+      { x: 11.8, z: -15.2 },
       { x: 20.5, z: -18.5 },
       { x: 11.5, z: 14.0 },
       { x: 23.5, z: 22.8 },
@@ -2040,10 +2133,19 @@ export class CozyWorld {
     const botMesh = new THREE.Mesh(botGeo, botMat);
     group.add(botMesh);
 
-    const ringGeo = new THREE.RingGeometry(0.12, 0.24, 16);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
+    const ringGeo = new THREE.RingGeometry(0.12, 0.22, 28);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f7ff,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    ring.renderOrder = 10;
     group.add(ring);
 
     this.scene.add(group);
@@ -2399,262 +2501,590 @@ export class CozyWorld {
 
   create3DFishModel(fishData) {
     const group = new THREE.Group();
-    const type = fishData.modelType || 'streamlined';
-    const primaryColor = fishData.color || 0x38bdf8;
-    const secondaryColor = fishData.secondaryColor || 0xffffff;
-    const bellyColor = fishData.bellyColor || 0xffffff;
-    const finColor = fishData.finColor || primaryColor;
+    const id = fishData?.id || '';
+    const type = fishData?.modelType || 'streamlined';
+    const rarity = fishData?.rarity || 'common';
+    const primaryColor = fishData?.color ?? 0x38bdf8;
+    const secondaryColor = fishData?.secondaryColor ?? 0xffffff;
+    const bellyColor = fishData?.bellyColor ?? 0xf8fafc;
+    const finColor = fishData?.finColor ?? primaryColor;
+    const isGlowing = rarity === 'legendary' || rarity === 'epic' || id === 'neon_tetra' || id === 'biolum_squid';
 
-    const mainMat = new THREE.MeshToonMaterial({ color: primaryColor, roughness: 0.3 });
-    const bellyMat = new THREE.MeshToonMaterial({ color: bellyColor, roughness: 0.4 });
-    const secMat = new THREE.MeshToonMaterial({ color: secondaryColor, roughness: 0.35 });
-    const finMat = new THREE.MeshToonMaterial({ color: finColor, transparent: true, opacity: 0.88, roughness: 0.2 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+    const mainMat = new THREE.MeshStandardMaterial({
+      color: primaryColor,
+      roughness: 0.22,
+      metalness: rarity === 'legendary' || rarity === 'epic' ? 0.35 : 0.14,
+      emissive: isGlowing ? new THREE.Color(primaryColor) : new THREE.Color(0x000000),
+      emissiveIntensity: rarity === 'legendary' ? 0.28 : (isGlowing ? 0.16 : 0)
+    });
+    const bellyMat = new THREE.MeshStandardMaterial({
+      color: bellyColor,
+      roughness: 0.32,
+      metalness: 0.08
+    });
+    const secMat = new THREE.MeshStandardMaterial({
+      color: secondaryColor,
+      roughness: 0.26,
+      metalness: 0.16,
+      emissive: (id === 'biolum_squid' || id === 'neon_tetra' || rarity === 'legendary') ? new THREE.Color(secondaryColor) : new THREE.Color(0x000000),
+      emissiveIntensity: (id === 'biolum_squid' || id === 'neon_tetra') ? 0.45 : (rarity === 'legendary' ? 0.22 : 0)
+    });
+    const finMat = new THREE.MeshStandardMaterial({
+      color: finColor,
+      transparent: true,
+      opacity: 0.84,
+      roughness: 0.18,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      emissive: isGlowing ? new THREE.Color(finColor) : new THREE.Color(0x000000),
+      emissiveIntensity: isGlowing ? 0.22 : 0
+    });
+    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12 });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const eyeSparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 });
+
+    // Helper: add expressive glossy 3D eyes on both sides
+    const addGlossyEyes = (x, y, zDist, radius = 0.044) => {
+      [-zDist, zDist].forEach(z => {
+        const sgn = z >= 0 ? 1 : -1;
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 10), scleraMat);
+        sclera.position.set(x, y, z);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.64, 8, 8), pupilMat);
+        pupil.position.set(x + radius * 0.28, y + radius * 0.06, z + sgn * radius * 0.48);
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.26, 6, 6), eyeSparkMat);
+        spark.position.set(x + radius * 0.45, y + radius * 0.34, z + sgn * radius * 0.68);
+        group.add(sclera, pupil, spark);
+      });
+    };
+
+    // Helper: build sculpted organic ShapeGeometry fin
+    const makeFinMesh = (pts, mat, depth = 0.012) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.length === 4) shape.quadraticCurveTo(p[0], p[1], p[2], p[3]);
+        else shape.lineTo(p[0], p[1]);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 });
+      geo.translate(0, 0, -depth * 0.5);
+      return new THREE.Mesh(geo, mat);
+    };
+
+    // Helper: sculpted forked/veil caudal tail pivot at (0,0,0) pointing -X
+    const makeTailPivot = (style = 'forked', mat = finMat) => {
+      const pivot = new THREE.Group();
+      let pts;
+      if (style === 'veil') {
+        pts = [
+          [0, 0.05],
+          [-0.22, 0.36, -0.52, 0.28],
+          [-0.44, 0.08, -0.34, 0.0],
+          [-0.44, -0.08, -0.52, -0.28],
+          [-0.22, -0.36, 0, -0.05]
+        ];
+      } else if (style === 'fan') {
+        pts = [
+          [0, 0.05],
+          [-0.18, 0.28, -0.40, 0.22],
+          [-0.44, 0.0, -0.40, -0.22],
+          [-0.18, -0.28, 0, -0.05]
+        ];
+      } else if (style === 'shark') {
+        pts = [
+          [0, 0.05],
+          [-0.18, 0.24, -0.46, 0.34],
+          [-0.30, 0.06, -0.22, -0.02],
+          [-0.28, -0.14, -0.34, -0.20],
+          [-0.12, -0.14, 0, -0.05]
+        ];
+      } else {
+        pts = [
+          [0, 0.055],
+          [-0.16, 0.24, -0.36, 0.25],
+          [-0.22, 0.06, -0.18, 0.0],
+          [-0.22, -0.06, -0.36, -0.25],
+          [-0.16, -0.24, 0, -0.055]
+        ];
+      }
+      const mesh = makeFinMesh(pts, mat, 0.014);
+      pivot.add(mesh);
+      return pivot;
+    };
 
     let tailMesh = null;
 
-    if (type === 'turtle') {
-      // 3D Turtle Model (Rùa thần Kim Quy)
-      const shellGeo = new THREE.SphereGeometry(0.28, 14, 10);
-      shellGeo.scale(1.2, 0.5, 1.0);
+    if (id === 'seahorse') {
+      // Sculpted S-curved Cute Seahorse (Cá Ngựa Thần Tiên)
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.06, 0.32, 0),
+        new THREE.Vector3(0.02, 0.16, 0),
+        new THREE.Vector3(0.10, 0.0, 0),
+        new THREE.Vector3(0.02, -0.16, 0),
+        new THREE.Vector3(-0.08, -0.28, 0),
+        new THREE.Vector3(0.02, -0.35, 0),
+        new THREE.Vector3(0.10, -0.27, 0)
+      ]);
+      const bodyTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.078, 10, false), mainMat);
+      group.add(bodyTube);
+
+      // Plump golden belly pouch
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.10, 12, 10), bellyMat);
+      belly.scale.set(0.95, 1.35, 0.85);
+      belly.position.set(0.10, 0.02, 0);
+      group.add(belly);
+
+      // Head + tubular snout + royal crown
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), mainMat);
+      head.position.set(0.08, 0.33, 0);
+      group.add(head);
+      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.042, 0.19, 8), secMat);
+      snout.rotation.z = -Math.PI / 2 - 0.18;
+      snout.position.set(0.21, 0.30, 0);
+      group.add(snout);
+      for (let c = 0; c < 3; c++) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.09, 5), secMat);
+        spike.position.set(0.02 + c * 0.035, 0.43 - c * 0.015, 0);
+        spike.rotation.z = 0.35 - c * 0.35;
+        group.add(spike);
+      }
+      addGlossyEyes(0.13, 0.35, 0.075, 0.036);
+
+      // Fluttering dorsal fin
+      const dFin = makeFinMesh([[0, 0.06], [-0.14, 0.14, -0.18, 0.0], [-0.14, -0.12, 0, -0.06]], finMat, 0.01);
+      dFin.position.set(-0.04, 0.05, 0);
+      group.add(dFin);
+      tailMesh = dFin;
+    } else if (type === 'turtle') {
+      // Sculpted Golden-Rimmed Emerald Sea Turtle (Rùa Thần Kim Quy)
+      const shellGeo = new THREE.SphereGeometry(0.30, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62);
+      shellGeo.scale(1.22, 0.72, 1.0);
       const shell = new THREE.Mesh(shellGeo, mainMat);
+      shell.position.y = -0.02;
       group.add(shell);
 
-      const rimGeo = new THREE.TorusGeometry(0.28, 0.035, 6, 16);
+      // Underside plastron
+      const plastron = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.25, 0.06, 14), bellyMat);
+      plastron.scale.set(1.18, 1.0, 0.96);
+      plastron.position.y = -0.05;
+      group.add(plastron);
+
+      // Golden ornamental rim + hexagonal back crest plates
+      const rimGeo = new THREE.TorusGeometry(0.29, 0.034, 8, 20);
       rimGeo.rotateX(Math.PI / 2);
-      rimGeo.scale(1.2, 1.0, 0.5);
+      rimGeo.scale(1.22, 1.0, 1.0);
       const rim = new THREE.Mesh(rimGeo, secMat);
+      rim.position.y = -0.02;
       group.add(rim);
 
-      const headGeo = new THREE.SphereGeometry(0.10, 8, 8);
-      headGeo.scale(1.2, 0.8, 0.9);
-      const head = new THREE.Mesh(headGeo, secMat);
-      head.position.set(0.32, 0.04, 0);
+      for (let k = -1; k <= 1; k++) {
+        const scute = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.03, 6), secMat);
+        scute.position.set(k * 0.14, 0.165 - Math.abs(k) * 0.032, 0);
+        scute.rotation.z = -k * 0.22;
+        group.add(scute);
+      }
+
+      // Neck & cute turtle head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), bellyMat);
+      head.scale.set(1.25, 0.88, 0.95);
+      head.position.set(0.40, 0.04, 0);
       group.add(head);
+      addGlossyEyes(0.47, 0.075, 0.072, 0.032);
 
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), eyeMat);
-      eye.position.set(0.38, 0.08, 0.06);
-      group.add(eye);
-
-      // 4 flippers
-      const flipGeo = new THREE.BoxGeometry(0.20, 0.025, 0.12);
-      [-0.18, 0.18].forEach(z => {
-        const flipper = new THREE.Mesh(flipGeo, secMat);
-        flipper.position.set(0.16, -0.02, z);
-        flipper.rotation.y = z > 0 ? 0.35 : -0.35;
-        group.add(flipper);
+      // 4 sculpted flippers (front large, back smaller)
+      const frontFlip = makeFinMesh([[0, 0.04], [0.14, 0.24, -0.04, 0.30], [-0.14, 0.16, -0.08, -0.02]], secMat, 0.028);
+      frontFlip.rotation.x = Math.PI / 2;
+      [-1, 1].forEach(side => {
+        const fl = frontFlip.clone();
+        fl.scale.y = side;
+        fl.position.set(0.18, -0.03, side * 0.22);
+        group.add(fl);
+        const backFl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), secMat);
+        backFl.scale.set(1.3, 0.28, 0.7);
+        backFl.position.set(-0.26, -0.04, side * 0.19);
+        backFl.rotation.y = side * 0.5;
+        group.add(backFl);
       });
       tailMesh = head;
     } else if (type === 'puffer') {
-      // 3D Round Pufferfish (Cá nóc)
-      const puffGeo = new THREE.SphereGeometry(0.26, 14, 12);
-      puffGeo.scale(1.1, 0.95, 1.0);
-      const puff = new THREE.Mesh(puffGeo, mainMat);
-      group.add(puff);
+      // Adorable Inflated Spiky Pufferfish (Cá Nóc Phúng Phính)
+      const puffGeo = new THREE.SphereGeometry(0.28, 18, 14);
+      puffGeo.scale(1.12, 0.98, 1.0);
+      group.add(new THREE.Mesh(puffGeo, mainMat));
 
-      // Cute tiny spikes
-      const spikeGeo = new THREE.ConeGeometry(0.025, 0.06, 4);
-      for (let s = 0; s < 18; s++) {
-        const sa = (s / 18) * Math.PI * 2;
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.255, 14, 10), bellyMat);
+      belly.scale.set(1.06, 0.72, 0.96);
+      belly.position.set(0.02, -0.10, 0);
+      group.add(belly);
+
+      // Radial starburst spikes all over the sphere
+      const spikeGeo = new THREE.ConeGeometry(0.024, 0.075, 5);
+      const dirs = [
+        [0, 1, 0], [0.5, 0.85, 0.2], [-0.5, 0.85, -0.2], [0.5, 0.85, -0.2], [-0.5, 0.85, 0.2],
+        [0, 0.5, 0.86], [0, 0.5, -0.86], [-0.7, 0.45, 0.55], [-0.7, 0.45, -0.55],
+        [0.15, 0.1, 0.98], [0.15, 0.1, -0.98], [-0.45, -0.2, 0.86], [-0.45, -0.2, -0.86],
+        [0, -0.85, 0.5], [0, -0.85, -0.5], [-0.6, -0.7, 0], [0.4, -0.8, 0]
+      ];
+      dirs.forEach(([dx, dy, dz]) => {
+        const v = new THREE.Vector3(dx, dy, dz).normalize();
         const spike = new THREE.Mesh(spikeGeo, secMat);
-        spike.position.set(Math.cos(sa) * 0.26, (s % 3 - 1) * 0.12, Math.sin(sa) * 0.24);
-        spike.rotation.z = -Math.cos(sa) * 0.8;
+        spike.position.copy(v).multiplyScalar(0.285);
+        spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
         group.add(spike);
-      }
-
-      // Large cute eyes
-      [-0.14, 0.14].forEach(z => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
-        eye.position.set(0.20, 0.08, z);
-        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), eyeSparkMat);
-        spark.position.set(0.23, 0.10, z + (z > 0 ? 0.01 : -0.01));
-        group.add(eye);
-        group.add(spark);
       });
 
-      // Tail
-      const tailGeo = new THREE.ConeGeometry(0.14, 0.22, 4);
-      tailGeo.rotateZ(Math.PI / 2);
-      tailMesh = new THREE.Mesh(tailGeo, finMat);
-      tailMesh.position.set(-0.32, 0, 0);
+      // Cute rosy cheeks & little O-mouth
+      const cheekMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+      [-0.19, 0.19].forEach(z => {
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), cheekMat);
+        cheek.scale.set(0.7, 0.65, 0.5);
+        cheek.position.set(0.22, -0.01, z);
+        group.add(cheek);
+        const sideFin = makeFinMesh([[0, 0.04], [-0.08, 0.10, -0.14, 0.0], [-0.08, -0.10, 0, -0.04]], finMat, 0.012);
+        sideFin.position.set(0.04, -0.02, z > 0 ? 0.27 : -0.27);
+        sideFin.rotation.y = z > 0 ? -0.4 : 0.4;
+        group.add(sideFin);
+      });
+      const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.014, 6, 12), secMat);
+      mouth.rotation.y = Math.PI / 2;
+      mouth.position.set(0.305, -0.03, 0);
+      group.add(mouth);
+
+      addGlossyEyes(0.22, 0.09, 0.145, 0.054);
+
+      tailMesh = makeTailPivot('fan', finMat);
+      tailMesh.scale.setScalar(0.72);
+      tailMesh.position.set(-0.29, 0, 0);
       group.add(tailMesh);
     } else if (type === 'cephalopod') {
-      // 3D Squid / Octopus (Bạch tuộc / Mực đom đóm)
-      const bellGeo = new THREE.SphereGeometry(0.22, 12, 10);
-      bellGeo.scale(1.4, 0.8, 0.8);
+      // Sculpted Octopus / Bioluminescent Squid
+      const isSquid = id === 'biolum_squid';
+      const bellGeo = new THREE.SphereGeometry(0.22, 16, 12);
+      bellGeo.scale(isSquid ? 1.65 : 1.15, isSquid ? 0.78 : 1.05, isSquid ? 0.78 : 1.05);
       const bell = new THREE.Mesh(bellGeo, mainMat);
+      bell.position.x = 0.08;
       group.add(bell);
 
-      // Glowing spots
-      const glowGeo = new THREE.SphereGeometry(0.03, 6, 6);
-      [-0.08, 0.04, 0.12].forEach(x => {
-        const spot = new THREE.Mesh(glowGeo, secMat);
-        spot.position.set(x, 0.12, 0);
-        group.add(spot);
+      // Squid diamond side fins
+      if (isSquid) {
+        [-1, 1].forEach(s => {
+          const sFin = makeFinMesh([[0.18, 0], [0.02, 0.16, -0.12, 0.04], [-0.14, 0]], finMat, 0.014);
+          sFin.rotation.x = Math.PI / 2;
+          sFin.scale.y = s;
+          sFin.position.set(0.26, 0, 0);
+          group.add(sFin);
+        });
+      }
+
+      // Bioluminescent / decorative mantle spots
+      const spotPositions = [
+        [0.18, 0.14, 0.06], [0.04, 0.16, -0.07], [0.26, 0.08, -0.09],
+        [-0.04, 0.11, 0.10], [0.14, -0.08, 0.14], [0.14, -0.08, -0.14]
+      ];
+      const spotGeo = new THREE.SphereGeometry(0.032, 8, 8);
+      spotPositions.forEach(([sx, sy, sz]) => {
+        const sp = new THREE.Mesh(spotGeo, secMat);
+        sp.position.set(sx, sy, sz);
+        group.add(sp);
       });
 
-      // Eyes
-      [-0.10, 0.10].forEach(z => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-        eye.position.set(0.18, 0, z);
-        group.add(eye);
-      });
+      addGlossyEyes(isSquid ? -0.12 : 0.04, -0.02, 0.145, 0.052);
 
-      // Tentacles
+      // 8 sculpted curving tentacles
       const tentGroup = new THREE.Group();
-      tentGroup.position.set(-0.25, 0, 0);
-      for (let t = -3; t <= 3; t++) {
-        const tentGeo = new THREE.CylinderGeometry(0.02, 0.008, 0.45, 5);
-        tentGeo.rotateZ(Math.PI / 2);
-        const tent = new THREE.Mesh(tentGeo, finMat);
-        tent.position.set(-0.18, (t % 2) * 0.04, t * 0.04);
+      tentGroup.position.set(-0.18, -0.02, 0);
+      for (let t = 0; t < 8; t++) {
+        const ang = (t / 8) * Math.PI * 2;
+        const spreadY = Math.sin(ang) * 0.11;
+        const spreadZ = Math.cos(ang) * 0.11;
+        const tCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, spreadY * 0.5, spreadZ * 0.5),
+          new THREE.Vector3(-0.18, spreadY * 1.1 + Math.sin(t) * 0.04, spreadZ * 1.15),
+          new THREE.Vector3(-0.36, spreadY * 0.7 - Math.cos(t) * 0.05, spreadZ * 1.35),
+          new THREE.Vector3(-0.50, spreadY * 1.3, spreadZ * 0.95)
+        ]);
+        const tent = new THREE.Mesh(new THREE.TubeGeometry(tCurve, 10, 0.022, 6, false), finMat);
         tentGroup.add(tent);
       }
       group.add(tentGroup);
       tailMesh = tentGroup;
     } else if (type === 'chest') {
-      // 3D Treasure Chest
-      const boxGeo = new THREE.BoxGeometry(0.42, 0.24, 0.30);
-      const box = new THREE.Mesh(boxGeo, mainMat);
+      // Detailed Banded Treasure Chest overflowing with Gold Coins & Gems
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55, metalness: 0.1 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.2, metalness: 0.85, emissive: 0x92400e, emissiveIntensity: 0.25 });
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.32), woodMat);
       group.add(box);
 
-      const lidGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.42, 12, 1, false, 0, Math.PI);
-      lidGeo.rotateZ(Math.PI / 2);
-      const lid = new THREE.Mesh(lidGeo, secMat);
-      lid.position.set(0, 0.12, 0);
-      group.add(lid);
+      // Gold trim bands
+      [-0.17, 0, 0.17].forEach(bx => {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.255, 0.335), goldMat);
+        band.position.x = bx;
+        group.add(band);
+      });
 
-      const lockGeo = new THREE.BoxGeometry(0.06, 0.08, 0.04);
-      const lock = new THREE.Mesh(lockGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9 }));
-      lock.position.set(0, 0.04, 0.16);
+      // Slightly open vaulted lid revealing gold coins & gems!
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.12, -0.15);
+      lidPivot.rotation.x = -0.38;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.46, 14, 1, false, 0, Math.PI), woodMat);
+      lid.rotation.z = Math.PI / 2;
+      lid.position.set(0, 0, 0.15);
+      lidPivot.add(lid);
+      [-0.17, 0.17].forEach(bx => {
+        const lBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.168, 0.045, 14, 1, false, 0, Math.PI), goldMat);
+        lBand.rotation.z = Math.PI / 2;
+        lBand.position.set(bx, 0, 0.15);
+        lidPivot.add(lBand);
+      });
+      group.add(lidPivot);
+
+      // Pile of gold coins + emerald/sapphire gems glowing inside
+      const coinGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.015, 8);
+      for (let c = 0; c < 12; c++) {
+        const coin = new THREE.Mesh(coinGeo, goldMat);
+        coin.position.set(-0.15 + (c % 5) * 0.075, 0.11 + (c % 3) * 0.022, -0.06 + Math.floor(c / 5) * 0.07);
+        coin.rotation.set((c % 3) * 0.2, c * 0.6, (c % 2) * 0.25);
+        group.add(coin);
+      }
+      const gemColors = [0x34d399, 0x38bdf8, 0xf43f5e];
+      gemColors.forEach((gc, idx) => {
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.048, 0),
+          new THREE.MeshStandardMaterial({ color: gc, roughness: 0.1, metalness: 0.3, emissive: gc, emissiveIntensity: 0.55 })
+        );
+        gem.position.set(-0.09 + idx * 0.09, 0.165, 0.03);
+        group.add(gem);
+      });
+
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.095, 0.045), goldMat);
+      lock.position.set(0, 0.04, 0.175);
       group.add(lock);
-      tailMesh = lock;
+      tailMesh = lidPivot;
     } else if (type === 'dragon') {
-      // 3D Mythical Dragon Fish (Cá Rồng Kim Long / Ngân Long)
-      const bodyGeo = new THREE.CylinderGeometry(0.12, 0.16, 1.1, 10);
-      bodyGeo.rotateZ(Math.PI / 2);
-      const bodyMesh = new THREE.Mesh(bodyGeo, mainMat);
-      group.add(bodyMesh);
-
-      // Underside belly
-      const bellyGeo = new THREE.CylinderGeometry(0.09, 0.13, 1.05, 8);
-      bellyGeo.rotateZ(Math.PI / 2);
-      const bellyMesh = new THREE.Mesh(bellyGeo, bellyMat);
-      bellyMesh.position.y = -0.04;
-      group.add(bellyMesh);
-
-      // Long dorsal crest fin
-      const crestGeo = new THREE.BoxGeometry(0.9, 0.10, 0.02);
-      const crest = new THREE.Mesh(crestGeo, finMat);
-      crest.position.set(-0.05, 0.16, 0);
-      group.add(crest);
-
-      // Dragon Whiskers (Râu rồng)
-      const whiskGeo = new THREE.CylinderGeometry(0.012, 0.005, 0.32, 4);
-      [-0.05, 0.05].forEach(z => {
-        const w = new THREE.Mesh(whiskGeo, secMat);
-        w.position.set(0.60, -0.04, z);
-        w.rotation.z = -Math.PI / 3;
-        w.rotation.y = z > 0 ? 0.3 : -0.3;
-        group.add(w);
-      });
-
-      // Eyes
-      [-0.12, 0.12].forEach(z => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-        eye.position.set(0.48, 0.06, z);
-        group.add(eye);
-      });
-
-      // Tail
-      const tailGeo = new THREE.ConeGeometry(0.22, 0.45, 4);
-      tailGeo.rotateZ(Math.PI / 2);
-      tailGeo.scale(0.2, 1.6, 0.7);
-      tailMesh = new THREE.Mesh(tailGeo, finMat);
-      tailMesh.position.set(-0.68, 0, 0);
-      group.add(tailMesh);
-    } else if (type === 'misc') {
-      // Bottle or Boot
-      if (fishData.id === 'message_bottle') {
-        const botGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.35, 8);
-        const botMat = new THREE.MeshToonMaterial({ color: 0x83c5be, transparent: true, opacity: 0.8 });
-        const bottle = new THREE.Mesh(botGeo, botMat);
-        bottle.rotation.z = Math.PI / 4;
-        group.add(bottle);
-        const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 8), new THREE.MeshToonMaterial({ color: 0x9c6644 }));
-        cork.position.set(-0.14, 0.14, 0);
-        group.add(cork);
-        tailMesh = cork;
-      } else {
-        const bootGeo = new THREE.BoxGeometry(0.18, 0.28, 0.32);
-        const boot = new THREE.Mesh(bootGeo, mainMat);
-        group.add(boot);
-        tailMesh = boot;
-      }
-    } else {
-      // 3D Streamlined / Ornamental Fish (Cá Koi, Cá Hề, Cá Hồi, Cá Bống)
-      const bodyGeo = new THREE.SphereGeometry(0.22, 14, 10);
-      bodyGeo.scale(1.8, 1.0, 0.55);
-      const bodyMesh = new THREE.Mesh(bodyGeo, mainMat);
-      group.add(bodyMesh);
-
-      // Belly
-      const bellyGeo = new THREE.SphereGeometry(0.20, 12, 8);
-      bellyGeo.scale(1.7, 0.6, 0.5);
-      const bellyMesh = new THREE.Mesh(bellyGeo, bellyMat);
-      bellyMesh.position.y = -0.08;
-      group.add(bellyMesh);
-
-      // Decorative stripes (if Nemo or Koi)
-      if (fishData.id === 'clownfish' || fishData.id === 'koifish') {
-        const stripeGeo = new THREE.TorusGeometry(0.21, 0.025, 6, 16);
-        stripeGeo.rotateY(Math.PI / 2);
-        [-0.12, 0.08].forEach(sx => {
-          const sMesh = new THREE.Mesh(stripeGeo, secMat);
-          sMesh.position.x = sx;
-          group.add(sMesh);
-        });
+      // Majestic Serpentine Mythical Dragon Fish (Kim Long / Ngân Long / Thủy Quái Hồ Ngọc)
+      const spine = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.56, 0.03, 0),
+        new THREE.Vector3(0.28, 0.06, 0.03),
+        new THREE.Vector3(0.0, 0.02, -0.03),
+        new THREE.Vector3(-0.30, -0.02, 0.02),
+        new THREE.Vector3(-0.58, 0.0, 0)
+      ]);
+      const bodyPts = spine.getPoints(18);
+      for (let i = 0; i < bodyPts.length - 1; i++) {
+        const t = i / (bodyPts.length - 1);
+        const r = Math.sin(t * Math.PI * 0.85 + 0.28) * 0.155 + 0.04;
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), i % 2 === 0 ? mainMat : secMat);
+        seg.scale.set(1.25, 1.05, 0.68);
+        seg.position.copy(bodyPts[i]);
+        group.add(seg);
       }
 
-      // Dorsal Fin
-      const dorsalGeo = new THREE.ConeGeometry(0.12, 0.35, 4);
-      dorsalGeo.rotateZ(-Math.PI / 2);
-      dorsalGeo.scale(0.2, 1.3, 0.8);
-      const dorsal = new THREE.Mesh(dorsalGeo, finMat);
-      dorsal.position.set(-0.06, 0.16, 0);
-      group.add(dorsal);
+      // Sculpted Dragon Head + Jaw + Crown Horns + Flowing Whiskers
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), mainMat);
+      snout.scale.set(1.45, 0.88, 0.78);
+      snout.position.set(0.58, 0.04, 0);
+      group.add(snout);
 
-      // Pectoral Fins (Vây bơi 2 bên)
-      [-0.14, 0.14].forEach(z => {
-        const pGeo = new THREE.BoxGeometry(0.14, 0.02, 0.16);
-        const pFin = new THREE.Mesh(pGeo, finMat);
-        pFin.position.set(0.12, -0.04, z);
-        pFin.rotation.y = z > 0 ? 0.45 : -0.45;
+      const bellyRidge = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.11, 1.05, 10), bellyMat);
+      bellyRidge.rotation.z = Math.PI / 2;
+      bellyRidge.position.set(0.02, -0.075, 0);
+      group.add(bellyRidge);
+
+      // Twin golden/jade dragon horns
+      [-0.065, 0.065].forEach(z => {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.22, 6), secMat);
+        horn.position.set(0.46, 0.18, z);
+        horn.rotation.z = 0.65;
+        horn.rotation.x = z > 0 ? 0.25 : -0.25;
+        group.add(horn);
+
+        // Curved flowing dragon whiskers
+        const wCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.70, 0.0, z * 0.9),
+          new THREE.Vector3(0.84, -0.05, z * 2.1),
+          new THREE.Vector3(0.76, -0.14, z * 3.1)
+        ]);
+        const whisk = new THREE.Mesh(new THREE.TubeGeometry(wCurve, 8, 0.011, 5, false), secMat);
+        group.add(whisk);
+
+        // Flowing dragon pectoral fins
+        const pFin = makeFinMesh([[0, 0.03], [-0.12, 0.14, -0.28, 0.06], [-0.16, -0.08, 0, -0.04]], finMat, 0.012);
+        pFin.position.set(0.32, -0.06, z > 0 ? 0.11 : -0.11);
+        pFin.rotation.y = z > 0 ? -0.55 : 0.55;
+        pFin.rotation.x = z > 0 ? 0.35 : -0.35;
         group.add(pFin);
       });
 
-      // Eyes with sparkle reflection
-      [-0.10, 0.10].forEach(z => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), eyeMat);
-        eye.position.set(0.24, 0.05, z);
-        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), eyeSparkMat);
-        spark.position.set(0.26, 0.07, z + (z > 0 ? 0.01 : -0.01));
-        group.add(eye);
-        group.add(spark);
+      // Flowing wavy dorsal crest sail along the back
+      const dorsalSail = makeFinMesh([
+        [0.42, 0.10],
+        [0.24, 0.32, 0.04, 0.26],
+        [-0.18, 0.34, -0.44, 0.22],
+        [-0.56, 0.06],
+        [0.40, 0.08]
+      ], finMat, 0.016);
+      group.add(dorsalSail);
+
+      // Glowing eyes
+      addGlossyEyes(0.60, 0.09, 0.095, 0.044);
+
+      // Grand flowing veil tail
+      tailMesh = makeTailPivot('veil', finMat);
+      tailMesh.scale.setScalar(1.22);
+      tailMesh.position.set(-0.56, 0, 0);
+      group.add(tailMesh);
+    } else if (type === 'misc') {
+      if (id === 'message_bottle') {
+        const glassMat = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          transparent: true,
+          opacity: 0.52,
+          roughness: 0.08,
+          metalness: 0.15
+        });
+        const bottleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.11, 0.32, 12), glassMat);
+        const bottleNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.14, 10), glassMat);
+        bottleNeck.position.y = 0.22;
+        const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }));
+        const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.01, 6, 12), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 }));
+        ribbon.rotation.x = Math.PI / 2;
+        const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.08, 10), new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.85 }));
+        cork.position.y = 0.30;
+        const wrap = new THREE.Group();
+        wrap.add(bottleBody, bottleNeck, scroll, ribbon, cork);
+        wrap.rotation.z = Math.PI / 5;
+        group.add(wrap);
+        tailMesh = wrap;
+      } else {
+        // Detailed Old Leather Boot
+        const leatherMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.78 });
+        const soleMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9 });
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.30, 10), leatherMat);
+        shaft.position.set(-0.04, 0.10, 0);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.16), leatherMat);
+        foot.position.set(0.05, -0.06, 0);
+        const toe = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 8), leatherMat);
+        toe.scale.set(1.1, 0.7, 1.0);
+        toe.position.set(0.18, -0.06, 0);
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.17), soleMat);
+        sole.position.set(0.06, -0.125, 0);
+        group.add(shaft, foot, toe, sole);
+        tailMesh = shaft;
+      }
+    } else {
+      // Upgraded Sculpted Ornamental & Streamlined Fish
+      const isBetta = id === 'betta';
+      const isKoi = id === 'koifish';
+      const isClown = id === 'clownfish';
+      const isNeon = id === 'neon_tetra';
+      const isSturgeon = id === 'sturgeon';
+      const isTrout = id === 'trout';
+
+      // Sculpted hydro-body (tapered nose + curved torso + tail peduncle)
+      const bodyGeo = new THREE.SphereGeometry(0.23, 18, 14);
+      if (isSturgeon) bodyGeo.scale(2.15, 0.72, 0.56);
+      else if (isKoi) bodyGeo.scale(1.90, 0.96, 0.66);
+      else if (isClown) bodyGeo.scale(1.55, 1.12, 0.62);
+      else if (isBetta) bodyGeo.scale(1.65, 0.88, 0.48);
+      else bodyGeo.scale(1.85, 0.94, 0.56);
+      group.add(new THREE.Mesh(bodyGeo, mainMat));
+
+      // Smooth silvery/cream belly
+      const bellyGeo = new THREE.SphereGeometry(0.205, 14, 10);
+      bellyGeo.scale(isSturgeon ? 1.95 : 1.62, 0.58, 0.50);
+      const bellyMesh = new THREE.Mesh(bellyGeo, bellyMat);
+      bellyMesh.position.y = -0.078;
+      group.add(bellyMesh);
+
+      // Species-specific beautiful markings!
+      if (isClown) {
+        // Crisp Nemo white bands with dark edge rings
+        [-0.14, 0.07, 0.22].forEach((sx, i) => {
+          const r = i === 1 ? 0.215 : 0.175;
+          const stripe = new THREE.Mesh(new THREE.TorusGeometry(r, 0.026, 8, 18), secMat);
+          stripe.rotation.y = Math.PI / 2;
+          stripe.scale.set(0.65, 1.02, 1.0);
+          stripe.position.x = sx;
+          group.add(stripe);
+          const edge = new THREE.Mesh(new THREE.TorusGeometry(r, 0.030, 6, 18), darkTrimMat);
+          edge.rotation.y = Math.PI / 2;
+          edge.scale.set(0.65, 1.02, 1.0);
+          edge.position.x = sx - 0.012;
+          group.add(edge);
+        });
+      } else if (isKoi) {
+        // Royal Kohaku patches (organic red/white/gold spots along back)
+        const goldPatchMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25 });
+        const patches = [
+          [0.18, 0.11, 0, 0.11, secMat],
+          [-0.04, 0.12, 0.05, 0.12, secMat],
+          [-0.20, 0.09, -0.04, 0.09, goldPatchMat],
+          [0.06, 0.04, -0.10, 0.08, goldPatchMat]
+        ];
+        patches.forEach(([px, py, pz, pr, pm]) => {
+          const patch = new THREE.Mesh(new THREE.SphereGeometry(pr, 10, 8), pm);
+          patch.scale.set(1.25, 0.65, 0.85);
+          patch.position.set(px, py, pz);
+          group.add(patch);
+        });
+      } else if (isNeon) {
+        // Electric glowing neon lateral band!
+        const neonBand = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.26), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+        neonBand.position.set(0.04, 0.04, 0);
+        const redTailBand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.25), secMat);
+        redTailBand.position.set(-0.18, -0.03, 0);
+        group.add(neonBand, redTailBand);
+      } else if (isTrout) {
+        // Red rainbow lateral stripe & back speckles
+        const rStripe = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.045, 0.27), secMat);
+        rStripe.position.set(0.0, 0.01, 0);
+        group.add(rStripe);
+      } else if (isSturgeon) {
+        // Prehistoric armored dorsal scutes
+        for (let s = 0; s < 6; s++) {
+          const scute = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.085, 4), secMat);
+          scute.position.set(0.26 - s * 0.11, 0.165 - Math.abs(s - 2.5) * 0.012, 0);
+          scute.rotation.z = 0.25;
+          group.add(scute);
+        }
+      }
+
+      // Sculpted Dorsal Fin (high flowing veil for Betta, arched sail for others)
+      const dorsalPts = isBetta
+        ? [[0.14, 0.14], [0.06, 0.42, -0.24, 0.38], [-0.30, 0.18, -0.22, 0.08]]
+        : [[0.12, 0.16], [-0.04, 0.34, -0.22, 0.22], [-0.24, 0.10]];
+      const dorsal = makeFinMesh(dorsalPts, finMat, 0.014);
+      group.add(dorsal);
+
+      // Sculpted Anal / Pelvic bottom fins
+      const analPts = isBetta
+        ? [[0.10, -0.14], [-0.06, -0.40, -0.28, -0.34], [-0.26, -0.10]]
+        : [[-0.08, -0.14], [-0.18, -0.26, -0.28, -0.16], [-0.24, -0.09]];
+      group.add(makeFinMesh(analPts, finMat, 0.012));
+
+      // Swept Pectoral Fins (both sides)
+      [-1, 1].forEach(side => {
+        const pFin = makeFinMesh([[0, 0.02], [-0.08, 0.10, -0.22, 0.03], [-0.14, -0.08, 0, -0.04]], finMat, 0.01);
+        pFin.position.set(0.14, -0.05, side * 0.125);
+        pFin.rotation.y = side * -0.52;
+        pFin.rotation.x = side * 0.30;
+        group.add(pFin);
       });
 
-      // Flapping V-tail fin
-      const tailGeo = new THREE.ConeGeometry(0.18, 0.35, 4);
-      tailGeo.rotateZ(Math.PI / 2);
-      tailGeo.scale(0.2, 1.5, 0.9);
-      tailMesh = new THREE.Mesh(tailGeo, finMat);
-      tailMesh.position.set(-0.44, 0, 0);
+      // Expressive glossy eyes
+      addGlossyEyes(isSturgeon ? 0.36 : 0.26, 0.055, isClown ? 0.115 : 0.105, 0.044);
+
+      // Sculpted Tail Fin
+      const tailStyle = isBetta ? 'veil' : (isKoi ? 'fan' : (isSturgeon ? 'shark' : 'forked'));
+      tailMesh = makeTailPivot(tailStyle, finMat);
+      tailMesh.position.set(isSturgeon ? -0.46 : (isClown ? -0.34 : -0.40), 0, 0);
       group.add(tailMesh);
     }
 
     // Scale according to fish size category
-    const scale = fishData.shadowScale ? Math.min(1.8, Math.max(0.6, fishData.shadowScale * 0.9)) : 1.0;
+    const scale = fishData?.shadowScale ? Math.min(1.85, Math.max(0.68, fishData.shadowScale * 0.92)) : 1.0;
     group.scale.setScalar(scale);
 
     return { group, tailMesh, scale, type };
@@ -2698,7 +3128,20 @@ export class CozyWorld {
       { x: 11.5,  z: 19.5,  type: 'pine', color: 0x52b788 },
       { x: -8.5,  z: 24.5,  type: 'puff', color: 0x95d5b2 },
       { x: 21.5,  z: -8.0,  type: 'puff', color: 0x74c69d },
-      { x: 22.5,  z: 10.5,  type: 'pine', color: 0x2d6a4f }
+      { x: 22.5,  z: 10.5,  type: 'pine', color: 0x2d6a4f },
+      // Expanded 64m outer perimeter grove (radius 48m - 58m)
+      { x: -53.0, z: -22.0, type: 'pine', color: 0x2d6a4f },
+      { x: -55.0, z: 6.0,   type: 'puff', color: 0xffccd5 },
+      { x: -49.0, z: 28.0,  type: 'pine', color: 0x40916c },
+      { x: -30.0, z: 48.0,  type: 'puff', color: 0x95d5b2 },
+      { x: 2.0,   z: 54.0,  type: 'pine', color: 0x52b788 },
+      { x: 32.0,  z: 46.0,  type: 'puff', color: 0xffb7b2 },
+      { x: 52.0,  z: 22.0,  type: 'pine', color: 0x2d6a4f },
+      { x: 56.0,  z: -8.0,  type: 'puff', color: 0x74c69d },
+      { x: 48.0,  z: -32.0, type: 'pine', color: 0x40916c },
+      { x: 24.0,  z: -52.0, type: 'puff', color: 0xffccd5 },
+      { x: -6.0,  z: -55.0, type: 'pine', color: 0x2d6a4f },
+      { x: -34.0, z: -47.0, type: 'puff', color: 0xb7e4c7 }
     ];
 
     treePositions.forEach((pos) => {
@@ -2711,9 +3154,10 @@ export class CozyWorld {
       this.addIslandCircleCollider(pos.x, pos.z, 0.42);
     });
 
-    // 2. Spring Trampoline Mushrooms (Spacious Northeast-Mid meadow!)
-    this.buildBouncyMushroom(14.0, -13.0, 0xff4d6d, 16.5, 1.35, 1.05);
-    this.buildBouncyMushroom(19.0, -9.0, 0x48cae4, 18.5, 1.15, 0.9);
+    // 2. Spring Trampoline Mushroom Grove (Clear open NE meadow past Picnic Grove, zero tree/gate overlap!)
+    this.buildBouncyMushroom(34.5, -21.0, 0xff4d6d, 16.5, 1.35, 1.05);
+    this.buildBouncyMushroom(39.0, -18.0, 0x48cae4, 18.5, 1.25, 0.95);
+    this.buildBouncyMushroom(42.5, -13.5, 0xa855f7, 20.0, 1.45, 1.15);
 
     // 3. Patches of cute wildflowers
     this.buildFlowers();
@@ -3063,20 +3507,20 @@ export class CozyWorld {
       this.islandGroup.add(tg);
     });
 
-    // 7. Ten Dreamy Floating Satellite Mini-Islets Around the 50m Island Horizon (64m - 74m)
+    // 7. Ten Dreamy Floating Satellite Mini-Islets Around the 64m Island Horizon (80m - 92m)
     const satRockMat = new THREE.MeshToonMaterial({ color: 0x9c6644 });
     const satGrassMat = new THREE.MeshToonMaterial({ color: 0x7bc038 });
     const satSpecs = [
-      { angle: 0.25, dist: 65, y: 3.0,  r: 5.0, blossom: true },
-      { angle: 0.90, dist: 70, y: -1.5, r: 5.8, blossom: false },
-      { angle: 1.55, dist: 66, y: 4.5,  r: 4.6, blossom: true },
-      { angle: 2.20, dist: 72, y: 1.5,  r: 6.0, blossom: false },
-      { angle: 2.85, dist: 67, y: 3.8,  r: 4.8, blossom: true },
-      { angle: 3.45, dist: 71, y: -0.8, r: 5.5, blossom: false },
-      { angle: 4.10, dist: 65, y: 4.2,  r: 4.5, blossom: true },
-      { angle: 4.75, dist: 73, y: 1.0,  r: 5.6, blossom: false },
-      { angle: 5.35, dist: 68, y: 3.2,  r: 4.9, blossom: true },
-      { angle: 5.95, dist: 64, y: -1.2, r: 5.2, blossom: false }
+      { angle: 0.25, dist: 81, y: 3.0,  r: 5.4, blossom: true },
+      { angle: 0.90, dist: 87, y: -1.5, r: 6.0, blossom: false },
+      { angle: 1.55, dist: 82, y: 4.5,  r: 5.0, blossom: true },
+      { angle: 2.20, dist: 90, y: 1.5,  r: 6.4, blossom: false },
+      { angle: 2.85, dist: 84, y: 3.8,  r: 5.2, blossom: true },
+      { angle: 3.45, dist: 88, y: -0.8, r: 5.8, blossom: false },
+      { angle: 4.10, dist: 81, y: 4.2,  r: 4.9, blossom: true },
+      { angle: 4.75, dist: 91, y: 1.0,  r: 6.0, blossom: false },
+      { angle: 5.35, dist: 85, y: 3.2,  r: 5.3, blossom: true },
+      { angle: 5.95, dist: 80, y: -1.2, r: 5.5, blossom: false }
     ];
     satSpecs.forEach((s) => {
       const ig = new THREE.Group();
@@ -3143,6 +3587,15 @@ export class CozyWorld {
     mushGroup.position.set(x, 0, z);
     this.islandGroup.add(mushGroup);
 
+    // Subtle soft moss cushion pad beneath mushroom
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(capRadius * 1.15, capRadius * 1.25, 0.08, 16),
+      new THREE.MeshToonMaterial({ color: 0x52b788 })
+    );
+    pad.position.y = 0.04;
+    pad.receiveShadow = true;
+    mushGroup.add(pad);
+
     // Stem
     const stemGeo = new THREE.CylinderGeometry(0.38, 0.52, height * 0.85, 12);
     const stemMat = new THREE.MeshToonMaterial({ color: 0xfefae0 });
@@ -3197,16 +3650,16 @@ export class CozyWorld {
     const flowerGeo = new THREE.DodecahedronGeometry(0.14, 0);
     const pc = this.pondCenter || { x: -19.5, z: 14.5, radius: 8.4 };
 
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 320; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const radius = 3.8 + Math.random() * 41.0;
+      const radius = 3.8 + Math.random() * 54.5;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
       // Clear of expanded 8.4m lake, campfire, portal, fountain, picnic, lookout, glamping, lighthouse, windmill, cottage
       if (Math.hypot(x - pc.x, z - pc.z) < pc.radius + 1.8) continue;
       if (Math.hypot(x, z) < 3.4) continue;
-      if (Math.hypot(x - 30.0, z) < 5.8) continue;
+      if (Math.hypot(x - 34.0, z) < 6.0) continue;
       if (Math.hypot(x - 26.0, z - (-24.0)) < 3.2) continue;
       if (Math.hypot(x - 30.0, z - 26.0) < 3.5) continue;
       if (Math.hypot(x - (-28.0), z - (-22.0)) < 4.0) continue;
@@ -3247,7 +3700,7 @@ export class CozyWorld {
       }
 
       const angle = (i / 14) * Math.PI * 2;
-      const dist = 64 + Math.random() * 22;
+      const dist = 78 + Math.random() * 24;
       cloudGroup.position.set(
         Math.cos(angle) * dist,
         3.5 + Math.random() * 9.5,
@@ -3957,7 +4410,7 @@ export class CozyWorld {
 
         const lampLight = new THREE.PointLight(0xfffaee, 0.85, 4.0);
         lampLight.position.set(0, 0.30, 0);
-        lampLight.castShadow = true;
+        lampLight.castShadow = false;
         lampGroup.add(lampLight);
         this.studyLamps.push({ group: lampGroup, light: lampLight });
 
@@ -4338,29 +4791,6 @@ export class CozyWorld {
     transomPane.position.set(-10.45, entryLintelsY + transomH / 2, -0.25);
     transomPane.rotation.y = Math.PI / 2;
     loftGroup.add(transomPane);
-
-    // Acoustic Soundproof Signboard above Loft Entry Portal
-    const signCanvas = document.createElement('canvas');
-    signCanvas.width = 512;
-    signCanvas.height = 112;
-    const sCtx = signCanvas.getContext('2d');
-    sCtx.fillStyle = '#0f3f3c';
-    sCtx.fillRect(0, 0, 512, 112);
-    sCtx.strokeStyle = '#d4af37';
-    sCtx.lineWidth = 6;
-    sCtx.strokeRect(6, 6, 500, 100);
-    sCtx.fillStyle = '#ecfdf5';
-    sCtx.font = 'bold 30px "Segoe UI Emoji", system-ui, sans-serif';
-    sCtx.textAlign = 'center';
-    sCtx.textBaseline = 'middle';
-    sCtx.fillText('🔇 KHU CÁCH ÂM TV • YÊN TĨNH', 256, 56);
-    const signTex = new THREE.CanvasTexture(signCanvas);
-    const signMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.40, 1.56),
-      new THREE.MeshBasicMaterial({ map: signTex })
-    );
-    signMesh.position.set(-10.42, entryLintelsY + 0.28, -0.25);
-    loftGroup.add(signMesh);
 
     // South End Acoustic Glass Wall (z = 3.15, x: -15.7 .. -10.45)
     const southGlass = new THREE.Mesh(new THREE.PlaneGeometry(5.25, glassH), acousticGlassMat);
@@ -6520,7 +6950,7 @@ export class CozyWorld {
       this.scene.fog = new THREE.FogExp2(0x161626, 0.015);
       this.hemiLight.color.setHex(0xa29bfe);
       this.hemiLight.groundColor.setHex(0x2d3436);
-    } else if (roomName === 'raft_race') {
+    } else if (roomName === 'raft_race' || roomName === 'ski_race') {
       if (this.islandGroup) this.islandGroup.visible = false;
       if (this.studyRoomGroup) this.studyRoomGroup.visible = false;
       if (this.loungeRoomGroup) this.loungeRoomGroup.visible = false;
@@ -6566,6 +6996,12 @@ export class CozyWorld {
         this.dirLight.intensity = 1.45;
         this.dirLight.position.set(-32, 56, -48);
       }
+    } else if (roomName === 'party_random') {
+      if (this.islandGroup) this.islandGroup.visible = false;
+      if (this.studyRoomGroup) this.studyRoomGroup.visible = false;
+      if (this.loungeRoomGroup) this.loungeRoomGroup.visible = false;
+      this.scene.background = new THREE.Color(0x93c5fd);
+      this.scene.fog = new THREE.FogExp2(0xe0e7ff, 0.0025);
     } else {
       // island
       if (this.islandGroup) this.islandGroup.visible = true;
@@ -6630,18 +7066,18 @@ export class CozyWorld {
         toast: '🌧️ Mùa Mưa rào bất chợt ghé đảo — tiếng gió mát & mây giăng kín trời!',
         pillBg: 'rgba(224, 242, 254, 0.94)',
         pillColor: '#075985',
-        sky: 0x64748b,
-        fog: 0x7b8da1,
-        fogDensity: 0.0112,
-        grass: 0x3f7d3a,
-        hemiSky: 0x94a3b8,
-        hemiGround: 0x334155,
-        hemiInt: 0.72,
-        dirColor: 0xcbd5e1,
-        dirInt: 0.56,
-        cloudColor: 0x94a3b8,
-        cloudSpeedMult: 2.3,
-        windSway: 2.25,
+        sky: 0x8ea4ba,
+        fog: 0x9eb2c4,
+        fogDensity: 0.0072,
+        grass: 0x4f9147,
+        hemiSky: 0xbcd0e2,
+        hemiGround: 0x4c6275,
+        hemiInt: 0.90,
+        dirColor: 0xe2e8f0,
+        dirInt: 0.84,
+        cloudColor: 0xcbd5e1,
+        cloudSpeedMult: 2.0,
+        windSway: 1.95,
         flowerScale: 0.9,
         treePalette: [0x1b4332, 0x2d6a4f, 0x1e5631, 0x2b5944, 0x355c47]
       },
@@ -6700,14 +7136,14 @@ export class CozyWorld {
     this.islandWeatherGroup = new THREE.Group();
     this.islandGroup.add(this.islandWeatherGroup);
 
-    // 1. Rain Streaks (420 diagonal fast rain lines + ground splash rings)
-    const rainCount = 420;
+    // 1. Rain Streaks (520 diagonal fast rain lines + ground splash rings across 64m island)
+    const rainCount = 520;
     const rainPositions = new Float32Array(rainCount * 6);
     this._rainDrops = [];
     for (let i = 0; i < rainCount; i++) {
-      const x = (Math.random() - 0.5) * 90;
+      const x = (Math.random() - 0.5) * 118;
       const y = Math.random() * 26;
-      const z = (Math.random() - 0.5) * 90;
+      const z = (Math.random() - 0.5) * 118;
       const spd = 22 + Math.random() * 10;
       this._rainDrops.push({ x, y, z, spd });
       rainPositions[i * 6 + 0] = x;
@@ -6736,14 +7172,14 @@ export class CozyWorld {
       this._rainRipples.push({ mesh: m, age: Math.random(), dur: 0.45 + Math.random() * 0.3 });
     }
 
-    // 2. Winter Snowflakes (340 drifting flakes)
-    const snowCount = 340;
+    // 2. Winter Snowflakes (420 drifting flakes across 64m island)
+    const snowCount = 420;
     const snowPos = new Float32Array(snowCount * 3);
     this._snowData = [];
     for (let i = 0; i < snowCount; i++) {
-      const x = (Math.random() - 0.5) * 92;
+      const x = (Math.random() - 0.5) * 120;
       const y = Math.random() * 24;
-      const z = (Math.random() - 0.5) * 92;
+      const z = (Math.random() - 0.5) * 120;
       snowPos[i * 3 + 0] = x;
       snowPos[i * 3 + 1] = y;
       snowPos[i * 3 + 2] = z;
@@ -6900,8 +7336,9 @@ export class CozyWorld {
     }
   }
 
-  cycleIslandSeason() {
+  cycleIslandSeason(manual = true) {
     if (!this.islandSeasonOrder) return;
+    if (manual) this.islandSeasonAuto = false;
     const idx = this.islandSeasonOrder.indexOf(this.islandSeason);
     const nextKey = this.islandSeasonOrder[(idx + 1) % this.islandSeasonOrder.length];
     this.setIslandSeason(nextKey, false, true);
@@ -6914,11 +7351,13 @@ export class CozyWorld {
     const cfg = this.islandSeasonConfigs[this.islandSeason];
     if (!cfg) return;
 
-    // 1. Synchronized 5-Minute Global Season Cycle (identical for all players, locked read-only!)
-    const expectedSeason = this.getSyncedIslandSeasonKey();
-    if (expectedSeason !== this.islandSeason) {
-      this.setIslandSeason(expectedSeason, false, true);
-      return;
+    // 1. Synchronized 5-Minute Global Season Cycle (active while islandSeasonAuto is true!)
+    if (this.islandSeasonAuto) {
+      const expectedSeason = this.getSyncedIslandSeasonKey();
+      if (expectedSeason !== this.islandSeason) {
+        this.setIslandSeason(expectedSeason, false, true);
+        return;
+      }
     }
 
     // 2. Smoothly morph sky, fog, lights, grass, clouds & tree foliage (~3s transition!)

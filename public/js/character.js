@@ -14,6 +14,148 @@
 
 import * as THREE from '/three/build/three.module.js';
 
+// Bảng màu phù hợp riêng cho từng nhân vật (màu đầu tiên là màu đặc trưng mặc định)
+export const SPECIES_COLOR_PALETTES = {
+  cat: [
+    { hex: '#f4a261', label: 'Mèo Vàng Cam' },
+    { hex: '#f8fafc', label: 'Mèo Trắng Kem' },
+    { hex: '#94a3b8', label: 'Mèo Xám Tro' },
+    { hex: '#9c6644', label: 'Mèo Socola' },
+    { hex: '#ffaaa5', label: 'Mèo Hồng Đào' },
+    { hex: '#334155', label: 'Mèo Đen Mực' }
+  ],
+  dog: [
+    { hex: '#e89c4c', label: 'Shiba Vàng Mật' },
+    { hex: '#b45309', label: 'Corgi Nâu Đỏ' },
+    { hex: '#fde68a', label: 'Cún Kem Vani' },
+    { hex: '#64748b', label: 'Husky Xám Bạc' },
+    { hex: '#78350f', label: 'Cún Nâu Socola' }
+  ],
+  bear: [
+    { hex: '#a4663b', label: 'Gấu Nâu Teddy' },
+    { hex: '#5c3419', label: 'Gấu Nâu Cà Phê' },
+    { hex: '#eab308', label: 'Gấu Vàng Mật' },
+    { hex: '#f1f5f9', label: 'Gấu Bắc Cực' },
+    { hex: '#f9a8d4', label: 'Gấu Bông Hồng' }
+  ],
+  bunny: [
+    { hex: '#fff8f5', label: 'Thỏ Trắng Tuyết' },
+    { hex: '#fbcfe8', label: 'Thỏ Hồng Phấn' },
+    { hex: '#fef3c7', label: 'Thỏ Kem Bơ' },
+    { hex: '#cbd5e1', label: 'Thỏ Xám Khói' },
+    { hex: '#ddd6fe', label: 'Thỏ Tím Lavender' }
+  ],
+  frog: [
+    { hex: '#65c43a', label: 'Ếch Xanh Lá' },
+    { hex: '#16a34a', label: 'Ếch Rừng Rêu' },
+    { hex: '#2dd4bf', label: 'Ếch Xanh Ngọc' },
+    { hex: '#a3e635', label: 'Ếch Vàng Chanh' },
+    { hex: '#f472b6', label: 'Ếch Mochi Hồng' }
+  ],
+  penguin: [
+    { hex: '#263859', label: 'Xanh Đêm Navy' },
+    { hex: '#1e293b', label: 'Đen Cổ Điển' },
+    { hex: '#0284c7', label: 'Xanh Băng Giá' },
+    { hex: '#4338ca', label: 'Tím Đêm Cực' },
+    { hex: '#64748b', label: 'Xám Hoàng Đế' }
+  ],
+  fox: [
+    { hex: '#f97316', label: 'Cáo Lửa Cam' },
+    { hex: '#f59e0b', label: 'Cáo Vàng Nắng' },
+    { hex: '#f8fafc', label: 'Cáo Tuyết Trắng' },
+    { hex: '#64748b', label: 'Cáo Xám Bạc' },
+    { hex: '#fb7185', label: 'Cáo Anh Đào' }
+  ],
+  panda: [
+    { hex: '#18181b', label: 'Trúc Đen Trắng' },
+    { hex: '#b45309', label: 'Gấu Trúc Đỏ' },
+    { hex: '#5c3419', label: 'Trúc Nâu Cacao' },
+    { hex: '#4c1d95', label: 'Trúc Tím Than' },
+    { hex: '#0f766e', label: 'Trúc Xanh Ngọc' }
+  ],
+  dragon: [
+    { hex: '#10b981', label: 'Rồng Ngọc Lục' },
+    { hex: '#ef4444', label: 'Rồng Đỏ Lửa' },
+    { hex: '#8b5cf6', label: 'Rồng Tím Hoàng Gia' },
+    { hex: '#0ea5e9', label: 'Rồng Xanh Băng' },
+    { hex: '#f59e0b', label: 'Rồng Vàng Kim' }
+  ],
+  unicorn: [
+    { hex: '#fff8fc', label: 'Kỳ Lân Trắng Ngọc' },
+    { hex: '#fbcfe8', label: 'Kỳ Lân Hồng Mây' },
+    { hex: '#ddd6fe', label: 'Kỳ Lân Tím Phép' },
+    { hex: '#a7f3d0', label: 'Kỳ Lân Bạc Hà' },
+    { hex: '#fef3c7', label: 'Kỳ Lân Kem Vàng' }
+  ],
+  shark: [
+    { hex: '#38bdf8', label: 'Cá Mập Đại Dương' },
+    { hex: '#64748b', label: 'Cá Mập Xám Thép' },
+    { hex: '#0284c7', label: 'Cá Mập Biển Sâu' },
+    { hex: '#fb7185', label: 'Cá Mập Baby Hồng' },
+    { hex: '#7c3aed', label: 'Cá Mập Tím San Hô' }
+  ],
+  astronaut: [
+    { hex: '#f8fafc', label: 'Phi Hành Trắng NASA' },
+    { hex: '#f97316', label: 'Giáp Cam Cứu Hộ' },
+    { hex: '#38bdf8', label: 'Giáp Xanh Vũ Trụ' },
+    { hex: '#a855f7', label: 'Giáp Tím Thiên Hà' },
+    { hex: '#facc15', label: 'Giáp Vàng Tinh Cầu' }
+  ],
+  ninja: [
+    { hex: '#1e293b', label: 'Ninja Đen Đêm' },
+    { hex: '#991b1b', label: 'Ninja Đỏ Huyết' },
+    { hex: '#1e3a8a', label: 'Ninja Xanh Đêm' },
+    { hex: '#581c87', label: 'Ninja Tím Bóng' },
+    { hex: '#14532d', label: 'Ninja Xanh Rừng' }
+  ],
+  wizard: [
+    { hex: '#312e81', label: 'Áo Choàng Tinh Tú' },
+    { hex: '#6d28d9', label: 'Áo Tím Huyền Bí' },
+    { hex: '#b91c1c', label: 'Áo Đỏ Phượng Hoàng' },
+    { hex: '#047857', label: 'Áo Ngọc Lục Bảo' },
+    { hex: '#0f172a', label: 'Áo Đen Sao Đêm' }
+  ],
+  ghost: [
+    { hex: '#ecfeff', label: 'Ma Trắng Sương' },
+    { hex: '#a5f3fc', label: 'Ma Xanh Băng' },
+    { hex: '#ddd6fe', label: 'Ma Tím Linh Hồn' },
+    { hex: '#fbcfe8', label: 'Ma Hồng Pastel' },
+    { hex: '#a7f3d0', label: 'Ma Xanh Bạc Hà' }
+  ],
+  chibi_boy: [
+    { hex: '#3b82f6', label: 'Áo Xanh Dương' },
+    { hex: '#10b981', label: 'Áo Xanh Lá' },
+    { hex: '#f97316', label: 'Áo Cam Năng Động' },
+    { hex: '#ef4444', label: 'Áo Đỏ Cá Tính' },
+    { hex: '#6366f1', label: 'Áo Tím Chàm' }
+  ],
+  chibi_girl: [
+    { hex: '#f472b6', label: 'Váy Hồng Dâu' },
+    { hex: '#c084fc', label: 'Váy Tím Mộng' },
+    { hex: '#fb7185', label: 'Váy Đỏ San Hô' },
+    { hex: '#38bdf8', label: 'Váy Xanh Mây' },
+    { hex: '#facc15', label: 'Váy Vàng Nắng' }
+  ],
+  bean: [
+    { hex: '#ffaaa5', label: 'Hồng Đào' },
+    { hex: '#a8e6cf', label: 'Bạc Hà' },
+    { hex: '#ffd3b6', label: 'Vàng Bơ' },
+    { hex: '#c5a3ff', label: 'Tím Mộng' },
+    { hex: '#a0c4ff', label: 'Xanh Mây' },
+    { hex: '#ff9f43', label: 'Cam Cà Rốt' }
+  ]
+};
+
+export function resolveSpeciesColor(species, rawColor) {
+  const palette = SPECIES_COLOR_PALETTES[species] || SPECIES_COLOR_PALETTES.bean;
+  if (rawColor) {
+    const norm = String(rawColor).trim().toLowerCase();
+    const match = palette.find((c) => c.hex.toLowerCase() === norm);
+    if (match) return match.hex;
+  }
+  return palette[0].hex;
+}
+
 export class CozyCharacter {
   constructor(options = {}) {
     this.id = options.id || 'player';
@@ -76,6 +218,7 @@ export class CozyCharacter {
     this.isReelingTension = false;
     this.isFishingStruggling = false;
     this.struggleTension = 'TIRED';
+    this.reelPullTimer = 0;
     this.caughtFishGroup = null;
     this.caughtFishTimer = 0;
     this.caughtFishTail = null;
@@ -385,7 +528,8 @@ export class CozyCharacter {
   }
 
   buildSpeciesAnatomy() {
-    const userCol = new THREE.Color(this.color || '#ffaaa5');
+    const resolvedHex = resolveSpeciesColor(this.species, this.color);
+    const userCol = new THREE.Color(resolvedHex);
     const userMat = new THREE.MeshToonMaterial({ color: userCol });
     const whiteMat = new THREE.MeshToonMaterial({ color: 0xffffff });
     const creamMat = new THREE.MeshToonMaterial({ color: 0xfff6e5 });
@@ -510,8 +654,8 @@ export class CozyCharacter {
       // 2. 🐶 CÚN SHIBA / CORGI (Sculpted Snout, Tongue, Fluffy Ruff & Tail)
       // =====================================================================
       case 'dog': {
-        const shibaMat = new THREE.MeshToonMaterial({ color: 0xe89c4c });
-        addPearTorso(shibaMat, whiteMat, userMat);
+        const shibaMat = userMat;
+        addPearTorso(shibaMat, whiteMat, redMat);
         const tag = this.mk(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 10), goldMat);
         tag.rotation.x = Math.PI / 2;
         tag.position.set(0, 0.19, 0.23);
@@ -591,11 +735,11 @@ export class CozyCharacter {
       // 3. 🐻 GẤU NÂU TEDDY (Plush Teddy Head, Oval Muzzle, Cozy Bandana)
       // =====================================================================
       case 'bear': {
-        const bearMat = new THREE.MeshToonMaterial({ color: 0xa4663b });
-        const bearDark = new THREE.MeshToonMaterial({ color: 0x5c3419 });
-        addPearTorso(bearMat, creamMat, userMat);
+        const bearMat = userMat;
+        const bearDark = new THREE.MeshToonMaterial({ color: userCol.clone().multiplyScalar(0.56) });
+        addPearTorso(bearMat, creamMat, redMat);
         // Cute front bandana triangle
-        const bandana = this.mk(new THREE.ConeGeometry(0.16, 0.18, 3), userMat);
+        const bandana = this.mk(new THREE.ConeGeometry(0.16, 0.18, 3), redMat);
         bandana.rotation.x = Math.PI;
         bandana.position.set(0, 0.13, 0.24);
         this.torsoGroup.add(bandana);
@@ -647,11 +791,11 @@ export class CozyCharacter {
       // 4. 🐰 THỎ BÔNG (Tall Bouncing Ears, Fluffy Cheeks, Ribbon & Cotton Tail)
       // =====================================================================
       case 'bunny': {
-        const bunnyCoat = new THREE.MeshToonMaterial({ color: 0xfff8f5 });
-        addPearTorso(bunnyCoat, pinkMat, userMat);
+        const bunnyCoat = userMat;
+        addPearTorso(bunnyCoat, pinkMat, pinkMat);
         // Cute bow tie at neck
         [-0.07, 0.07].forEach((bx) => {
-          const wing = this.mk(new THREE.ConeGeometry(0.06, 0.10, 4), userMat);
+          const wing = this.mk(new THREE.ConeGeometry(0.06, 0.10, 4), pinkMat);
           wing.rotation.z = bx < 0 ? -Math.PI / 2 : Math.PI / 2;
           wing.position.set(bx, 0.21, 0.22);
           this.torsoGroup.add(wing);
@@ -706,9 +850,9 @@ export class CozyCharacter {
       // 5. 🐸 ẾCH XANH KEROPPI (Wide Head, Twin Pop-Up Top Eyes, Webbed Feet)
       // =====================================================================
       case 'frog': {
-        const frogGreen = new THREE.MeshToonMaterial({ color: 0x65c43a });
-        const frogBelly = new THREE.MeshToonMaterial({ color: 0xf4f9c8 });
-        addPearTorso(frogGreen, frogBelly, userMat);
+        const frogGreen = userMat;
+        const frogBelly = new THREE.MeshToonMaterial({ color: userCol.clone().lerp(new THREE.Color(0xf8fae0), 0.72) });
+        addPearTorso(frogGreen, frogBelly, goldMat);
 
         // Wide Keroppi frog head
         const hGeo = new THREE.SphereGeometry(0.36, 18, 14);
@@ -763,11 +907,11 @@ export class CozyCharacter {
       // 6. 🐧 CHIM CÁNH CỤT (Tuxedo Silhouette, Sculpted Beak, Flippers, Scarf)
       // =====================================================================
       case 'penguin': {
-        const navyMat = new THREE.MeshToonMaterial({ color: 0x263859 });
+        const navyMat = userMat;
         const beakMat = new THREE.MeshToonMaterial({ color: 0xff9f1c });
-        addPearTorso(navyMat, whiteMat, userMat);
+        addPearTorso(navyMat, whiteMat, redMat);
         // Trailing cozy scarf end on front
-        const scarfEnd = this.mk(new THREE.BoxGeometry(0.10, 0.22, 0.045), userMat);
+        const scarfEnd = this.mk(new THREE.BoxGeometry(0.10, 0.22, 0.045), redMat);
         scarfEnd.position.set(0.12, 0.10, 0.23);
         scarfEnd.rotation.z = -0.18;
         this.torsoGroup.add(scarfEnd);
@@ -810,7 +954,7 @@ export class CozyCharacter {
       // 7. 🦊 CÁO CỬU VĨ KITSUNE (Pointed Snout, Cheek Tufts, Triple Tails!)
       // =====================================================================
       case 'fox': {
-        const foxOrange = new THREE.MeshToonMaterial({ color: 0xf97316 });
+        const foxOrange = userMat;
         const foxTip = new THREE.MeshToonMaterial({ color: 0x1e293b });
         addPearTorso(foxOrange, creamMat, redMat);
         // Shrine bell + ribbon
@@ -889,7 +1033,7 @@ export class CozyCharacter {
       // 8. 🐼 GẤU TRÚC KUNGFU (Crisp Black & White Coat, Eye Patches, Bamboo)
       // =====================================================================
       case 'panda': {
-        const blackFur = new THREE.MeshToonMaterial({ color: 0x18181b });
+        const blackFur = userMat;
         addPearTorso(whiteMat, null, blackFur);
         // Iconic panda black shoulder band + martial red sash
         const yoke = this.mk(new THREE.CylinderGeometry(0.24, 0.29, 0.14, 14), blackFur);
@@ -1064,7 +1208,7 @@ export class CozyCharacter {
       // 10. 🦄 KỲ LÂN CẦU VỒNG (Equine Muzzle, Spiral Horn, Rainbow Mane & Pegasus Wings!)
       // =====================================================================
       case 'unicorn': {
-        const ponyWhite = new THREE.MeshToonMaterial({ color: 0xfff8fc });
+        const ponyWhite = userMat;
         const hornGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.28, metalness: 0.72, roughness: 0.2 });
         const pastelPink = new THREE.MeshToonMaterial({ color: 0xf472b6 });
 
@@ -1147,8 +1291,8 @@ export class CozyCharacter {
       // 11. 🦈 CÁ MẬP BÔNG (Ocean Blue-Grey Shark, Zigzag Teeth, Dorsal & Crescent Tail Fin!)
       // =====================================================================
       case 'shark': {
-        const sharkBlue = new THREE.MeshToonMaterial({ color: 0x38bdf8 });
-        const sharkDeep = new THREE.MeshToonMaterial({ color: 0x0284c7 });
+        const sharkBlue = userMat;
+        const sharkDeep = new THREE.MeshToonMaterial({ color: userCol.clone().multiplyScalar(0.68) });
         addPearTorso(sharkBlue, whiteMat, null);
 
         // Dorsal Fin on back of torso
@@ -1214,7 +1358,7 @@ export class CozyCharacter {
       // 12. 🤖 PHI HÀNH GIA VŨ TRỤ (EVA Spacesuit, Glossy Visor w/ Glowing Eyes, Jetpack!)
       // =====================================================================
       case 'astronaut': {
-        const suitWhite = new THREE.MeshToonMaterial({ color: 0xf8fafc });
+        const suitWhite = userMat;
         const suitGrey = new THREE.MeshToonMaterial({ color: 0x94a3b8 });
         const stripeOrange = new THREE.MeshToonMaterial({ color: 0xf97316 });
         const visorMat = new THREE.MeshStandardMaterial({
@@ -1291,7 +1435,7 @@ export class CozyCharacter {
       // 13. 🥷 NINJA BÓNG ĐÊM (Shinobi Cowl, Forehead Plate, Flowing Scarf, Twin Katanas!)
       // =====================================================================
       case 'ninja': {
-        const clothMat = new THREE.MeshToonMaterial({ color: 0x1e293b });
+        const clothMat = userMat;
         const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.16 });
 
         addPearTorso(clothMat, null, redMat);
@@ -1353,7 +1497,7 @@ export class CozyCharacter {
       // 14. 🧙 PHÁP SƯ TINH TÚ (Starry Pointed Hat, Flowing Arcane Robe, Orbiting Rune Orb!)
       // =====================================================================
       case 'wizard': {
-        const robeBlue = new THREE.MeshToonMaterial({ color: 0x312e81 });
+        const robeBlue = userMat;
         const starGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.25, metalness: 0.7, roughness: 0.2 });
 
         // Flared velvet mage robe + golden hem + star cloak collar
@@ -1365,7 +1509,7 @@ export class CozyCharacter {
         hem.rotation.x = Math.PI / 2;
         hem.position.y = -0.34;
         this.torsoGroup.add(hem);
-        const capeCollar = this.mk(new THREE.ConeGeometry(0.34, 0.20, 14, 1, true), userMat);
+        const capeCollar = this.mk(new THREE.ConeGeometry(0.34, 0.20, 14, 1, true), new THREE.MeshToonMaterial({ color: userCol.clone().multiplyScalar(0.76) }));
         capeCollar.position.y = 0.20;
         this.torsoGroup.add(capeCollar);
 
@@ -1413,14 +1557,14 @@ export class CozyCharacter {
       // =====================================================================
       case 'ghost': {
         const ghostMat = new THREE.MeshToonMaterial({
-          color: 0xecfeff,
-          emissive: 0x38bdf8,
-          emissiveIntensity: 0.18,
+          color: userCol,
+          emissive: userCol.clone().multiplyScalar(0.45),
+          emissiveIntensity: 0.24,
           transparent: true,
           opacity: 0.88
         });
         const auraMat = new THREE.MeshBasicMaterial({
-          color: 0xa5f3fc,
+          color: userCol,
           transparent: true,
           opacity: 0.25,
           side: THREE.DoubleSide
@@ -1969,8 +2113,9 @@ export class CozyCharacter {
       }
     }
 
-    if (color && color !== this.color) {
-      this.color = color;
+    const nextColor = resolveSpeciesColor(this.species, color || this.color);
+    if (nextColor && nextColor !== this.color) {
+      this.color = nextColor;
       needsMeshRebuild = true;
     }
 
@@ -2005,11 +2150,32 @@ export class CozyCharacter {
   setRodSkin(skinId = 'bamboo') {
     this.rodSkin = skinId || 'bamboo';
     if (this.isFishing && this.rodGroup) {
+      this._disposeObject3D(this.rodGroup);
       if (this.rodGroup.parent) this.rodGroup.parent.remove(this.rodGroup);
       this.rodGroup = null;
+      this.rodMidPivot = null;
+      this.rodTipPivot = null;
+      this.rodReelCrank = null;
       this.rodTipAnchor = null;
       this.setFishing(true);
     }
+  }
+
+  _disposeObject3D(obj) {
+    if (!obj) return;
+    obj.traverse((child) => {
+      if (child.geometry && typeof child.geometry.dispose === 'function') {
+        child.geometry.dispose();
+      }
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          if (!m) return;
+          if (m.map && typeof m.map.dispose === 'function') m.map.dispose();
+          if (typeof m.dispose === 'function') m.dispose();
+        });
+      }
+    });
   }
 
   setFishing(isFishing) {
@@ -2018,18 +2184,20 @@ export class CozyCharacter {
       if (!this.rodGroup) {
         this.rodGroup = new THREE.Group();
 
-        // 6 Premium 3D Fishing Rod Skin Palettes
+        // 6 Premium 3D Fishing Rod Skin Palettes (plus legacy aliases)
         const skinConfigs = {
-          bamboo:    { handle: 0x9c6644, shaft: 0xd97706, trim: 0xf59e0b, reel: 0x1f2937, spool: 0x0284c7, tip: 0xef4444, glow: null },
-          sakura:    { handle: 0xfdf2f8, shaft: 0xf472b6, trim: 0xf9a8d4, reel: 0xdb2777, spool: 0xfef08a, tip: 0xffd1e8, glow: 0xf472b6 },
-          coral:     { handle: 0x0f766e, shaft: 0x06b6d4, trim: 0x67e8f9, reel: 0x0e7490, spool: 0x5eead4, tip: 0x2dd4bf, glow: 0x22d3ee },
-          thunder:   { handle: 0x1e1b4b, shaft: 0x4f46e5, trim: 0xfacc15, reel: 0x312e81, spool: 0x38bdf8, tip: 0x38bdf8, glow: 0x60a5fa },
-          phoenix:   { handle: 0x7f1d1d, shaft: 0xef4444, trim: 0xf59e0b, reel: 0xb91c1c, spool: 0xfde047, tip: 0xf97316, glow: 0xf97316 },
-          celestial: { handle: 0xf8fafc, shaft: 0xfef08a, trim: 0xf59e0b, reel: 0x6366f1, spool: 0x38bdf8, tip: 0xffffff, glow: 0xfde047 }
+          bamboo:      { handle: 0x9c6644, shaft: 0xd97706, trim: 0xf59e0b, reel: 0x1f2937, spool: 0x0284c7, tip: 0xef4444, glow: null },
+          sakura:      { handle: 0xfdf2f8, shaft: 0xf472b6, trim: 0xf9a8d4, reel: 0xdb2777, spool: 0xfef08a, tip: 0xffd1e8, glow: 0xf472b6 },
+          coral:       { handle: 0x0f766e, shaft: 0x06b6d4, trim: 0x67e8f9, reel: 0x0e7490, spool: 0x5eead4, tip: 0x2dd4bf, glow: 0x22d3ee },
+          thunder:     { handle: 0x1e1b4b, shaft: 0x4f46e5, trim: 0xfacc15, reel: 0x312e81, spool: 0x38bdf8, tip: 0x38bdf8, glow: 0x60a5fa },
+          phoenix:     { handle: 0x7f1d1d, shaft: 0xef4444, trim: 0xf59e0b, reel: 0xb91c1c, spool: 0xfde047, tip: 0xf97316, glow: 0xf97316 },
+          celestial:   { handle: 0xf8fafc, shaft: 0xfef08a, trim: 0xf59e0b, reel: 0x6366f1, spool: 0x38bdf8, tip: 0xffffff, glow: 0xfde047 },
+          gold_dragon: { handle: 0x78350f, shaft: 0xf59e0b, trim: 0xfef08a, reel: 0xb45309, spool: 0xfde047, tip: 0xfef08a, glow: 0xf59e0b },
+          starlight:   { handle: 0x1e1b4b, shaft: 0x818cf8, trim: 0xe0e7ff, reel: 0x4338ca, spool: 0x67e8f9, tip: 0xffffff, glow: 0x818cf8 }
         };
         const cfg = skinConfigs[this.rodSkin] || skinConfigs.bamboo;
 
-        // 1. Ergonomic Two-Handed Handle (positioned so both chibi paws clasp right onto it!)
+        // 1. Ergonomic Two-Handed Handle
         const handleMat = new THREE.MeshStandardMaterial({ color: cfg.handle, roughness: 0.52 });
         const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.48, 12), handleMat);
         handle.position.y = 0.22;
@@ -2043,7 +2211,7 @@ export class CozyCharacter {
           this.rodGroup.add(rMesh);
         });
 
-        // 2. Spinning Reel & Spool
+        // 2. Spinning Reel, Spool & Animated Crank
         const reelGroup = new THREE.Group();
         reelGroup.position.set(0.062, 0.34, 0);
         reelGroup.add(new THREE.Mesh(
@@ -2055,15 +2223,24 @@ export class CozyCharacter {
         const spool = new THREE.Mesh(spoolGeo, new THREE.MeshStandardMaterial({ color: cfg.spool, metalness: 0.55 }));
         spool.position.set(0.036, 0, 0);
         reelGroup.add(spool);
-        const crank = new THREE.Mesh(
+
+        this.rodReelCrank = new THREE.Group();
+        this.rodReelCrank.position.set(0.072, 0, 0);
+        const crankArm = new THREE.Mesh(
           new THREE.CylinderGeometry(0.009, 0.009, 0.072, 6),
           new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92 })
         );
-        crank.position.set(0.075, 0.022, 0);
-        reelGroup.add(crank);
+        crankArm.position.y = 0.032;
+        const crankKnob = new THREE.Mesh(
+          new THREE.SphereGeometry(0.018, 6, 6),
+          new THREE.MeshStandardMaterial({ color: cfg.trim, roughness: 0.35 })
+        );
+        crankKnob.position.set(0.02, 0.068, 0);
+        this.rodReelCrank.add(crankArm, crankKnob);
+        reelGroup.add(this.rodReelCrank);
         this.rodGroup.add(reelGroup);
 
-        // 3. Tapered Rod Shaft
+        // 3. Articulated 3-Segment Flexible Rod Shaft (Butt -> Mid -> Tip) for realistic parabolic bending!
         const shaftMat = new THREE.MeshStandardMaterial({
           color: cfg.shaft,
           emissive: cfg.glow ? cfg.glow : 0x000000,
@@ -2071,18 +2248,46 @@ export class CozyCharacter {
           metalness: this.rodSkin === 'bamboo' ? 0.1 : 0.42,
           roughness: 0.30
         });
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.026, 2.15, 10), shaftMat);
-        shaft.position.y = 1.48;
-        shaft.castShadow = true;
-        this.rodGroup.add(shaft);
+        const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.026, 0.72, 10), shaftMat);
+        seg1.position.y = 0.44 + 0.36;
+        seg1.castShadow = true;
+        this.rodGroup.add(seg1);
 
-        [0.85, 1.35, 1.85, 2.35].forEach((gy, gIdx) => {
-          const guideGeo = new THREE.TorusGeometry(0.028 - gIdx * 0.003, 0.0045, 6, 12);
-          guideGeo.rotateX(Math.PI / 2);
-          const guide = new THREE.Mesh(guideGeo, trimMat);
-          guide.position.set(0.024 - gIdx * 0.002, gy, 0);
-          this.rodGroup.add(guide);
-        });
+        const g1Geo = new THREE.TorusGeometry(0.027, 0.0045, 6, 12);
+        g1Geo.rotateX(Math.PI / 2);
+        const g1 = new THREE.Mesh(g1Geo, trimMat);
+        g1.position.set(0.022, 0.95, 0);
+        this.rodGroup.add(g1);
+
+        // Mid flexible pivot at y = 1.16
+        this.rodMidPivot = new THREE.Group();
+        this.rodMidPivot.position.set(0, 1.16, 0);
+        const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.021, 0.72, 10), shaftMat);
+        seg2.position.y = 0.36;
+        seg2.castShadow = true;
+        this.rodMidPivot.add(seg2);
+
+        const g2Geo = new THREE.TorusGeometry(0.023, 0.004, 6, 12);
+        g2Geo.rotateX(Math.PI / 2);
+        const g2 = new THREE.Mesh(g2Geo, trimMat);
+        g2.position.set(0.019, 0.56, 0);
+        this.rodMidPivot.add(g2);
+        this.rodGroup.add(this.rodMidPivot);
+
+        // Tip flexible pivot at y = 0.72 relative to rodMidPivot (total y = 1.88..2.60)
+        this.rodTipPivot = new THREE.Group();
+        this.rodTipPivot.position.set(0, 0.72, 0);
+        const seg3 = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.015, 0.72, 8), shaftMat);
+        seg3.position.y = 0.36;
+        seg3.castShadow = true;
+        this.rodTipPivot.add(seg3);
+
+        const g3Geo = new THREE.TorusGeometry(0.018, 0.0035, 6, 12);
+        g3Geo.rotateX(Math.PI / 2);
+        const g3 = new THREE.Mesh(g3Geo, trimMat);
+        g3.position.set(0.015, 0.48, 0);
+        this.rodTipPivot.add(g3);
+        this.rodMidPivot.add(this.rodTipPivot);
 
         // Skin-specific 3D Ornaments
         if (this.rodSkin === 'sakura') {
@@ -2096,49 +2301,62 @@ export class CozyCharacter {
         } else if (this.rodSkin === 'thunder') {
           for (let c = 0; c < 3; c++) {
             const coil = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.01, 6, 14), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-            coil.position.set(0, 1.0 + c * 0.45, 0);
+            coil.position.set(0, 0.75 + c * 0.14, 0);
             coil.rotation.x = Math.PI / 2 + 0.35;
             this.rodGroup.add(coil);
           }
-        } else if (this.rodSkin === 'phoenix') {
-          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 6), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        } else if (this.rodSkin === 'phoenix' || this.rodSkin === 'gold_dragon') {
+          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 6), new THREE.MeshBasicMaterial({ color: cfg.glow || 0xf97316 }));
           flame.position.set(0, 0.58, 0);
           this.rodGroup.add(flame);
-        } else if (this.rodSkin === 'celestial') {
-          const starOrn = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-          starOrn.position.set(0, 2.52, 0);
-          this.rodGroup.add(starOrn);
-          const halo = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-          halo.position.set(0, 2.52, 0);
+        } else if (this.rodSkin === 'celestial' || this.rodSkin === 'starlight') {
+          const starOrn = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), new THREE.MeshBasicMaterial({ color: cfg.trim }));
+          starOrn.position.set(0, 0.72, 0);
+          this.rodTipPivot.add(starOrn);
+          const halo = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 16), new THREE.MeshBasicMaterial({ color: cfg.spool }));
+          halo.position.set(0, 0.72, 0);
           halo.rotation.x = Math.PI / 2.5;
-          this.rodGroup.add(halo);
+          this.rodTipPivot.add(halo);
         }
 
-        // 4. Rod Tip Anchor & Glowing Tip Gem
+        // 4. Rod Tip Anchor & Glowing Tip Gem (attached to flexing tip pivot!)
         this.rodTipAnchor = new THREE.Object3D();
-        this.rodTipAnchor.position.set(0.01, 2.52, 0);
-        this.rodGroup.add(this.rodTipAnchor);
+        this.rodTipAnchor.position.set(0.01, 0.72, 0);
+        this.rodTipPivot.add(this.rodTipAnchor);
 
         const tipBead = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), new THREE.MeshBasicMaterial({ color: cfg.tip }));
-        tipBead.position.set(0.01, 2.52, 0);
-        this.rodGroup.add(tipBead);
+        tipBead.position.set(0.01, 0.72, 0);
+        this.rodTipPivot.add(tipBead);
 
-        // Mounted cleanly to torsoGroup right where BOTH chibi paws grip!
-        this.rodGroup.position.set(0.06, 0.02, 0.30);
-        this.rodGroup.rotation.set(0.76, 0, -0.04);
+        // Mounted cleanly to torsoGroup angled forward & slightly right over the water
+        this.rodGroup.position.set(0.08, 0.04, 0.28);
+        this.rodGroup.rotation.set(1.02, -0.10, -0.06);
         this.torsoGroup.add(this.rodGroup);
+        this.rodTensionAmount = 0;
+        this.isActivelyReeling = false;
       }
     } else {
       if (this.rodGroup) {
+        this._disposeObject3D(this.rodGroup);
         if (this.rodGroup.parent) this.rodGroup.parent.remove(this.rodGroup);
         this.rodGroup = null;
+        this.rodMidPivot = null;
+        this.rodTipPivot = null;
+        this.rodReelCrank = null;
         this.rodTipAnchor = null;
       }
       this.isCastingAnim = false;
       this.isJerkingAnim = false;
       this.isReelingTension = false;
       this.isFishingStruggling = false;
+      this.rodTensionAmount = 0;
+      this.isActivelyReeling = false;
     }
+  }
+
+  setRodTension(tension01 = 0, isActivelyReeling = false) {
+    this.rodTensionAmount = Math.max(0, Math.min(1, Number(tension01) || 0));
+    this.isActivelyReeling = Boolean(isActivelyReeling);
   }
 
   getRodTipWorldPosition(vec) {
@@ -2156,11 +2374,16 @@ export class CozyCharacter {
     this.isReelingTension = isTension;
   }
 
+  triggerReelPull() {
+    this.reelPullTimer = 0.24;
+  }
+
   setStruggling(isStruggling, tension = 'TIRED', isHeavy = false) {
     this.isFishingStruggling = isStruggling;
     this.struggleTension = tension;
     this.isHeavyStruggle = !!isHeavy;
     this.isReelingTension = isStruggling;
+    if (!isStruggling) this.reelPullTimer = 0;
   }
 
   playCastAnimation(onReleaseBobber, onComplete) {
@@ -2476,47 +2699,56 @@ export class CozyCharacter {
       }
     }
 
-    // 6. FULL RE-ENGINEERED TWO-HANDED FISHING KINEMATICS (Both paws clasp rod handle!)
+    // 6. FULL RE-ENGINEERED TWO-HANDED FISHING KINEMATICS WITH REALISTIC PARABOLIC ROD FLEX!
     if (this.isFishing && this.rodGroup) {
-      // Braced athletic fishing stance
-      lLegX = -0.22;
-      rLegX = 0.24;
+      // Keep seated legs cleanly perched when fishing from the pier bench!
+      if (!this.isSitting) {
+        lLegX = -0.22;
+        rLegX = 0.24;
+      }
+      let targetMidBend = 0.04;
+      let targetTipBend = 0.06;
+      let targetTipSide = 0.0;
 
       if (this.isCastingAnim) {
         this.castTimer += delta;
         if (this.castTimer < 0.25) {
-          // Wind-up: arch back & raise BOTH arms overhead clasping rod!
+          // Wind-up: raise rod angled cleanly to the side/over-shoulder (never clips through head!)
           const t = this.castTimer / 0.25;
-          targetTorsoPitch = THREE.MathUtils.lerp(0.05, -0.26, t);
-          targetHeadPitch = THREE.MathUtils.lerp(0.05, -0.20, t);
-          lArmX = THREE.MathUtils.lerp(-1.22, -2.90, t);
-          rArmX = THREE.MathUtils.lerp(-1.22, -2.90, t);
+          targetTorsoPitch = THREE.MathUtils.lerp(0.05, -0.18, t);
+          targetHeadPitch = THREE.MathUtils.lerp(0.05, -0.12, t);
+          lArmX = THREE.MathUtils.lerp(-1.22, -2.55, t);
+          rArmX = THREE.MathUtils.lerp(-1.22, -2.55, t);
           lArmY = 0; rArmY = 0;
-          lArmZ = THREE.MathUtils.lerp(0.72, 0.42, t);
-          rArmZ = THREE.MathUtils.lerp(-0.72, -0.42, t);
-          this.rodGroup.position.set(0.0, THREE.MathUtils.lerp(0.02, 0.28, t), THREE.MathUtils.lerp(0.24, 0.04, t));
-          this.rodGroup.rotation.set(THREE.MathUtils.lerp(0.76, -0.62, t), 0, 0);
+          lArmZ = THREE.MathUtils.lerp(0.70, 0.38, t);
+          rArmZ = THREE.MathUtils.lerp(-0.70, -0.38, t);
+          this.rodGroup.position.set(THREE.MathUtils.lerp(0.08, 0.22, t), THREE.MathUtils.lerp(0.04, 0.26, t), THREE.MathUtils.lerp(0.28, 0.14, t));
+          this.rodGroup.rotation.set(THREE.MathUtils.lerp(1.02, -0.25, t), -0.14, -0.16 * t);
+          targetMidBend = -0.14 * t;
+          targetTipBend = -0.24 * t;
         } else if (this.castTimer < this.castDuration) {
-          // Powerful Forward Whip!
+          // Powerful Forward Whip out over the water!
           const t = (this.castTimer - 0.25) / (this.castDuration - 0.25);
           const ease = t * t;
-          targetTorsoPitch = THREE.MathUtils.lerp(-0.26, 0.22, ease);
-          targetHeadPitch = THREE.MathUtils.lerp(-0.20, 0.14, ease);
-          lArmX = THREE.MathUtils.lerp(-2.90, -0.96, ease);
-          rArmX = THREE.MathUtils.lerp(-2.90, -0.96, ease);
+          targetTorsoPitch = THREE.MathUtils.lerp(-0.18, 0.20, ease);
+          targetHeadPitch = THREE.MathUtils.lerp(-0.12, 0.12, ease);
+          lArmX = THREE.MathUtils.lerp(-2.55, -0.98, ease);
+          rArmX = THREE.MathUtils.lerp(-2.55, -0.98, ease);
           lArmY = 0; rArmY = 0;
-          lArmZ = THREE.MathUtils.lerp(0.42, 0.72, ease);
-          rArmZ = THREE.MathUtils.lerp(-0.42, -0.72, ease);
-          this.rodGroup.position.set(0.0, THREE.MathUtils.lerp(0.28, 0.00, ease), THREE.MathUtils.lerp(0.04, 0.28, ease));
-          this.rodGroup.rotation.set(THREE.MathUtils.lerp(-0.62, 1.15, ease), 0, 0);
+          lArmZ = THREE.MathUtils.lerp(0.38, 0.70, ease);
+          rArmZ = THREE.MathUtils.lerp(-0.38, -0.70, ease);
+          this.rodGroup.position.set(THREE.MathUtils.lerp(0.22, 0.08, ease), THREE.MathUtils.lerp(0.26, 0.02, ease), THREE.MathUtils.lerp(0.14, 0.30, ease));
+          this.rodGroup.rotation.set(THREE.MathUtils.lerp(-0.25, 1.18, ease), -0.10, -0.06);
+          targetMidBend = Math.sin(t * Math.PI) * 0.22;
+          targetTipBend = Math.sin(t * Math.PI) * 0.38;
           if (!this.hasReleasedBobber && this.onReleaseBobber) {
             this.hasReleasedBobber = true;
             this.onReleaseBobber();
           }
         } else {
           this.isCastingAnim = false;
-          this.rodGroup.position.set(0.0, 0.02, 0.24);
-          this.rodGroup.rotation.set(0.76, 0, 0);
+          this.rodGroup.position.set(0.08, 0.04, 0.28);
+          this.rodGroup.rotation.set(1.02, -0.10, -0.06);
           if (this.onCastComplete) {
             this.onCastComplete();
             this.onCastComplete = null;
@@ -2525,27 +2757,37 @@ export class CozyCharacter {
       } else if (this.isJerkingAnim) {
         this.jerkTimer += delta;
         const t = Math.min(1.0, this.jerkTimer / this.jerkDuration);
-        if (t < 0.38) {
-          const p = t / 0.38;
-          targetTorsoPitch = THREE.MathUtils.lerp(-0.15, -0.44, p);
-          targetHeadPitch = -0.18;
-          lArmX = THREE.MathUtils.lerp(-1.22, -2.05, p);
-          rArmX = THREE.MathUtils.lerp(-1.22, -2.05, p);
+        if (t < 0.36) {
+          // Crisp hook-set pull upward while rod ALWAYS stays angled forward over water!
+          const p = 1 - Math.pow(1 - (t / 0.36), 3);
+          targetTorsoPitch = THREE.MathUtils.lerp(-0.08, -0.26, p);
+          targetHeadPitch = -0.10;
+          lLegX = -0.28; rLegX = 0.30;
+          lArmX = THREE.MathUtils.lerp(-1.22, -1.68, p);
+          rArmX = THREE.MathUtils.lerp(-1.22, -1.68, p);
           lArmY = 0; rArmY = 0; lArmZ = 0.68; rArmZ = -0.68;
-          this.rodGroup.position.set(0.0, THREE.MathUtils.lerp(0.02, 0.18, p), THREE.MathUtils.lerp(0.24, 0.14, p));
-          this.rodGroup.rotation.set(THREE.MathUtils.lerp(0.95, 0.12, p), 0, Math.sin(this.jerkTimer * 44) * 0.08);
+          this.rodGroup.position.set(0.12, THREE.MathUtils.lerp(0.04, 0.14, p), THREE.MathUtils.lerp(0.28, 0.22, p));
+          this.rodGroup.rotation.set(THREE.MathUtils.lerp(1.02, 0.56, p), -0.14, -0.08);
+          targetMidBend = 0.28 * p;
+          targetTipBend = 0.52 * p;
         } else {
-          const p2 = (t - 0.38) / 0.62;
-          targetTorsoPitch = THREE.MathUtils.lerp(-0.44, -0.20, p2);
-          lArmX = THREE.MathUtils.lerp(-2.05, -1.28, p2);
-          rArmX = THREE.MathUtils.lerp(-2.05, -1.28, p2);
-          lArmY = 0; rArmY = 0; lArmZ = 0.72; rArmZ = -0.72;
-          this.rodGroup.position.set(0.0, THREE.MathUtils.lerp(0.18, 0.04, p2), THREE.MathUtils.lerp(0.14, 0.22, p2));
-          this.rodGroup.rotation.set(THREE.MathUtils.lerp(0.12, 0.68, p2), 0, Math.cos(this.jerkTimer * 30) * 0.05);
+          // Smooth settle into braced tension
+          const p2 = (t - 0.36) / 0.64;
+          const ease2 = 1 - Math.pow(1 - p2, 2);
+          targetTorsoPitch = THREE.MathUtils.lerp(-0.26, -0.20, ease2);
+          targetHeadPitch = -0.06;
+          lLegX = -0.28; rLegX = 0.30;
+          lArmX = THREE.MathUtils.lerp(-1.68, -1.34, ease2);
+          rArmX = THREE.MathUtils.lerp(-1.68, -1.34, ease2);
+          lArmY = 0; rArmY = 0; lArmZ = 0.70; rArmZ = -0.70;
+          this.rodGroup.position.set(0.10, THREE.MathUtils.lerp(0.14, 0.06, ease2), THREE.MathUtils.lerp(0.22, 0.26, ease2));
+          this.rodGroup.rotation.set(THREE.MathUtils.lerp(0.56, 0.86, ease2), -0.10, -0.06);
+          targetMidBend = THREE.MathUtils.lerp(0.28, 0.22, ease2);
+          targetTipBend = THREE.MathUtils.lerp(0.52, 0.42, ease2);
         }
         if (this.jerkTimer >= this.jerkDuration) {
           this.isJerkingAnim = false;
-          if (this.isFinalJerk) {
+          if (this.isFinalJerk === 'land') {
             this.isReelingTension = false;
           }
           if (this.onJerkComplete) {
@@ -2555,30 +2797,63 @@ export class CozyCharacter {
         }
       } else if (this.isFishingStruggling || this.isReelingTension) {
         const isFrenzy = (this.struggleTension === 'FRENZY');
-        const heavyBoost = this.isHeavyStruggle ? 1.35 : 1.0;
-        const freq = isFrenzy ? (this.isHeavyStruggle ? 48 : 40) : 24;
-        const amp = (isFrenzy ? 0.095 : 0.048) * heavyBoost;
-        targetTorsoPitch = (this.isHeavyStruggle && isFrenzy ? -0.44 : -0.34) + Math.sin(this.idleTime * freq) * amp;
-        targetHeadPitch = -0.10;
-        lArmX = -1.42 + Math.sin(this.idleTime * freq) * 0.08 * heavyBoost;
-        rArmX = -1.42 + Math.sin(this.idleTime * freq) * 0.08 * heavyBoost;
-        lArmY = 0; rArmY = 0; lArmZ = 0.72; rArmZ = -0.72;
-        lLegX = -0.36; rLegX = 0.36;
-        wingFlap = Math.sin(this.idleTime * 20) * 0.45 * heavyBoost;
-        this.rodGroup.position.set(0.0, 0.06, 0.22);
+        const heavyBoost = this.isHeavyStruggle ? 1.28 : 1.0;
+        const tension01 = Math.max(isFrenzy ? 0.68 : 0.32, this.rodTensionAmount || 0);
+        if (this.reelPullTimer > 0) {
+          this.reelPullTimer = Math.max(0, this.reelPullTimer - delta);
+        }
+        const pullWave = this.reelPullTimer > 0 ? Math.sin((this.reelPullTimer / 0.24) * Math.PI) : 0;
+        const swayFreq = isFrenzy ? 13.5 : 6.0;
+        const swayAmp = (isFrenzy ? 0.065 : 0.032) * heavyBoost;
+        const sideFight = Math.sin(this.idleTime * (isFrenzy ? 8.2 : 3.4)) * (isFrenzy ? 0.18 : 0.07) * heavyBoost;
+
+        // Lean back dramatically to brace against the fish, while rod bends FORWARD toward water!
+        targetTorsoPitch = -0.22 - tension01 * 0.16 - pullWave * 0.14 + Math.sin(this.idleTime * swayFreq) * swayAmp;
+        targetTorsoYaw = sideFight * 0.65;
+        targetHeadPitch = -0.04 - pullWave * 0.05;
+        lArmX = -1.32 - pullWave * 0.22 + Math.sin(this.idleTime * swayFreq) * 0.05;
+        rArmX = -1.32 - pullWave * 0.22 + (this.isActivelyReeling ? Math.sin(this.idleTime * 22.0) * 0.14 : 0);
+        lArmY = 0; rArmY = 0; lArmZ = 0.70; rArmZ = -0.70;
+        lLegX = -0.34; rLegX = 0.36;
+        wingFlap = Math.sin(this.idleTime * 10.5) * 0.24 * heavyBoost;
+
+        this.rodGroup.position.set(0.10 + sideFight * 0.08, 0.06 + pullWave * 0.07, 0.25 - pullWave * 0.04);
         this.rodGroup.rotation.set(
-          (isFrenzy ? (this.isHeavyStruggle ? 1.24 : 1.08) : 0.94) + Math.sin(this.idleTime * freq) * (isFrenzy ? 0.14 : 0.07) * heavyBoost,
-          0,
-          Math.cos(this.idleTime * freq * 0.8) * 0.08 * heavyBoost
+          (isFrenzy ? 0.86 : 0.76) - pullWave * 0.20 + Math.sin(this.idleTime * swayFreq) * (isFrenzy ? 0.07 : 0.03),
+          -0.08 + sideFight * 0.55,
+          -0.06 + sideFight * 0.7
         );
+
+        // Parabolic 3-segment rod bend — bends deeply toward the water under heavy tension!
+        targetMidBend = 0.18 + tension01 * 0.36 * heavyBoost + pullWave * 0.12 + Math.sin(this.idleTime * swayFreq) * (isFrenzy ? 0.08 : 0.03);
+        targetTipBend = 0.32 + tension01 * 0.56 * heavyBoost + pullWave * 0.18 + Math.sin(this.idleTime * swayFreq * 1.25) * (isFrenzy ? 0.14 : 0.05);
+        targetTipSide = sideFight * 1.35;
+
+        // Spin reel crank visually when actively reeling!
+        if (this.rodReelCrank) {
+          const crankSpeed = this.isActivelyReeling ? 22.0 : (pullWave > 0 ? 18.0 : (isFrenzy ? -10.0 : 2.5));
+          this.rodReelCrank.rotation.x += delta * crankSpeed;
+        }
       } else {
-        // Relaxed Two-Handed Fishing Hold (both paws physically clasp centered handle!)
+        // Relaxed Two-Handed Fishing Hold (clearly pointing forward over water!)
         targetTorsoPitch = 0.06;
         targetHeadPitch = 0.10;
-        lArmX = -1.22; lArmY = 0; lArmZ = 0.74;
-        rArmX = -1.22; rArmY = 0; rArmZ = -0.74;
-        this.rodGroup.position.set(0.0, 0.02, 0.24);
-        this.rodGroup.rotation.set(0.76 + Math.sin(this.idleTime * 2.4) * 0.03, 0, 0);
+        lArmX = -1.22; lArmY = 0; lArmZ = 0.72;
+        rArmX = -1.22; rArmY = 0; rArmZ = -0.72;
+        this.rodGroup.position.set(0.08, 0.04, 0.28);
+        this.rodGroup.rotation.set(1.02 + Math.sin(this.idleTime * 2.2) * 0.025, -0.10, -0.06);
+        targetMidBend = 0.06 + Math.sin(this.idleTime * 2.2) * 0.015;
+        targetTipBend = 0.10 + Math.sin(this.idleTime * 2.2) * 0.025;
+      }
+
+      // Apply smooth parabolic flex to mid & tip segments!
+      if (this.rodMidPivot) {
+        this.rodMidPivot.rotation.x = THREE.MathUtils.lerp(this.rodMidPivot.rotation.x, targetMidBend, 0.28);
+        this.rodMidPivot.rotation.z = THREE.MathUtils.lerp(this.rodMidPivot.rotation.z, targetTipSide * 0.45, 0.24);
+      }
+      if (this.rodTipPivot) {
+        this.rodTipPivot.rotation.x = THREE.MathUtils.lerp(this.rodTipPivot.rotation.x, targetTipBend, 0.30);
+        this.rodTipPivot.rotation.z = THREE.MathUtils.lerp(this.rodTipPivot.rotation.z, targetTipSide, 0.26);
       }
     }
 
@@ -2593,7 +2868,9 @@ export class CozyCharacter {
     const lerpRate = (this.isCastingAnim || this.isJerkingAnim) ? 0.45 : 0.22;
     this.modelGroup.position.y = THREE.MathUtils.lerp(this.modelGroup.position.y, targetModelY, lerpRate);
     this.modelGroup.rotation.z = THREE.MathUtils.lerp(this.modelGroup.rotation.z, targetModelRoll, lerpRate);
-    this.modelGroup.rotation.x = THREE.MathUtils.lerp(this.modelGroup.rotation.x, 0, lerpRate);
+    if (!this.externalPitchControl) {
+      this.modelGroup.rotation.x = THREE.MathUtils.lerp(this.modelGroup.rotation.x, 0, lerpRate);
+    }
     if (this.nameTagSprite) {
       const targetTagY = this.isSitting ? (isGroundSit ? 1.20 : 1.28) : 1.48;
       this.nameTagSprite.position.y = THREE.MathUtils.lerp(this.nameTagSprite.position.y, targetTagY, lerpRate);
@@ -2663,10 +2940,26 @@ export class CozyCharacter {
 
   destroy() {
     if (this.caughtFishGroup && this.modelGroup) {
+      this._disposeObject3D(this.caughtFishGroup);
       this.modelGroup.remove(this.caughtFishGroup);
+      this.caughtFishGroup = null;
     }
-    if (this.group.parent) {
-      this.group.parent.remove(this.group);
+    if (this.rodGroup) {
+      this._disposeObject3D(this.rodGroup);
+      if (this.rodGroup.parent) this.rodGroup.parent.remove(this.rodGroup);
+      this.rodGroup = null;
+    }
+    ['nameTagTexture', 'bubbleTexture', 'focusTexture', 'voiceTexture'].forEach((k) => {
+      if (this[k] && typeof this[k].dispose === 'function') {
+        this[k].dispose();
+        this[k] = null;
+      }
+    });
+    if (this.group) {
+      this._disposeObject3D(this.group);
+      if (this.group.parent) {
+        this.group.parent.remove(this.group);
+      }
     }
   }
 }

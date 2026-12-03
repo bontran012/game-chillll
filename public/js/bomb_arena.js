@@ -1,5 +1,6 @@
 import * as THREE from '/three/build/three.module.js';
-import { CozyCharacter } from './character.js?v=6.1';
+import { CozyCharacter } from './character.js?v=6.4';
+import { mergeStaticGroup, collectRefsIntoSet, disposeObjectTree } from './perf_utils.js';
 
 // =========================================================================
 // ĐẠI CHIẾN ĐẶT BOM 3D (COZY BOOM ARENA — DELUXE EDITION)
@@ -7,6 +8,7 @@ import { CozyCharacter } from './character.js?v=6.1';
 //   1. 🌸 Làng Anh Đào (Japanese Sakura Village, Pagodas, Koi Moat, Torii Bridge)
 //   2. 🏜️ Thành Cổ Sa Mạc (Egyptian Oasis Citadel, Pyramids, Dunes, Tents, Flames)
 //   3. ❄️ Pháo Đài Băng Giá (Arctic Aurora Citadel, Northern Lights, Cabins, Icebergs)
+//   4. 🏘️ Thị Trấn Bến Cảng (Bright stylized Boom Town, Cobblestone Plaza, Wooden Crates & Sailboats)
 // - Full Respawn & 3-Lives System (❤️❤️❤️ + 2.5s Respawn Beacon + 3s Invuln Halo)
 // - Cross (+) Explosions, Chain Reactions, Water Bubbles, Clear Icon Power-Ups & Smart AI
 // =========================================================================
@@ -84,29 +86,29 @@ export const BOMB_MAPS = {
     layoutType: 'fortress',
     particleType: 'snow'
   },
-  volcano: {
-    id: 'volcano',
-    name: '🌋 Đảo Dung Nham',
-    subtitle: 'Sông dung nham, trụ hắc diện thạch & cổng dịch chuyển lửa!',
-    sky: 0x1c0f13,
-    fog: 0x2d1216,
-    fogDensity: 0.0068,
-    hemiSky: 0xfdba74,
-    hemiGround: 0x7c2d12,
-    hemiInt: 1.15,
-    dirColor: 0xffedd5,
-    dirInt: 1.32,
-    floorA: '#3f383b',
-    floorB: '#322b2e',
-    floorLine: '#574a4f',
-    borderColor: 0x271e22,
-    outerWater: 0xea580c,
-    hardWallColor: 0x1f191c,
-    hardTopColor: 0xf97316,
-    softBoxColor: 0x9a3412,
-    softAccentColor: 0xfacc15,
-    layoutType: 'volcano',
-    particleType: 'ember'
+  harbor: {
+    id: 'harbor',
+    name: '🏘️ Thị Trấn Bến Cảng',
+    subtitle: 'Phố cỏ xanh nhà mái ngói, gạch xếp màu sắc & cầu cảng biển nắng',
+    sky: 0x8be2ff,
+    fog: 0xdff6ff,
+    fogDensity: 0.0018,
+    hemiSky: 0xe6f7ff,
+    hemiGround: 0x84cc16,
+    hemiInt: 1.28,
+    dirColor: 0xfff7dc,
+    dirInt: 1.45,
+    floorA: '#a8d655',
+    floorB: '#8dc843',
+    floorLine: '#6ea82d',
+    borderColor: 0x3b7a24,
+    outerWater: 0x72c64b,
+    hardWallColor: 0xf8fafc,
+    hardTopColor: 0xef4444,
+    softBoxColor: 0xd9934a,
+    softAccentColor: 0x9a5b25,
+    layoutType: 'harbor',
+    particleType: 'breeze'
   }
 };
 
@@ -150,6 +152,8 @@ export class BombArenaGame {
     this.powerups = [];
     this.particles = [];
     this.ambientParticles = [];
+    this.ambientPoints = null;
+    this.ambientPointsMeta = null;
     this.animatedProps = [];
     this.specialTiles = [];
     this.suddenDeathOrder = [];
@@ -220,6 +224,28 @@ export class BombArenaGame {
       for (let i = 0; i < 8; i++) {
         ctx.fillRect(14 + (i * 15) % 98, 22 + ((i * 29) % 86), 5, 10);
       }
+    } else if (style === 'harbor') {
+      // Boom Town crisp beveled grass checkerboard tile
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(6, 6, 116, 10);
+      ctx.fillStyle = 'rgba(54,83,20,0.10)';
+      ctx.fillRect(6, 112, 116, 10);
+    } else if (style === 'harbor_road_plain' || style === 'harbor_road_dash' || style === 'harbor_road_zebra') {
+      ctx.fillStyle = '#b4b9c0';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#9aa0a8';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, 124, 124);
+      if (style === 'harbor_road_dash') {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(58, 14, 12, 40);
+        ctx.fillRect(58, 74, 12, 40);
+      } else if (style === 'harbor_road_zebra') {
+        ctx.fillStyle = '#f8fafc';
+        for (let sx = 12; sx <= 98; sx += 28) {
+          ctx.fillRect(sx, 22, 18, 84);
+        }
+      }
     } else if (style === 'desert') {
       // Carved sandstone masonry lines + desert speckles
       ctx.strokeStyle = 'rgba(120,62,15,0.22)';
@@ -278,6 +304,7 @@ export class BombArenaGame {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+    mat._isSharedIconMat = true;
     this._iconSpriteCache.set(key, mat);
     return mat;
   }
@@ -286,9 +313,21 @@ export class BombArenaGame {
   // 1. BUILD LUSH, DETAILED 3D ARENA FOR EACH OF THE 3 MAPS
   // =========================================================================
   clearGroup(grp) {
-    while (grp.children.length > 0) {
-      grp.remove(grp.children[0]);
+    const keepSet = new Set();
+    if (this._floorTexCache) {
+      for (const tex of this._floorTexCache.values()) {
+        if (tex) keepSet.add(tex);
+      }
     }
+    if (this._iconSpriteCache) {
+      for (const mat of this._iconSpriteCache.values()) {
+        if (mat) {
+          keepSet.add(mat);
+          if (mat.map) keepSet.add(mat.map);
+        }
+      }
+    }
+    disposeObjectTree(grp, keepSet);
   }
 
   seededUnit(gx, gz, salt = 0) {
@@ -312,6 +351,8 @@ export class BombArenaGame {
     this.powerups = [];
     this.particles = [];
     this.ambientParticles = [];
+    this.ambientPoints = null;
+    this.ambientPointsMeta = null;
     this.animatedProps = [];
     this.specialTiles = [];
     this.suddenDeathOrder = [];
@@ -326,30 +367,32 @@ export class BombArenaGame {
 
     // 1A. Outer World Terrain / Water Moat Plane
     const outerPlane = new THREE.Mesh(
-      new THREE.CircleGeometry(85, 56),
+      new THREE.CircleGeometry(95, 56),
       new THREE.MeshStandardMaterial({
         color: cfg.outerWater,
-        roughness: cfg.id === 'desert' ? 0.92 : 0.28,
-        metalness: cfg.id === 'frost' ? 0.18 : 0.05
+        roughness: (cfg.id === 'desert' || cfg.id === 'harbor') ? 0.90 : 0.28,
+        metalness: cfg.id === 'frost' ? 0.18 : 0.04
       })
     );
     outerPlane.rotation.x = -Math.PI / 2;
     outerPlane.position.y = -0.45;
+    outerPlane.receiveShadow = true;
     this.mapGroup.add(outerPlane);
 
-    // 1B. Ornate Multi-Tiered Arena Foundation & Fortress Perimeter Walls
+    // 1B. Ornate Multi-Tiered Arena Foundation & Perimeter Curbs
     const baseMesh = new THREE.Mesh(
       new THREE.BoxGeometry(arenaW + 2.0, 0.72, arenaH + 2.0),
-      new THREE.MeshStandardMaterial({ color: cfg.borderColor, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({ color: cfg.id === 'harbor' ? 0x3f7d20 : cfg.borderColor, roughness: 0.78 })
     );
     baseMesh.position.y = -0.36;
     baseMesh.receiveShadow = true;
     this.mapGroup.add(baseMesh);
 
-    const trimMat = new THREE.MeshStandardMaterial({ color: cfg.hardTopColor, roughness: 0.55 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: cfg.borderColor, roughness: 0.68 });
-    const borderH = 0.92;
-    const borderThick = 0.75;
+    const isHarbor = cfg.id === 'harbor';
+    const trimMat = new THREE.MeshStandardMaterial({ color: isHarbor ? 0x925b2d : cfg.hardTopColor, roughness: 0.58 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: cfg.borderColor, roughness: 0.72 });
+    const borderH = isHarbor ? 0.40 : 0.92;
+    const borderThick = isHarbor ? 0.56 : 0.75;
 
     const northWall = new THREE.Mesh(new THREE.BoxGeometry(arenaW + borderThick * 2, borderH, borderThick), wallMat);
     northWall.position.set(0, borderH / 2 - 0.04, -(arenaH / 2 + borderThick / 2));
@@ -361,77 +404,115 @@ export class BombArenaGame {
     eastWall.position.x = arenaW / 2 + borderThick / 2;
     [northWall, southWall, westWall, eastWall].forEach(w => { w.castShadow = true; w.receiveShadow = true; this.mapGroup.add(w); });
 
-    // Ornate Corner Gateposts / Battlement Towers on all 4 arena corners!
+    // Ornate Corner Posts / Picket Railings along Harbor Curb
     const cxEdge = arenaW / 2 + borderThick / 2;
     const czEdge = arenaH / 2 + borderThick / 2;
     [[-cxEdge, -czEdge], [cxEdge, -czEdge], [-cxEdge, czEdge], [cxEdge, czEdge]].forEach(([px, pz], ci) => {
       const tower = new THREE.Group();
       tower.position.set(px, 0, pz);
-      const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 1.15), wallMat);
-      col.position.y = 0.75;
-      col.castShadow = true;
-      tower.add(col);
-
-      if (cfg.id === 'sakura') {
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.75, 4), trimMat);
-        roof.rotation.y = Math.PI / 4;
-        roof.position.y = 1.9;
-        const glow = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-        glow.position.y = 1.48;
-        tower.add(roof, glow);
-      } else if (cfg.id === 'desert' || cfg.id === 'volcano') {
-        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.32, 0.35, 8), trimMat);
-        bowl.position.y = 1.65;
-        const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: cfg.id === 'volcano' ? 0xfacc15 : 0xf97316 }));
-        flame.position.y = 2.10;
-        tower.add(bowl, flame);
-        this.animatedProps.push({ type: 'flame', mesh: flame, phase: ci * 1.3 });
+      if (isHarbor) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.76), trimMat);
+        post.position.y = 0.36;
+        post.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.84), new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.55 }));
+        cap.position.y = 0.76;
+        tower.add(post, cap);
       } else {
-        const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-        spire.scale.set(0.8, 1.5, 0.8);
-        spire.position.y = 2.1;
-        tower.add(spire);
-        this.animatedProps.push({ type: 'float', mesh: spire, baseY: 2.1, phase: ci * 1.1 });
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.55, 1.15), wallMat);
+        col.position.y = 0.75;
+        col.castShadow = true;
+        tower.add(col);
+
+        if (cfg.id === 'sakura') {
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.75, 4), trimMat);
+          roof.rotation.y = Math.PI / 4;
+          roof.position.y = 1.9;
+          const glow = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+          glow.position.y = 1.48;
+          tower.add(roof, glow);
+        } else if (cfg.id === 'desert') {
+          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.32, 0.35, 8), trimMat);
+          bowl.position.y = 1.65;
+          const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+          flame.position.y = 2.10;
+          tower.add(bowl, flame);
+          this.animatedProps.push({ type: 'flame', mesh: flame, phase: ci * 1.3 });
+        } else {
+          const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+          spire.scale.set(0.8, 1.5, 0.8);
+          spire.position.y = 2.1;
+          tower.add(spire);
+          this.animatedProps.push({ type: 'float', mesh: spire, baseY: 2.1, phase: ci * 1.1 });
+        }
       }
       this.mapGroup.add(tower);
     });
 
-    // Battlement crenels / lantern posts along North & South walls
-    for (let gx = -5; gx <= 5; gx += 2) {
-      const bx = gx * TILE;
-      [-czEdge, czEdge].forEach(bz => {
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.35, 0.85), trimMat);
-        merlon.position.set(bx, borderH + 0.12, bz);
-        this.mapGroup.add(merlon);
-      });
+    if (isHarbor) {
+      // Warm wooden picket fence segments along North & South town curbs (BnB M Harbor style!)
+      const fenceWood = new THREE.MeshStandardMaterial({ color: 0xb67b46, roughness: 0.78 });
+      const fenceCap = new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.68 });
+      for (let fx = -9.6; fx <= 9.6; fx += 1.6) {
+        [-czEdge - 0.14, czEdge + 0.14].forEach((fz) => {
+          const picket = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.16), fenceWood);
+          picket.position.set(fx, 0.38, fz);
+          picket.castShadow = true;
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 4), fenceCap);
+          tip.rotation.y = Math.PI / 4;
+          tip.position.set(fx, 0.84, fz);
+          this.mapGroup.add(picket, tip);
+        });
+      }
+      const nRail = new THREE.Mesh(new THREE.BoxGeometry(arenaW, 0.12, 0.10), fenceCap);
+      nRail.position.set(0, 0.50, -czEdge - 0.14);
+      const sRail = nRail.clone();
+      sRail.position.z = czEdge + 0.14;
+      this.mapGroup.add(nRail, sRail);
+    } else {
+      for (let gx = -5; gx <= 5; gx += 2) {
+        const bx = gx * TILE;
+        [-czEdge, czEdge].forEach(bz => {
+          const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.35, 0.85), trimMat);
+          merlon.position.set(bx, borderH + 0.12, bz);
+          this.mapGroup.add(merlon);
+        });
+      }
     }
 
     // 1C. Textured Checkerboard Floor Tiles
     const texA = this.getTileTexture(cfg.floorA, cfg.floorLine, cfg.id);
     const texB = this.getTileTexture(cfg.floorB, cfg.floorLine, cfg.id);
-    const floorMatA = new THREE.MeshStandardMaterial({ map: texA, roughness: cfg.id === 'frost' ? 0.35 : 0.84 });
-    const floorMatB = new THREE.MeshStandardMaterial({ map: texB, roughness: cfg.id === 'frost' ? 0.35 : 0.84 });
-    const pathColor = cfg.id === 'sakura' ? 0xe7e5e4 : cfg.id === 'desert' ? 0xfde68a : cfg.id === 'volcano' ? 0x7c2d12 : 0x7dd3fc;
+    const floorMatA = new THREE.MeshStandardMaterial({ map: texA, roughness: cfg.id === 'frost' ? 0.35 : 0.82 });
+    const floorMatB = new THREE.MeshStandardMaterial({ map: texB, roughness: cfg.id === 'frost' ? 0.35 : 0.82 });
+    const pathColor = cfg.id === 'sakura' ? 0xe7e5e4 : cfg.id === 'desert' ? 0xfde68a : 0x7dd3fc;
     const floorMatPath = new THREE.MeshStandardMaterial({
       color: pathColor,
-      emissive: cfg.id === 'volcano' ? 0xea580c : 0x000000,
-      emissiveIntensity: cfg.id === 'volcano' ? 0.25 : 0,
       roughness: cfg.id === 'frost' ? 0.16 : 0.68,
       metalness: cfg.id === 'frost' ? 0.12 : 0.02
     });
+    const harborRoadPlainMat = isHarbor ? new THREE.MeshStandardMaterial({ map: this.getTileTexture('#b4b9c0', '#9aa0a8', 'harbor_road_plain'), roughness: 0.78 }) : null;
+    const harborRoadDashMat = isHarbor ? new THREE.MeshStandardMaterial({ map: this.getTileTexture('#b4b9c0', '#9aa0a8', 'harbor_road_dash'), roughness: 0.78 }) : null;
+    const harborRoadZebraMat = isHarbor ? new THREE.MeshStandardMaterial({ map: this.getTileTexture('#b4b9c0', '#9aa0a8', 'harbor_road_zebra'), roughness: 0.78 }) : null;
     const tileGeo = new THREE.BoxGeometry(TILE - 0.02, 0.10, TILE - 0.02);
 
     const isPathTile = (gx, gz) => {
-      if (cfg.id === 'sakura') return gx === 6 || gz === 5; // Stone village cross-road!
+      if (cfg.id === 'harbor') return gx >= 3 && gx <= 5; // 3-tile wide Boom Town vertical asphalt street!
+      if (cfg.id === 'sakura') return gx === 6 || gz === 5; // Clean town cross-road!
       if (cfg.id === 'desert') return Math.abs(gx - 6) + Math.abs(gz - 5) <= 2 || (gx === 6 && gz >= 2 && gz <= 8) || (gz === 5 && gx >= 2 && gx <= 10); // Grand Oasis Plaza!
-      if (cfg.id === 'volcano') return Math.abs(gx - 6) === Math.abs(gz - 5) || gx === 6 || gz === 5; // Volcanic X + Cross Obsidian Bridges!
       return gz === 2 || gz === 8 || gx === 3 || gx === 9; // Frozen skating avenue loop!
     };
 
     for (let gz = 0; gz < ROWS; gz++) {
       for (let gx = 0; gx < COLS; gx++) {
         const { x, z } = this.gridToWorld(gx, gz);
-        const mat = isPathTile(gx, gz) ? floorMatPath : ((gx + gz) % 2 === 0 ? floorMatA : floorMatB);
+        let mat;
+        if (isHarbor && isPathTile(gx, gz)) {
+          if (gz === 1 || gz === 9) mat = harborRoadZebraMat;
+          else if (gx === 4) mat = harborRoadDashMat;
+          else mat = harborRoadPlainMat;
+        } else {
+          mat = isPathTile(gx, gz) ? floorMatPath : ((gx + gz) % 2 === 0 ? floorMatA : floorMatB);
+        }
         const tile = new THREE.Mesh(tileGeo, mat);
         tile.position.set(x, -0.04, z);
         tile.receiveShadow = true;
@@ -439,7 +520,7 @@ export class BombArenaGame {
       }
     }
 
-    // 1D. Generate 3 Completely Distinct Map Layouts (Airy walkways, iconic Centerpiece, varied props!)
+    // 1D. Generate 4 Completely Distinct Map Layouts!
     this.grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
     const isSpawnSafe = (gx, gz) =>
       (gx <= 1 && gz <= 1) ||
@@ -451,7 +532,7 @@ export class BombArenaGame {
 
     // Distinct handcrafted hard-wall architectural patterns per map (NOT a uniform chessboard!)
     const isHardTile = (gx, gz) => {
-      if (gx === 6 && gz === 5) return true; // Iconic Centerpiece Landmark on all 3 maps!
+      if (cfg.id !== 'harbor' && gx === 6 && gz === 5) return true; // Iconic Centerpiece Landmark!
       if (cfg.id === 'sakura') {
         // Cozy Japanese Village: 4 symmetric house/tree garden blocks + open central cross-avenue!
         const gardenHard = [
@@ -471,16 +552,17 @@ export class BombArenaGame {
           [3, 9], [9, 9], [6, 9]
         ];
         return oasisHard.some(([hx, hz]) => hx === gx && hz === gz);
-      } else if (cfg.id === 'volcano') {
-        // Volcanic Magma Fortress: obsidian diamond core + 4 lava-forged corner gates!
-        const volcHard = [
-          [2, 2], [5, 2], [7, 2], [10, 2],
-          [3, 4], [9, 4],
-          [2, 5], [10, 5],
-          [3, 6], [9, 6],
-          [2, 8], [5, 8], [7, 8], [10, 8]
+      } else if (cfg.id === 'harbor') {
+        // BnB M Town & Harbor: Roadside wood dividers + crosswalk traffic cones + mini houses!
+        const harborHard = [
+          [2, 3], [2, 4], [2, 6], [2, 7],
+          [6, 3], [6, 4], [6, 6], [6, 7],
+          [4, 1], [4, 9],
+          [0, 3], [0, 7],
+          [8, 2], [8, 5], [8, 8],
+          [10, 4], [10, 6]
         ];
-        return volcHard.some(([hx, hz]) => hx === gx && hz === gz);
+        return harborHard.some(([hx, hz]) => hx === gx && hz === gz);
       } else {
         // Frost Christmas Village: 4 corner igloo/pine fortresses + wide glowing ice-rink loop!
         const frostHard = [
@@ -500,9 +582,12 @@ export class BombArenaGame {
       this.specialTiles.push(st);
       reservedSpecial.add(`${st.gx},${st.gz}`);
     };
-    if (cfg.id === 'sakura' || cfg.id === 'volcano') {
-      addSpecialTile({ type: 'teleport', gx: 3, gz: 5, targetGx: 9, targetGz: 5, color: cfg.id === 'volcano' ? 0xf97316 : 0xf472b6 });
-      addSpecialTile({ type: 'teleport', gx: 9, gz: 5, targetGx: 3, targetGz: 5, color: cfg.id === 'volcano' ? 0xf97316 : 0xf472b6 });
+    if (cfg.id === 'sakura') {
+      addSpecialTile({ type: 'teleport', gx: 3, gz: 5, targetGx: 9, targetGz: 5, color: 0xf472b6 });
+      addSpecialTile({ type: 'teleport', gx: 9, gz: 5, targetGx: 3, targetGz: 5, color: 0xf472b6 });
+    } else if (cfg.id === 'harbor') {
+      addSpecialTile({ type: 'teleport', gx: 1, gz: 5, targetGx: 11, targetGz: 5, color: 0x38bdf8 });
+      addSpecialTile({ type: 'teleport', gx: 11, gz: 5, targetGx: 1, targetGz: 5, color: 0x38bdf8 });
     } else if (cfg.id === 'desert') {
       [[6, 2], [6, 8], [2, 4], [10, 6]].forEach(([bx, bz]) => {
         addSpecialTile({ type: 'boost', gx: bx, gz: bz, color: 0xfacc15 });
@@ -517,14 +602,16 @@ export class BombArenaGame {
         }
         if (isHardTile(gx, gz)) {
           this.grid[gz][gx] = 1;
-          if (gx === 6 && gz === 5) {
+          if (cfg.id !== 'harbor' && gx === 6 && gz === 5) {
             this.spawnCenterLandmark(gx, gz, cfg);
           } else {
             this.spawnHardWallMesh(gx, gz, cfg);
           }
         } else {
-          // Keep main scenic avenues lighter & easier to maneuver (~26% on avenues, ~46% in side pockets!)
-          const softChance = isPathTile(gx, gz) ? 0.26 : 0.46;
+          // Keep central asphalt road cleaner on harbor; denser colorful blocks on town & harbor flanks!
+          const softChance = (cfg.id === 'harbor' && isPathTile(gx, gz))
+            ? 0.16
+            : (cfg.id === 'harbor' ? 0.50 : (isPathTile(gx, gz) ? 0.26 : 0.46));
           if (this.seededUnit(gx, gz, 1) < softChance) {
             this.grid[gz][gx] = 2;
             this.spawnSoftBlockMesh(gx, gz, cfg);
@@ -574,6 +661,12 @@ export class BombArenaGame {
     // 1E. Build Rich Lush Surrounding 3D Worlds!
     this.buildOuterScenery(cfg, arenaW, arenaH);
     this.buildAmbientParticles(cfg);
+
+    const skipSet = new Set();
+    if (this.ambientPoints) skipSet.add(this.ambientPoints);
+    collectRefsIntoSet(this.animatedProps, skipSet);
+    collectRefsIntoSet(this.ambientParticles, skipSet);
+    mergeStaticGroup(this.mapGroup, { skipSet });
   }
 
   // Iconic Centerpiece Landmark right in the heart of each map (gx=6, gz=5)
@@ -605,20 +698,21 @@ export class BombArenaGame {
       gem.position.y = 1.85;
       g.add(plinth, pyr, gem);
       this.animatedProps.push({ type: 'float', mesh: gem, baseY: 1.85, phase: 0 });
-    } else if (cfg.id === 'volcano') {
-      // Vương Miện Hỏa Long — Pulsing Obsidian & Molten Lava Core Altar!
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.44, TILE * 0.50, 0.42, 8), new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.7 }));
-      plinth.position.y = 0.21;
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.36, TILE * 0.24, 0.56, 8), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.6 }));
-      bowl.position.y = 0.68;
-      const magmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-      magmaCore.position.y = 1.48;
-      const flameRing = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.07, 6, 18), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-      flameRing.rotation.x = Math.PI / 2;
-      flameRing.position.y = 1.12;
-      g.add(plinth, bowl, magmaCore, flameRing);
-      this.animatedProps.push({ type: 'float', mesh: magmaCore, baseY: 1.48, phase: 0.3 });
-      this.animatedProps.push({ type: 'flame', mesh: flameRing, phase: 1.1 });
+    } else if (cfg.id === 'harbor') {
+      // Clean Harbor Town Fountain Pedestal (light stone basin + aqua water + small finial)
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.58 });
+      const capMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55 });
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.48, TILE * 0.52, 0.34, 16), stoneMat);
+      basin.position.y = 0.17;
+      basin.castShadow = true;
+      const water = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.40, TILE * 0.40, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15 }));
+      water.position.y = 0.35;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.72, 12), capMat);
+      col.position.y = 0.72;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.20, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 }));
+      orb.position.y = 1.18;
+      g.add(basin, water, col, orb);
+      this.animatedProps.push({ type: 'float', mesh: orb, baseY: 1.18, phase: 0.4 });
     } else {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.52, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 }));
       trunk.position.y = 0.26;
@@ -732,36 +826,67 @@ export class BombArenaGame {
         goldCap.position.y = 1.22;
         g.add(plinth, pillar, lapis, goldCap);
       }
-    } else if (cfg.id === 'volcano') {
-      if (variant === 0) {
-        // Obsidian Magma Crystal Pillar with glowing orange lava veins!
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.52, 0.32, 6), new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.75 }));
+    } else if (cfg.id === 'harbor') {
+      // BnB M Town & Harbor Obstacles by exact street position!
+      if (gx === 2 || gx === 6) {
+        // Roadside low warm-brown wooden picket divider on a raised stone curb (matches full tile footprint!)
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.75 });
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0xc28a4f, roughness: 0.72 });
+        const trimWood = new THREE.MeshStandardMaterial({ color: 0x8c5523, roughness: 0.78 });
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.78, 0.16, TILE * 0.86), curbMat);
+        curb.position.y = 0.08;
+        curb.receiveShadow = true;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.42, 0.78, TILE * 0.78), woodMat);
+        post.position.y = 0.52;
+        post.castShadow = true;
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.50, 0.14, TILE * 0.84), trimWood);
+        topBar.position.y = 0.90;
+        topBar.castShadow = true;
+        g.add(curb, post, topBar);
+      } else if (gx === 4 && (gz === 1 || gz === 9)) {
+        // Red & white striped Traffic Cone on a clear warning pad!
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.76, 0.10, TILE * 0.76), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 }));
+        pad.position.y = 0.05;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.68, 0.16, TILE * 0.68), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }));
         base.position.y = 0.16;
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.18, 6), new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.55 }));
-        spire.position.y = 0.84;
-        spire.castShadow = true;
-        const vein = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-        vein.position.y = 1.46;
-        g.add(base, spire, vein);
-      } else if (variant === 1) {
-        // Glowing Volcanic Lava Brazier Totem!
-        const post = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.62, 0.88, TILE * 0.62), new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.8 }));
-        post.position.y = 0.44;
-        const lavaTop = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.46, 0.18, TILE * 0.46), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-        lavaTop.position.y = 0.92;
-        const fireTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
-        fireTip.position.y = 1.24;
-        g.add(post, lavaTop, fireTip);
-        this.animatedProps.push({ type: 'flame', mesh: fireTip, phase: gx + gz });
+        base.castShadow = true;
+        const coneRed = new THREE.Mesh(new THREE.ConeGeometry(TILE * 0.34, 1.02, 16), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 }));
+        coneRed.position.y = 0.72;
+        coneRed.castShadow = true;
+        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.19, TILE * 0.25, 0.26, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+        stripe.position.y = 0.72;
+        g.add(pad, base, coneRed, stripe);
+      } else if (gx === 8 && gz === 5) {
+        // Shiny Town Silver Trash Bin on a stone pad!
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.76, 0.12, TILE * 0.76), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 }));
+        pad.position.y = 0.06;
+        const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.45 });
+        const darkMetal = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.35 });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.36, TILE * 0.32, 0.86, 16), metalMat);
+        body.position.y = 0.50;
+        body.castShadow = true;
+        const lid = new THREE.Mesh(new THREE.SphereGeometry(TILE * 0.36, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), darkMetal);
+        lid.position.y = 0.92;
+        const knob = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.10, 0.14), darkMetal);
+        knob.position.y = 1.16;
+        g.add(pad, body, lid, knob);
       } else {
-        // Cracked Basalt Forge Stone with golden rune band!
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(TILE * 0.44, 0), new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.85 }));
-        rock.position.y = 0.54;
-        rock.castShadow = true;
-        const rune = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.06, 6, 14), new THREE.MeshBasicMaterial({ color: 0xea580c }));
-        rune.rotation.x = Math.PI / 2;
-        rune.position.y = 0.56;
-        g.add(rock, rune);
+        // Signature Boom Town 1x1 Mini Cottage (White stucco walls + steep Red/Blue gable roof + white trim + arched window!)
+        const roofHex = (((gx >> 1) + (gz >> 1)) % 2 === 0) ? 0xef4444 : 0x2563eb;
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.80, 0.84, TILE * 0.78), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }));
+        wall.position.y = 0.42;
+        wall.castShadow = true;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(TILE * 0.68, 0.72, 4), new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.5 }));
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 1.18;
+        roof.castShadow = true;
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.88, 0.10, TILE * 0.86), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
+        trim.position.y = 0.85;
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.09), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }));
+        door.position.set(0, 0.28, TILE * 0.39);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.06), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+        frame.position.set(0, 0.31, TILE * 0.38);
+        g.add(wall, roof, trim, frame, door);
       }
     } else {
       if (variant === 0) {
@@ -872,30 +997,60 @@ export class BombArenaGame {
         cloth.position.y = 0.66;
         g.add(basket, cloth);
       }
-    } else if (cfg.id === 'volcano') {
-      if (v === 0) {
-        // Glowing Magma Core Crate (dark iron + molten gold bands!)
-        const box = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.72, 0.76, TILE * 0.72), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 }));
-        box.position.y = 0.38;
-        box.castShadow = true;
-        const core = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.76, 0.22, TILE * 0.76), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-        core.position.y = 0.40;
-        g.add(box, core);
-      } else if (v === 1) {
-        // Glowing Amber Lava Boulder!
-        const bld = new THREE.Mesh(new THREE.DodecahedronGeometry(TILE * 0.38, 1), new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xea580c, emissiveIntensity: 0.35, roughness: 0.55 }));
-        bld.position.y = 0.46;
-        bld.castShadow = true;
-        g.add(bld);
+    } else if (cfg.id === 'harbor') {
+      const pick = this.seededUnit(gx, gz, 11);
+      if (pick < 0.55) {
+        // Vibrant BnB M Glossy 2x2 Studded Toy Brick!
+        const brickPalette = [0xef4444, 0xf97316, 0x3b82f6, 0x10b981, 0xa855f7, 0xfacc15];
+        const bCol = brickPalette[Math.floor(this.seededUnit(gx, gz, 19) * brickPalette.length) % brickPalette.length];
+        const brickMat = new THREE.MeshStandardMaterial({ color: bCol, roughness: 0.30, metalness: 0.06 });
+        const sz = TILE * 0.78;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(sz, sz * 0.80, sz), brickMat);
+        block.position.y = sz * 0.40;
+        block.castShadow = true;
+        g.add(block);
+        const studGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12);
+        [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]].forEach(([sx, szOff]) => {
+          const stud = new THREE.Mesh(studGeo, brickMat);
+          stud.position.set(sx, sz * 0.80 + 0.05, szOff);
+          g.add(stud);
+        });
+      } else if (pick < 0.82) {
+        // Classic Honey-Oak Wooden Crate with X-brace diagonal planks!
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe0a25c, roughness: 0.68 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x9a5b25, roughness: 0.74 });
+        const sz = TILE * 0.74;
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(sz, sz * 0.90, sz), bodyMat);
+        crate.position.y = sz * 0.45;
+        crate.castShadow = true;
+        const topRim = new THREE.Mesh(new THREE.BoxGeometry(sz + 0.05, 0.10, sz + 0.05), trimMat);
+        topRim.position.y = sz * 0.86;
+        const botRim = new THREE.Mesh(new THREE.BoxGeometry(sz + 0.05, 0.10, sz + 0.05), trimMat);
+        botRim.position.y = 0.05;
+        g.add(crate, topRim, botRim);
+        [-1, 1].forEach(dir => {
+          const barFront = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.94, 0.10, sz + 0.04), trimMat);
+          barFront.position.y = sz * 0.45;
+          barFront.rotation.z = dir * (Math.PI / 4);
+          const barSide = new THREE.Mesh(new THREE.BoxGeometry(sz + 0.04, 0.10, sz * 0.94), trimMat);
+          barSide.position.y = sz * 0.45;
+          barSide.rotation.x = dir * (Math.PI / 4);
+          g.add(barFront, barSide);
+        });
       } else {
-        // Volcanic Iron Powder Keg with yellow warning band!
-        const keg = new THREE.Mesh(new THREE.CylinderGeometry(TILE * 0.34, TILE * 0.36, 0.84, 10), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.65 }));
-        keg.position.y = 0.42;
-        keg.castShadow = true;
-        const band = new THREE.Mesh(new THREE.TorusGeometry(TILE * 0.35, 0.05, 6, 12), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-        band.rotation.x = Math.PI / 2;
-        band.position.y = 0.44;
-        g.add(keg, band);
+        // Square Boom Town Green Bush with a Bright Blossom!
+        const leafA = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 });
+        const leafB = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.72 });
+        const cube = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.72, 0.74, TILE * 0.72), leafA);
+        cube.position.y = 0.37;
+        cube.castShadow = true;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(TILE * 0.34, 0), leafB);
+        crown.position.y = 0.74;
+        const flower = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        flower.position.set(0.18, 0.92, 0.16);
+        const center = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+        center.position.set(0.18, 1.00, 0.16);
+        g.add(cube, crown, flower, center);
       }
     } else {
       if (v === 0) {
@@ -1189,53 +1344,167 @@ export class BombArenaGame {
         this.animatedProps.push({ type: 'cheer', mesh: sm, baseY: -0.35, phase: si * 1.5 });
       });
     }
-    if (cfg.id === 'volcano') {
-      // VOLCANO FORTRESS OUTER WORLD: 3 Towering Active Volcanoes with Glowing Lava Craters & Basalt Islands!
-      const volcMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9, flatShading: true });
-      const craterMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
-      const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    if (cfg.id === 'harbor') {
+      // BnB M TOWN & COASTAL HARBOR: Continuous Emerald Town Meadow (West/North/South) + Golden Sandy Beach & Turquoise Sea (East)!
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xf6d58e, roughness: 0.88 });
+      const seaMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.22, metalness: 0.06 });
+      const foamMat = new THREE.MeshBasicMaterial({ color: 0xe0f7ff, transparent: true, opacity: 0.75 });
+      const dockMat = new THREE.MeshStandardMaterial({ color: 0xc28a4f, roughness: 0.78 });
+      const dockTrimMat = new THREE.MeshStandardMaterial({ color: 0x8c5523, roughness: 0.82 });
+      const whiteWallMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      const leafMatA = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 });
+      const leafMatB = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.72 });
 
-      [[-12.5, -hz - 5.2, 7.6, 11.5], [0, -hz - 7.5, 9.5, 14.5], [12.5, -hz - 5.0, 7.2, 10.8]].forEach(([vx, vz, vr, vh], vi) => {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(vr, vh, 7), volcMat);
-        cone.position.set(vx, vh / 2 - 0.5, vz);
-        this.mapGroup.add(cone);
-        const crater = new THREE.Mesh(new THREE.SphereGeometry(vr * 0.24, 10, 8), vi === 1 ? glowMat : craterMat);
-        crater.position.set(vx, vh - 0.7, vz);
-        this.mapGroup.add(crater);
-        this.animatedProps.push({ type: 'flame', mesh: crater, phase: vi * 1.7 });
+      // East Golden Sandy Beach + Crystal Turquoise Ocean extending seamlessly right from East curb!
+      const beach = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.36, 96), sandMat);
+      beach.position.set(hx + 2.9, -0.32, 0);
+      beach.receiveShadow = true;
+      this.mapGroup.add(beach);
+
+      const ocean = new THREE.Mesh(new THREE.BoxGeometry(65, 0.34, 120), seaMat);
+      ocean.position.set(hx + 37.6, -0.38, 0);
+      ocean.receiveShadow = true;
+      this.mapGroup.add(ocean);
+
+      // Gentle shoreline seafoam ribbon along the beach edge
+      const foam = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.36, 96), foamMat);
+      foam.position.set(hx + 5.25, -0.30, 0);
+      this.mapGroup.add(foam);
+
+      // Colorful Studded Brick Steps & Pink Seashells along East beach border
+      const stepPalette = [0x94a3b8, 0xd97706, 0xfacc15];
+      [-6.8, -5.2, -3.6, 5.4, 7.0].forEach((bz, si) => {
+        const block = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 1.4), new THREE.MeshStandardMaterial({ color: stepPalette[si % stepPalette.length], roughness: 0.65 }));
+        block.position.set(hx + 1.1, -0.05, bz);
+        block.castShadow = true;
+        this.mapGroup.add(block);
+      });
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.55 });
+      [[hx + 2.0, -2.1], [hx + 3.2, -0.8], [hx + 2.2, 4.4]].forEach(([sx, sz]) => {
+        const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.14, 7), shellMat);
+        shell.position.set(sx, -0.08, sz);
+        this.mapGroup.add(shell);
       });
 
-      // Jagged Obsidian Sea-Stacks rising out of the molten lava moat on East & West flanks!
-      [[-hx - 1.5, -3.5, 3.8], [-hx - 2.2, 3.8, 3.2], [hx + 1.5, -3.5, 3.8], [hx + 2.2, 3.8, 3.2]].forEach(([rx, rz, rh], ri) => {
-        const stack = new THREE.Mesh(new THREE.ConeGeometry(2.1, rh, 6), volcMat);
-        stack.position.set(rx, rh / 2 - 0.5, rz);
-        this.mapGroup.add(stack);
-        const ember = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), craterMat);
-        ember.position.set(rx, rh + 0.1, rz);
-        this.mapGroup.add(ember);
-        this.animatedProps.push({ type: 'float', mesh: ember, baseY: rh + 0.1, phase: ri * 1.2 });
+      // Wooden Harbor Pier / Dock extending halfway over the turquoise sea + Orange-White Lifebuoy Ring!
+      const pierGroup = new THREE.Group();
+      pierGroup.position.set(hx + 4.9, 0, 2.2);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.28, 3.8), dockMat);
+      deck.position.y = 0.04;
+      deck.receiveShadow = true;
+      deck.castShadow = true;
+      pierGroup.add(deck);
+      [-2.1, 0, 2.1].forEach((px) => {
+        [-1.65, 1.65].forEach((pz) => {
+          const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.15, 10), dockTrimMat);
+          piling.position.set(px, 0.02, pz);
+          piling.castShadow = true;
+          pierGroup.add(piling);
+        });
       });
+      // Iconic Orange & White Striped Lifebuoy on upper-right dock corner!
+      const ringWhite = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.18, 10, 18), whiteWallMat);
+      ringWhite.rotation.x = Math.PI / 2;
+      ringWhite.position.set(1.9, 0.28, -1.5);
+      const ringOrange = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.19, 8, 12, Math.PI * 0.42), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }));
+      ringOrange.rotation.x = Math.PI / 2;
+      ringOrange.position.set(1.9, 0.28, -1.5);
+      const ringOrange2 = ringOrange.clone();
+      ringOrange2.rotation.z = Math.PI;
+      pierGroup.add(ringWhite, ringOrange, ringOrange2);
+      this.mapGroup.add(pierGroup);
+
+      // Town Cobblestone Sidewalk Apron framing West & South Lawn!
+      const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.82 });
+      const westWalk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, arenaH + 3.2), sidewalkMat);
+      westWalk.position.set(-hx - 1.6, -0.34, 0);
+      westWalk.receiveShadow = true;
+      const southWalk = new THREE.Mesh(new THREE.BoxGeometry(arenaW + 3.6, 0.24, 1.8), sidewalkMat);
+      southWalk.position.set(0, -0.34, hz + 1.7);
+      southWalk.receiveShadow = true;
+      this.mapGroup.add(westWalk, southWalk);
+
+      // Stylized Boom Town Cottages framing North & West Grasslands!
+      const cottageCoords = [
+        [-hx - 4.2, -5.2, 0xef4444],
+        [-hx - 4.4, 3.2, 0x2563eb],
+        [-9.2, -hz - 3.2, 0xef4444],
+        [-1.8, -hz - 3.5, 0x2563eb],
+        [5.8, -hz - 3.2, 0xf97316]
+      ];
+      cottageCoords.forEach(([cx, cz, roofHex]) => {
+        const house = new THREE.Group();
+        house.position.set(cx, -0.35, cz);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 3.0), whiteWallMat);
+        body.position.y = 1.1;
+        body.castShadow = true;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.75, 4), new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.55 }));
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 3.05;
+        roof.castShadow = true;
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 0.14), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        win.position.set(0, 1.15, 1.52);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.05, 0.14), dockTrimMat);
+        door.position.set(0.9, 0.55, 1.52);
+        house.add(body, roof, win, door);
+        this.mapGroup.add(house);
+      });
+
+      // Lush Rounded Village Trees around the West & North Meadow Borders!
+      [[-hx - 3.2, -1.2], [-hx - 3.6, 7.6], [-13.2, -hz - 1.6], [-5.5, -hz - 2.4], [2.2, -hz - 2.4], [9.5, -hz - 2.2]].forEach(([tx, tz], idx) => {
+        const tree = new THREE.Group();
+        tree.position.set(tx, -0.35, tz);
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.6, 8), trunkMat);
+        tr.position.y = 0.8;
+        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 1), idx % 2 === 0 ? leafMatA : leafMatB);
+        c1.position.y = 2.25;
+        c1.castShadow = true;
+        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), leafMatB);
+        c2.position.set(0.65, 2.05, 0.45);
+        tree.add(tr, c1, c2);
+        this.mapGroup.add(tree);
+      });
+
+      // Bobbing White-Sailed Wooden Sailboat clearly visible beside the Harbor Pier!
+      const boat = new THREE.Group();
+      boat.position.set(hx + 7.9, -0.15, -3.2);
+      boat.rotation.y = -0.38;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 4.0), dockMat);
+      hull.position.y = 0.25;
+      hull.castShadow = true;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 3.6, 8), trunkMat);
+      mast.position.y = 2.1;
+      const sail = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.8, 3), whiteWallMat);
+      sail.position.set(0, 2.3, 0.3);
+      sail.scale.set(0.18, 1, 1);
+      boat.add(hull, mast, sail);
+      this.mapGroup.add(boat);
+      this.animatedProps.push({ type: 'float', mesh: boat, baseY: -0.15, phase: 0.6 });
     }
   }
 
   buildAmbientParticles(cfg) {
-    const isEmber = cfg.particleType === 'ember';
-    const count = cfg.particleType === 'snow' ? 160 : 110;
-    const col = cfg.particleType === 'sakura' ? 0xffccd5 : (cfg.particleType === 'sand' ? 0xfef08a : (isEmber ? 0xfb923c : 0xffffff));
-    const mat = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide });
-    const geo = (cfg.particleType === 'snow' || isEmber) ? new THREE.OctahedronGeometry(0.11, 0) : new THREE.PlaneGeometry(0.22, 0.14);
-
+    const count = cfg.particleType === 'snow' ? 140 : cfg.particleType === 'breeze' ? 45 : 100;
+    const col = cfg.particleType === 'sakura' ? 0xffccd5 : (cfg.particleType === 'sand' ? 0xfef08a : 0xffffff);
+    const positions = new Float32Array(count * 3);
+    const meta = [];
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set((Math.random() - 0.5) * 34, 1.2 + Math.random() * 12, (Math.random() - 0.5) * 30);
-      this.mapGroup.add(m);
-      this.ambientParticles.push({
-        mesh: m,
-        spdY: isEmber ? -(1.2 + Math.random() * 1.1) : (cfg.particleType === 'sand' ? 0.25 + Math.random() * 0.3 : 0.9 + Math.random() * 0.8),
-        driftX: cfg.particleType === 'sand' ? 1.8 : (isEmber ? 0.35 : 0.65),
+      positions[i * 3] = (Math.random() - 0.5) * 34;
+      positions[i * 3 + 1] = 1.2 + Math.random() * 12;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 30;
+      meta.push({
+        spdY: cfg.particleType === 'sand' ? 0.25 + Math.random() * 0.3 : cfg.particleType === 'breeze' ? 0.22 + Math.random() * 0.25 : 0.9 + Math.random() * 0.8,
+        driftX: cfg.particleType === 'sand' ? 1.8 : 0.65,
         phase: Math.random() * Math.PI * 2
       });
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({ color: col, size: 0.24, transparent: true, opacity: 0.88, depthWrite: false });
+    this.ambientPoints = new THREE.Points(geo, mat);
+    this.ambientPointsMeta = meta;
+    this.mapGroup.add(this.ambientPoints);
   }
 
   // =========================================================================
@@ -1245,6 +1514,41 @@ export class BombArenaGame {
     this.group.visible = visible;
     this.isActive = visible;
     if (!visible) this.phase = 'SETUP';
+  }
+
+  clearEntityVisuals(ent, fallbackGroup = null) {
+    if (!ent) return;
+    this.removeTeamRing(ent);
+    this.removeShieldVisual(ent);
+    this.removeInvulnHalo(ent);
+    this.removeRespawnBeacon(ent);
+    const parentGroup = ent.char?.group || fallbackGroup;
+    if (ent.bubbleMesh && parentGroup) {
+      parentGroup.remove(ent.bubbleMesh);
+      ent.bubbleMesh = null;
+    }
+  }
+
+  resetToIdle(localPlayer = null) {
+    this.setVisible(false);
+    this.clearSuddenDeathWarning();
+    for (const c of this.getAllContestants()) {
+      this.clearEntityVisuals(c, c === this.playerState ? localPlayer?.group : null);
+    }
+    this.clearEntityVisuals(this.playerState, localPlayer?.group || null);
+    this.playerState = null;
+    this.rivals = [];
+    this.bombs = [];
+    this.explosions = [];
+    this.powerups = [];
+    this.particles = [];
+    this.fallingSuddenBlocks = [];
+    this.softMeshes.clear();
+    this.clearGroup(this.dynamicGroup);
+    this.clearGroup(this.mapGroup);
+    this.suddenDeathOrder = [];
+    this.suddenDeathTimer = 0;
+    this.suddenDeathAnnounced = false;
   }
 
   applyMapAtmosphere(world) {
@@ -1263,6 +1567,22 @@ export class BombArenaGame {
     }
   }
 
+  _disposeObj(obj) {
+    if (!obj) return;
+    obj.traverse?.((ch) => {
+      if (ch.geometry && typeof ch.geometry.dispose === 'function') ch.geometry.dispose();
+      if (ch.material) {
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        mats.forEach((m) => {
+          // Do not dispose shared cached sprite icon materials
+          if (m && !m._isSharedIconMat && typeof m.dispose === 'function') {
+            m.dispose();
+          }
+        });
+      }
+    });
+  }
+
   prepareSetup(player, world, mapId = null, options = null) {
     if (options) {
       if (options.mode) this.gameMode = options.mode === 'team' ? 'team' : 'solo';
@@ -1271,6 +1591,7 @@ export class BombArenaGame {
       if (options.mySocketId) this.mySocketId = options.mySocketId;
     }
     const previewMap = (mapId === 'random' || !mapId) ? (this.currentMapId || 'sakura') : mapId;
+    // Always rebuild cleanly when soft blocks would otherwise be cleared from dynamicGroup
     this.buildMap(previewMap, options?.matchSeed ?? this.matchSeed);
     this.applyMapAtmosphere(world);
     this.phase = 'SETUP';
@@ -1287,12 +1608,14 @@ export class BombArenaGame {
       if (options.myTeam) this.myTeam = options.myTeam === 'blue' ? 'blue' : 'red';
       if (options.mySocketId) this.mySocketId = options.mySocketId;
     }
+    this.isAiAuthority = (typeof options?.isAiAuthority === 'boolean') ? options.isAiAuthority : true;
+    this.hasRemoteHumans = Boolean(options?.hasRemoteHumans);
     const seed = (options && typeof options.matchSeed === 'number')
       ? options.matchSeed
       : Math.floor(100000 + Math.random() * 899999);
     this._aiRngState = ((seed * 1664525) + 1013904223) >>> 0;
     const resolvedMap = (mapId === 'random')
-      ? ['sakura', 'desert', 'frost', 'volcano'][seed % 4]
+      ? ['sakura', 'desert', 'frost', 'harbor'][seed % 4]
       : (mapId || this.currentMapId || 'sakura');
     this.buildMap(resolvedMap, seed);
     this.applyMapAtmosphere(world);
@@ -1341,7 +1664,7 @@ export class BombArenaGame {
 
   syncRemotePlayerState(data) {
     if (!data || !data.id) return;
-    const ent = this.rivals.find(r => r.isHuman && r.id === data.id);
+    const ent = this.rivals.find(r => r.id === data.id && (r.isHuman || this.isAiAuthority === false));
     if (!ent || !ent.alive) return;
     if (typeof data.x === 'number' && typeof data.z === 'number') {
       const movedPos = (typeof ent.netTargetX !== 'number') || Math.hypot(data.x - ent.netTargetX, data.z - ent.netTargetZ) > 0.005;
@@ -1367,8 +1690,11 @@ export class BombArenaGame {
 
   syncRemoteBomb(data, lagSec = 0) {
     if (!data || !data.id) return;
-    const ent = this.rivals.find(r => r.isHuman && r.id === data.id);
+    const ent = this.rivals.find(r => r.id === data.id && (r.isHuman || this.isAiAuthority === false));
     if (!ent || !ent.alive) return;
+    if (typeof data.range === 'number' && data.range >= 1) {
+      ent.range = Math.min(6, Math.max(1, data.range));
+    }
     const overrideTile = (typeof data.gx === 'number' && typeof data.gz === 'number')
       ? { gx: data.gx, gz: data.gz }
       : null;
@@ -1378,7 +1704,7 @@ export class BombArenaGame {
   syncRemoteAction(data) {
     if (!data || !data.id || this.phase !== 'RUNNING') return;
     const all = this.getAllContestants();
-    const ent = this.rivals.find(r => r.isHuman && r.id === data.id);
+    const ent = this.rivals.find(r => r.id === data.id && (r.isHuman || this.isAiAuthority === false));
     if (data.type === 'respawn' && ent && !ent.eliminated) {
       ent.respawnTimer = 0;
       this.removeRespawnBeacon(ent);
@@ -1402,6 +1728,15 @@ export class BombArenaGame {
       return;
     }
     if (data.type === 'trap' && ent) {
+      if (data.shieldBroken) {
+        ent.shield = 0;
+        ent.invulnTimer = 2.0;
+        this.removeShieldVisual(ent);
+        this.attachInvulnHalo(ent);
+        if (ent.char) ent.char.showBubble('🛡️ ĐỠ ĐÒN!', true);
+        this.emitHUD();
+        return;
+      }
       const attacker = data.targetId ? all.find(c => c.id === data.targetId) : null;
       this.trapInWaterBubble(ent, attacker, true);
       return;
@@ -1414,17 +1749,19 @@ export class BombArenaGame {
     }
     if (data.type === 'pickup' && ent) {
       const idx = this.powerups.findIndex(pu => pu.gx === data.gx && pu.gz === data.gz);
+      const itemType = idx >= 0 ? this.powerups[idx].type : data.itemType;
       if (idx >= 0) {
         const pu = this.powerups[idx];
+        this._disposeObj(pu.mesh);
         this.dynamicGroup.remove(pu.mesh);
         this.powerups.splice(idx, 1);
-        if (pu.type === 'shield') { ent.shield = 1; this.attachShieldVisual(ent); }
-        else if (pu.type === 'bomb') ent.maxBombs = Math.min(6, ent.maxBombs + 1);
-        else if (pu.type === 'range') ent.range = Math.min(4, ent.range + 1);
-        else if (pu.type === 'speed') ent.speedLevel = Math.min(5, ent.speedLevel + 1);
-        else if (pu.type === 'kick') ent.canKick = true;
-        else if (pu.type === 'needle') ent.needles = Math.min(2, (ent.needles || 0) + 1);
       }
+      if (itemType === 'shield') { ent.shield = 1; this.attachShieldVisual(ent); }
+      else if (itemType === 'bomb') ent.maxBombs = Math.min(6, ent.maxBombs + 1);
+      else if (itemType === 'range') ent.range = Math.min(4, ent.range + 1);
+      else if (itemType === 'speed') ent.speedLevel = Math.min(5, ent.speedLevel + 1);
+      else if (itemType === 'kick') ent.canKick = true;
+      else if (itemType === 'needle') ent.needles = Math.min(2, (ent.needles || 0) + 1);
       return;
     }
     if (data.type === 'rescue' && data.targetId && ent) {
@@ -1459,6 +1796,31 @@ export class BombArenaGame {
         ent.char.showBubble('🌀 DỊCH CHUYỂN!', true);
       }
     }
+  }
+
+  /** Xử lý khi có người thoát giữa trận Đặt Bom: loại khỏi sân & kiểm tra điều kiện thắng luôn. */
+  handleRemotePlayerLeft(id, name) {
+    if (!id || this.phase !== 'RUNNING') return;
+    const ent = this.rivals.find((r) => r.isHuman && r.id === id);
+    if (!ent || ent.eliminated) return;
+    ent.eliminated = true;
+    ent.alive = false;
+    ent.lives = 0;
+    ent.trappedTimer = 0;
+    this.removeTeamRing(ent);
+    this.removeShieldVisual(ent);
+    this.removeInvulnHalo(ent);
+    this.removeRespawnBeacon(ent);
+    if (ent.char && ent.char.group) {
+      if (ent.bubbleMesh) {
+        this._disposeObj(ent.bubbleMesh);
+        ent.char.group.remove(ent.bubbleMesh);
+        ent.bubbleMesh = null;
+      }
+      ent.char.group.visible = false;
+    }
+    this.emitHUD();
+    this.checkWinCondition();
   }
 
   spawnContestants(player, options = {}) {
@@ -1781,8 +2143,13 @@ export class BombArenaGame {
   }
 
   completeRespawn(ent) {
-    const tile = ent.respawnBeacon ? { gx: ent.respawnBeacon.gx, gz: ent.respawnBeacon.gz } : this.pickSafeRespawnTile(ent);
+    let tile = ent.respawnBeacon ? { gx: ent.respawnBeacon.gx, gz: ent.respawnBeacon.gz } : this.pickSafeRespawnTile(ent);
     this.removeRespawnBeacon(ent);
+
+    // Safety: If Sudden Death dropped a hard wall onto the beacon during the 2.4s delay, pick a new safe tile!
+    if (!this.isInBounds(tile.gx, tile.gz) || this.grid[tile.gz][tile.gx] === 1) {
+      tile = this.pickSafeRespawnTile(ent);
+    }
 
     // Clear any soft block accidentally sitting on spawn tile
     if (this.grid[tile.gz][tile.gx] === 2) {
@@ -1814,14 +2181,13 @@ export class BombArenaGame {
       this.particles.push({ mesh: m, vx: Math.cos(a) * 3.0, vy: 3.6, vz: Math.sin(a) * 3.0, life: 0.55 });
     }
 
-    if (ent.isMe) {
+    if (ent.isMe || (!ent.isHuman && this.isAiAuthority && this.hasRemoteHumans)) {
       if (typeof this.onLocalAction === 'function') {
-        this.onLocalAction({ type: 'respawn', destX: pos.x, destZ: pos.z });
+        this.onLocalAction({ entityId: ent.isMe ? undefined : ent.id, type: 'respawn', destX: pos.x, destZ: pos.z });
       }
+    }
+    if (ent.isMe) {
       if (typeof this.onAudio === 'function') this.onAudio('powerup');
-      if (typeof this.onToast === 'function') {
-        this.onToast(`✨ Bạn đã hồi sinh! (Còn ${ent.lives} ❤️ • Miễn sát thương 3 giây!)`, 2800);
-      }
     }
     this.emitHUD();
   }
@@ -1886,15 +2252,31 @@ export class BombArenaGame {
 
     const vx = (dx / len) * spd * delta;
     const vz = (dz / len) * spd * delta;
-    const r = TILE * 0.34;
+    const r = TILE * 0.27;
     const halfW = (COLS * TILE) / 2 - 0.1;
     const halfH = (ROWS * TILE) / 2 - 0.1;
+
+    const isBombAllowingEscape = (gx, gz, testX, testZ) => {
+      for (const b of this.bombs) {
+        if (b.gx !== gx || b.gz !== gz) continue;
+        if (b.passThroughIds && b.passThroughIds.has(ent.id)) return true;
+        const bw = this.gridToWorld(b.gx, b.gz);
+        const halfBox = TILE * 0.5 + r;
+        const currentlyOverlapping = Math.abs(ent.x - bw.x) < halfBox && Math.abs(ent.z - bw.z) < halfBox;
+        if (currentlyOverlapping && Math.hypot(testX - bw.x, testZ - bw.z) > Math.hypot(ent.x - bw.x, ent.z - bw.z) + 0.0001) {
+          return true;
+        }
+        return false;
+      }
+      return true;
+    };
 
     const canOccupy = (nx, nz) => {
       for (const [cx, cz] of [[nx - r, nz - r], [nx + r, nz - r], [nx - r, nz + r], [nx + r, nz + r]]) {
         if (Math.abs(cx) > halfW || Math.abs(cz) > halfH) return false;
         const g = this.worldToGrid(cx, cz);
-        if (this.isTileBlockedFor(g.gx, g.gz, ent)) return false;
+        if (!this.isInBounds(g.gx, g.gz) || this.grid[g.gz][g.gx] !== 0) return false;
+        if (!isBombAllowingEscape(g.gx, g.gz, nx, nz)) return false;
       }
       return true;
     };
@@ -1904,19 +2286,47 @@ export class BombArenaGame {
       nx += vx; nz += vz; moved = true;
     } else {
       if (Math.abs(vx) > 0.0001) {
-        if (canOccupy(nx + vx, nz)) { nx += vx; moved = true; }
-        else {
+        if (canOccupy(nx + vx, nz)) {
+          nx += vx;
+          moved = true;
+        } else {
+          // Smart Boom-style corner slide toward nearest open row lane
           const curG = this.worldToGrid(nx, nz);
-          const slide = Math.sign(this.gridToWorld(curG.gx, curG.gz).z - nz);
-          if (slide !== 0 && canOccupy(nx, nz + slide * Math.abs(vx) * 0.85)) { nz += slide * Math.abs(vx) * 0.85; moved = true; }
+          const stepDist = Math.abs(vx);
+          const curCenterZ = this.gridToWorld(curG.gx, curG.gz).z;
+          let slideDir = Math.sign(curCenterZ - nz);
+          if (slideDir === 0) {
+            const lookGx = curG.gx + Math.sign(vx);
+            const upOpen = this.isInBounds(lookGx, curG.gz - 1) && !this.isTileBlockedFor(lookGx, curG.gz - 1, ent);
+            const dnOpen = this.isInBounds(lookGx, curG.gz + 1) && !this.isTileBlockedFor(lookGx, curG.gz + 1, ent);
+            if (upOpen !== dnOpen) slideDir = upOpen ? -1 : 1;
+          }
+          if (slideDir !== 0 && canOccupy(nx, nz + slideDir * stepDist)) {
+            nz += slideDir * stepDist;
+            moved = true;
+          }
         }
       }
       if (Math.abs(vz) > 0.0001) {
-        if (canOccupy(nx, nz + vz)) { nz += vz; moved = true; }
-        else {
+        if (canOccupy(nx, nz + vz)) {
+          nz += vz;
+          moved = true;
+        } else {
+          // Smart Boom-style corner slide toward nearest open column lane
           const curG = this.worldToGrid(nx, nz);
-          const slide = Math.sign(this.gridToWorld(curG.gx, curG.gz).x - nx);
-          if (slide !== 0 && canOccupy(nx + slide * Math.abs(vz) * 0.85, nz)) { nx += slide * Math.abs(vz) * 0.85; moved = true; }
+          const stepDist = Math.abs(vz);
+          const curCenterX = this.gridToWorld(curG.gx, curG.gz).x;
+          let slideDir = Math.sign(curCenterX - nx);
+          if (slideDir === 0) {
+            const lookGz = curG.gz + Math.sign(vz);
+            const leftOpen = this.isInBounds(curG.gx - 1, lookGz) && !this.isTileBlockedFor(curG.gx - 1, lookGz, ent);
+            const rightOpen = this.isInBounds(curG.gx + 1, lookGz) && !this.isTileBlockedFor(curG.gx + 1, lookGz, ent);
+            if (leftOpen !== rightOpen) slideDir = leftOpen ? -1 : 1;
+          }
+          if (slideDir !== 0 && canOccupy(nx + slideDir * stepDist, nz)) {
+            nx += slideDir * stepDist;
+            moved = true;
+          }
         }
       }
     }
@@ -1924,10 +2334,13 @@ export class BombArenaGame {
     ent.x = nx;
     ent.z = nz;
 
+    const clearMargin = TILE * 0.5 + r + 0.04;
     for (const b of this.bombs) {
       if (b.passThroughIds && b.passThroughIds.has(ent.id)) {
         const bw = this.gridToWorld(b.gx, b.gz);
-        if (Math.hypot(ent.x - bw.x, ent.z - bw.z) > TILE * 0.78) b.passThroughIds.delete(ent.id);
+        if (Math.abs(ent.x - bw.x) > clearMargin || Math.abs(ent.z - bw.z) > clearMargin) {
+          b.passThroughIds.delete(ent.id);
+        }
       }
     }
 
@@ -1941,7 +2354,7 @@ export class BombArenaGame {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         ent.char.group.rotation.y += diff * 0.28;
-        ent.char.targetRotation = ent.char.group.rotation.y;
+        ent.char.targetRot = ent.char.group.rotation.y;
 
         // Visible emerald speed trail puffs behind feet when speedLevel >= 2!
         if (!isTrapped && ent.speedLevel >= 2 && Math.random() < 0.35) {
@@ -1965,7 +2378,7 @@ export class BombArenaGame {
 
   // Interactive Map Tiles:
   // - Desert Wind Boost Pads (⚡): auto-trigger speed boost when stepping on them
-  // - Sakura/Volcano Teleport Pads (🌀): OPT-IN! Humans press [E] / click button when standing on pad (no accidental teleports!)
+  // - Sakura/Harbor Teleport Pads (🌀): OPT-IN! Humans press [E] / click button when standing on pad (no accidental teleports!)
   getStandingTeleportPad(ent) {
     if (!ent || !ent.alive || ent.trappedTimer > 0 || (ent.teleportCooldown || 0) > 0) return null;
     if (!this.specialTiles || this.specialTiles.length === 0) return null;
@@ -1983,14 +2396,15 @@ export class BombArenaGame {
     if (this.phase !== 'RUNNING' || !ent) return false;
     const st = this.getStandingTeleportPad(ent);
     if (!st) {
-      if (ent.isMe && typeof this.onToast === 'function') {
-        if ((ent.teleportCooldown || 0) > 0) {
-          this.onToast(`⏳ Cổng Dịch Chuyển đang hồi (${ent.teleportCooldown.toFixed(1)}s)...`, 1400);
-        } else {
-          this.onToast('🌀 Hãy đứng lên ô Cổng Dịch Chuyển (🌀) rồi bấm [E] để dịch chuyển!', 2000);
-        }
-      }
       return false;
+    }
+
+    // Safety: Prevent teleporting into a Sudden Death hard stone wall!
+    if (!this.isInBounds(st.targetGx, st.targetGz) || this.grid[st.targetGz][st.targetGx] === 1) {
+      return false;
+    }
+    if (this.grid[st.targetGz][st.targetGx] === 2) {
+      this.destroySoftBlock(st.targetGx, st.targetGz, null);
     }
 
     const dest = this.gridToWorld(st.targetGx, st.targetGz);
@@ -2012,7 +2426,6 @@ export class BombArenaGame {
     }
     if (ent.isMe) {
       if (typeof this.onAudio === 'function') this.onAudio('powerup');
-      if (typeof this.onToast === 'function') this.onToast('🌀 Đã dịch chuyển sang bờ đối diện!', 1800);
       if (typeof this.onLocalAction === 'function') {
         this.onLocalAction({ type: 'teleport', destX: dest.x, destZ: dest.z });
       }
@@ -2028,9 +2441,8 @@ export class BombArenaGame {
       if (st.gx !== g.gx || st.gz !== g.gz) continue;
       if (st.type === 'boost' && ent.boostTimer <= 0.3) {
         ent.boostTimer = 1.8;
-        if (ent.char) ent.char.showBubble('⚡ TĂNG TỐC!', true);
+        if (ent.char) ent.char.showBubble('⚡', true);
         if (ent.isMe && typeof this.onAudio === 'function') this.onAudio('powerup');
-        if (ent.isMe && typeof this.onToast === 'function') this.onToast('⚡ Gió Cát Tăng Tốc +42% trong 1.8 giây!', 1800);
         return;
       }
     }
@@ -2057,9 +2469,6 @@ export class BombArenaGame {
       this.particles.push({ mesh: pm, vx: Math.cos(a) * 3.4, vy: 3.0, vz: Math.sin(a) * 3.4, life: 0.5 });
     }
     if (typeof this.onAudio === 'function') this.onAudio('powerup');
-    if (ent.isMe && typeof this.onToast === 'function') {
-      this.onToast(`📌 Đã dùng Kim Châm tự phá bóng nước thoát hiểm! (Còn ${ent.needles} kim)`, 2600);
-    }
     if (ent.isMe && !fromRemote && typeof this.onLocalAction === 'function') {
       this.onLocalAction({ type: 'needle' });
     }
@@ -2088,17 +2497,15 @@ export class BombArenaGame {
     bombGroup.position.set(x, 0, z);
 
     const isFrost = this.currentMapId === 'frost';
-    const isVolc = this.currentMapId === 'volcano';
+    const isHarbor = this.currentMapId === 'harbor';
     const isDesert = this.currentMapId === 'desert';
-    const orbColor = isFrost ? 0x0284c7 : (isVolc ? 0x9a3412 : (isDesert ? 0xb45309 : 0x1e293b));
+    const orbColor = isFrost ? 0x0284c7 : (isHarbor ? 0x0ea5e9 : (isDesert ? 0xb45309 : 0x1e293b));
     const orb = new THREE.Mesh(
       new THREE.SphereGeometry(0.46, 14, 12),
       new THREE.MeshStandardMaterial({
         color: orbColor,
-        emissive: isVolc ? 0xea580c : 0x000000,
-        emissiveIntensity: isVolc ? 0.55 : 0,
-        roughness: 0.28,
-        metalness: 0.28
+        roughness: isHarbor ? 0.18 : 0.28,
+        metalness: 0.22
       })
     );
     orb.position.y = 0.46;
@@ -2112,13 +2519,13 @@ export class BombArenaGame {
 
     const spark = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.16, 0),
-      new THREE.MeshBasicMaterial({ color: isFrost ? 0x38bdf8 : (isVolc ? 0xfde047 : 0xff5722) })
+      new THREE.MeshBasicMaterial({ color: (isFrost || isHarbor) ? 0x38bdf8 : 0xff5722 })
     );
     spark.position.y = 1.12;
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.48, 0.64, 22),
-      new THREE.MeshBasicMaterial({ color: isFrost ? 0x38bdf8 : 0xef4444, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: (isFrost || isHarbor) ? 0x38bdf8 : 0xef4444, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.04;
@@ -2128,7 +2535,7 @@ export class BombArenaGame {
     // Visual Ground Cross Blast Preview (+): clearly shows exact blast range (1..4 tiles each direction!)
     const previewGroup = new THREE.Group();
     const previewMat = new THREE.MeshBasicMaterial({
-      color: isFrost ? 0x38bdf8 : 0xf97316,
+      color: (isFrost || isHarbor) ? 0x38bdf8 : 0xf97316,
       transparent: true,
       opacity: 0.34,
       side: THREE.DoubleSide
@@ -2152,8 +2559,9 @@ export class BombArenaGame {
     this.dynamicGroup.add(bombGroup);
 
     const passThroughIds = new Set();
+    const ptBox = TILE * 0.5 + TILE * 0.27 + 0.02;
     for (const c of this.getAllContestants()) {
-      if (c.alive && Math.hypot(c.x - x, c.z - z) < TILE * 0.85) passThroughIds.add(c.id);
+      if (c.alive && Math.abs(c.x - x) < ptBox && Math.abs(c.z - z) < ptBox) passThroughIds.add(c.id);
     }
 
     ent.activeBombs++;
@@ -2165,8 +2573,14 @@ export class BombArenaGame {
     });
     if (ent.isMe) this.emitHUD();
     if (typeof this.onAudio === 'function') this.onAudio('place');
-    if (ent.isMe && !fromRemote && typeof this.onLocalBombPlaced === 'function') {
-      this.onLocalBombPlaced({ gx, gz });
+    const shouldBroadcastBomb = !fromRemote && (ent.isMe || (!ent.isHuman && this.isAiAuthority && this.hasRemoteHumans));
+    if (shouldBroadcastBomb && typeof this.onLocalBombPlaced === 'function') {
+      this.onLocalBombPlaced({
+        entityId: ent.isMe ? undefined : ent.id,
+        gx,
+        gz,
+        range: ent.range
+      });
     }
     return true;
   }
@@ -2176,7 +2590,10 @@ export class BombArenaGame {
     if (idx === -1) return;
     this.bombs.splice(idx, 1);
 
-    if (bomb.mesh) this.dynamicGroup.remove(bomb.mesh);
+    if (bomb.mesh) {
+      this._disposeObj(bomb.mesh);
+      this.dynamicGroup.remove(bomb.mesh);
+    }
     if (bomb.owner) {
       bomb.owner.activeBombs = Math.max(0, bomb.owner.activeBombs - 1);
       if (bomb.owner.isMe) this.emitHUD();
@@ -2241,6 +2658,7 @@ export class BombArenaGame {
     const key = `${gx},${gz}`;
     const mesh = this.softMeshes.get(key);
     if (mesh) {
+      this._disposeObj(mesh);
       this.dynamicGroup.remove(mesh);
       this.softMeshes.delete(key);
     }
@@ -2306,6 +2724,7 @@ export class BombArenaGame {
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const pu = this.powerups[i];
       if (Math.hypot(ent.x - pu.x, ent.z - pu.z) < TILE * 0.56) {
+        this._disposeObj(pu.mesh);
         this.dynamicGroup.remove(pu.mesh);
         this.powerups.splice(i, 1);
         ent.itemsPicked++;
@@ -2350,12 +2769,19 @@ export class BombArenaGame {
         }
 
         if (ent.char) ent.char.showBubble(pu.label, true);
-        if (ent.isMe) {
+        if (ent.isMe || (!ent.isHuman && this.isAiAuthority && this.hasRemoteHumans)) {
           if (typeof this.onLocalAction === 'function') {
-            this.onLocalAction({ type: 'pickup', gx: pu.gx, gz: pu.gz, itemType: pu.type });
+            this.onLocalAction({
+              entityId: ent.isMe ? undefined : ent.id,
+              type: 'pickup',
+              gx: pu.gx,
+              gz: pu.gz,
+              itemType: pu.type
+            });
           }
+        }
+        if (ent.isMe) {
           if (typeof this.onAudio === 'function') this.onAudio('powerup');
-          if (typeof this.onToast === 'function') this.onToast(detailToast, 2800);
           this.emitHUD();
         }
       }
@@ -2382,8 +2808,10 @@ export class BombArenaGame {
 
   trapInWaterBubble(ent, attacker, fromRemote = false) {
     if (!ent.alive || (!fromRemote && ent.invulnTimer > 0) || ent.trappedTimer > 0) return;
-    // Let remote human players' own client adjudicate their hit unless synced via network
-    if (ent.isHuman && !ent.isMe && !fromRemote) return;
+    // Remote humans adjudicate their own hits; non-host clients let Host adjudicate AI hits!
+    if (!fromRemote && ((ent.isHuman && !ent.isMe) || (!ent.isHuman && this.isAiAuthority === false))) return;
+
+    const shouldSync = !fromRemote && (ent.isMe || (!ent.isHuman && this.isAiAuthority && this.hasRemoteHumans));
 
     if (ent.shield > 0) {
       ent.shield = 0;
@@ -2391,11 +2819,13 @@ export class BombArenaGame {
       this.removeShieldVisual(ent);
       this.attachInvulnHalo(ent);
       if (ent.char) ent.char.showBubble('🛡️ ĐỠ ĐÒN!', true);
-      if (!fromRemote && ent.isMe && typeof this.onLocalAction === 'function') {
-        this.onLocalAction({ type: 'trap', targetId: attacker?.id || null });
-      }
-      if (ent.isMe && typeof this.onToast === 'function') {
-        this.onToast('🛡️ Khiên Bảo Vệ đã chặn cú nổ! Chạy mau!', 2400);
+      if (shouldSync && typeof this.onLocalAction === 'function') {
+        this.onLocalAction({
+          entityId: ent.isMe ? undefined : ent.id,
+          type: 'trap',
+          shieldBroken: true,
+          targetId: attacker?.id || null
+        });
       }
       this.emitHUD();
       return;
@@ -2403,8 +2833,13 @@ export class BombArenaGame {
 
     ent.trappedTimer = 3.2;
     ent.trappedBy = attacker;
-    if (!fromRemote && ent.isMe && typeof this.onLocalAction === 'function') {
-      this.onLocalAction({ type: 'trap', targetId: attacker?.id || null });
+    if (shouldSync && typeof this.onLocalAction === 'function') {
+      this.onLocalAction({
+        entityId: ent.isMe ? undefined : ent.id,
+        type: 'trap',
+        shieldBroken: false,
+        targetId: attacker?.id || null
+      });
     }
     if (ent.char && ent.char.group) {
       const bubble = new THREE.Mesh(
@@ -2414,15 +2849,8 @@ export class BombArenaGame {
       bubble.position.y = 0.82;
       ent.char.group.add(bubble);
       ent.bubbleMesh = bubble;
-      ent.char.showBubble('💦 CỨU!', true);
     }
 
-    if (ent.isMe && typeof this.onToast === 'function') {
-      const msg = (ent.needles || 0) > 0
-        ? '💦 Bạn bị bọc Bóng Nước! Bấm [Space] ngay để dùng 📌 Kim Châm tự thoát!'
-        : '💦 Bạn bị bọc Bóng Nước! Né đừng để đối thủ chạm vào!';
-      this.onToast(msg, 2800);
-    }
     if (ent.isMe) this.emitHUD();
   }
 
@@ -2450,23 +2878,22 @@ export class BombArenaGame {
       this.particles.push({ mesh: pm, vx: Math.cos(a) * 2.5, vy: 3.0 + Math.random() * 2.0, vz: Math.sin(a) * 2.5, life: 0.5 });
     }
     if (typeof this.onAudio === 'function') this.onAudio('powerup');
-    if (typeof this.onToast === 'function') {
-      this.onToast(`💚 ${rescuer.name} đã giải cứu đồng đội ${ent.name} khỏi bóng nước!`, 2400);
-    }
   }
 
   // Handle losing 1 life: triggers Respawn Beacon if lives > 0, or permanent elimination if lives === 0!
   popBubbleAndLoseLife(ent, killer = null, fromRemote = false) {
     if (!ent.alive) return;
-    if (ent.isHuman && !ent.isMe && !fromRemote) return;
+    if (!fromRemote && ((ent.isHuman && !ent.isMe) || (!ent.isHuman && this.isAiAuthority === false))) return;
     ent.alive = false;
     ent.trappedTimer = 0;
     ent.deaths++;
     if (!fromRemote) {
       ent.lives = Math.max(0, ent.lives - 1);
     }
-    if (!fromRemote && ent.isMe && typeof this.onLocalAction === 'function') {
+    const shouldSync = !fromRemote && (ent.isMe || (!ent.isHuman && this.isAiAuthority && this.hasRemoteHumans));
+    if (shouldSync && typeof this.onLocalAction === 'function') {
       this.onLocalAction({
+        entityId: ent.isMe ? undefined : ent.id,
         type: 'pop-life',
         lives: ent.lives,
         eliminated: ent.lives <= 0,
@@ -2475,6 +2902,7 @@ export class BombArenaGame {
     }
 
     if (ent.bubbleMesh && ent.char && ent.char.group) {
+      this._disposeObj(ent.bubbleMesh);
       ent.char.group.remove(ent.bubbleMesh);
       ent.bubbleMesh = null;
     }
@@ -2490,10 +2918,6 @@ export class BombArenaGame {
         killer.killStreak = 1;
       }
       killer.lastKillTime = this.animTime;
-      if (killer.killStreak >= 2 && typeof this.onToast === 'function') {
-        const streakLabel = killer.killStreak === 2 ? '🔥 DOUBLE KILL!' : '⚡ TRIPLE KILL — BẤT KHẢ CHIẾN BẠI!';
-        this.onToast(`${streakLabel} (${killer.name})`, 2600);
-      }
     }
 
     // Splash burst!
@@ -2513,26 +2937,8 @@ export class BombArenaGame {
       ent.respawnTimer = RESPAWN_DELAY;
       const safeTile = this.pickSafeRespawnTile(ent);
       this.spawnRespawnBeacon(ent, safeTile.gx, safeTile.gz);
-
-      if (typeof this.onToast === 'function') {
-        if (ent.isMe) {
-          this.onToast(`💦 Mất 1 mạng! Đang hồi sinh sau ${RESPAWN_DELAY.toFixed(1)}s... (Còn ${ent.lives} ❤️)`, 2400);
-        } else {
-          const byMe = killer && killer.isMe && !this.isSameTeam(killer, ent) ? ' (Bạn ghi +1 Hạ gục! 🔥)' : '';
-          this.onToast(`💦 ${ent.name} mất 1 mạng (còn ${ent.lives} ❤️)!${byMe}`, 2200);
-        }
-      }
     } else {
       ent.eliminated = true;
-      if (typeof this.onToast === 'function') {
-        if (ent.isMe) {
-          const teamNote = this.gameMode === 'team' ? ' Đang cổ vũ đồng đội!' : ' và rời trận đấu!';
-          this.onToast(`💥 Bạn đã hết cả 3 mạng${teamNote}`, 3200);
-        } else {
-          const byMe = killer && killer.isMe && !this.isSameTeam(killer, ent) ? ' (Bạn loại trực tiếp! 🏆)' : '';
-          this.onToast(`☠️ ${ent.name} đã hết mạng và bị loại!${byMe}`, 2800);
-        }
-      }
     }
 
     this.emitHUD();
@@ -2905,6 +3311,7 @@ export class BombArenaGame {
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const pu = this.powerups[i];
       if (pu.gx === tile.gx && pu.gz === tile.gz) {
+        this._disposeObj(pu.mesh);
         this.dynamicGroup.remove(pu.mesh);
         this.powerups.splice(i, 1);
       }
@@ -2963,16 +3370,26 @@ export class BombArenaGame {
     this.animTime += dt;
 
     // 1. Ambient Scenery Animations (Aurora waves, flames, Koi fish, cheering snowmen, petals/snow/rising embers!)
-    for (const ap of this.ambientParticles) {
-      ap.mesh.position.y -= ap.spdY * dt;
-      ap.mesh.position.x += (ap.driftX + Math.sin(this.animTime * 1.6 + ap.phase) * 0.5) * dt;
-      ap.mesh.rotation.x += dt * 1.4;
-      ap.mesh.rotation.y += dt * 1.1;
-      if (ap.spdY > 0 && ap.mesh.position.y < 0.1) {
-        ap.mesh.position.set((Math.random() - 0.5) * 34, 11 + Math.random() * 3, (Math.random() - 0.5) * 30);
-      } else if (ap.spdY < 0 && ap.mesh.position.y > 12.5) {
-        ap.mesh.position.set((Math.random() - 0.5) * 34, 0.3 + Math.random() * 1.5, (Math.random() - 0.5) * 30);
+    if (this.ambientPoints && this.ambientPointsMeta) {
+      const posAttr = this.ambientPoints.geometry.attributes.position;
+      const arr = posAttr.array;
+      const meta = this.ambientPointsMeta;
+      for (let i = 0; i < meta.length; i++) {
+        const ap = meta[i];
+        const idx = i * 3;
+        arr[idx + 1] -= ap.spdY * dt;
+        arr[idx] += (ap.driftX + Math.sin(this.animTime * 1.6 + ap.phase) * 0.5) * dt;
+        if (ap.spdY > 0 && arr[idx + 1] < 0.1) {
+          arr[idx] = (Math.random() - 0.5) * 34;
+          arr[idx + 1] = 11 + Math.random() * 3;
+          arr[idx + 2] = (Math.random() - 0.5) * 30;
+        } else if (ap.spdY < 0 && arr[idx + 1] > 12.5) {
+          arr[idx] = (Math.random() - 0.5) * 34;
+          arr[idx + 1] = 0.3 + Math.random() * 1.5;
+          arr[idx + 2] = (Math.random() - 0.5) * 30;
+        }
       }
+      posAttr.needsUpdate = true;
     }
     for (const prop of this.animatedProps) {
       if (prop.type === 'flame') {
@@ -3014,10 +3431,12 @@ export class BombArenaGame {
       }
     }
 
-    // 3. Bombs (including kicked sliding bombs!)
+    // 3. Bombs (including kicked sliding bombs! Two-pass safe detonation prevents chain-reaction splice crash!)
     const allForSlide = this.getAllContestants();
+    const bombsToDetonate = [];
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i];
+      if (!b) continue;
       b.fuse -= dt;
       if (b.sliding) {
         const slideSpeed = 10.5;
@@ -3050,7 +3469,10 @@ export class BombArenaGame {
       if (b.previewMat) {
         b.previewMat.opacity = (b.fuse < 0.85 ? 0.56 : 0.34) + Math.sin(this.animTime * (b.fuse < 0.85 ? 20 : 8)) * 0.14;
       }
-      if (b.fuse <= 0) this.detonateBomb(b);
+      if (b.fuse <= 0) bombsToDetonate.push(b);
+    }
+    for (const b of bombsToDetonate) {
+      if (this.bombs.includes(b)) this.detonateBomb(b);
     }
 
     // 4. Explosions & Hits
@@ -3076,6 +3498,7 @@ export class BombArenaGame {
         }
       }
       if (ex.life <= 0) {
+        this._disposeObj(ex.mesh);
         this.dynamicGroup.remove(ex.mesh);
         this.explosions.splice(i, 1);
       }
@@ -3094,6 +3517,7 @@ export class BombArenaGame {
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
       if (p.life <= 0 || p.mesh.position.y < -0.2) {
+        this._disposeObj(p.mesh);
         this.dynamicGroup.remove(p.mesh);
         this.particles.splice(i, 1);
       }
@@ -3102,13 +3526,17 @@ export class BombArenaGame {
     // 6. Respawn Timers, Invulnerability Halo & Water Bubbles
     for (const c of all) {
       if (c.eliminated) continue;
+      const isNetworkControlled = (c.isHuman && !c.isMe) || (!c.isHuman && this.isAiAuthority === false);
 
       if (!c.alive && c.respawnTimer > 0) {
         c.respawnTimer -= dt;
         if (c.respawnBeacon) {
           c.respawnBeacon.group.rotation.y += dt * 3.2;
         }
-        if (c.respawnTimer <= 0) {
+        // Only locally authoritative entities trigger completeRespawn (network entities wait for 'respawn' packet with 3.5s grace)
+        if (!isNetworkControlled && c.respawnTimer <= 0) {
+          this.completeRespawn(c);
+        } else if (isNetworkControlled && c.respawnTimer <= -3.5) {
           this.completeRespawn(c);
         }
         continue;
@@ -3126,29 +3554,40 @@ export class BombArenaGame {
       if (c.trappedTimer > 0) {
         c.trappedTimer -= dt;
         if (c.bubbleMesh) c.bubbleMesh.scale.setScalar(1.0 + Math.sin(this.animTime * 10) * 0.08);
-        for (const other of all) {
-          if (other !== c && other.alive && other.trappedTimer <= 0) {
-            if (Math.hypot(other.x - c.x, other.z - c.z) < TILE * 0.65) {
-              if (this.isSameTeam(other, c)) {
-                this.rescueFromBubble(c, other);
-              } else {
-                this.popBubbleAndLoseLife(c, other);
+        if (!isNetworkControlled) {
+          for (const other of all) {
+            if (other !== c && other.alive && other.trappedTimer <= 0) {
+              if (Math.hypot(other.x - c.x, other.z - c.z) < TILE * 0.65) {
+                if (this.isSameTeam(other, c)) {
+                  this.rescueFromBubble(c, other);
+                } else {
+                  this.popBubbleAndLoseLife(c, other);
+                }
+                break;
               }
-              break;
             }
           }
-        }
-        if (c.alive && c.trappedTimer <= 0) {
-          this.popBubbleAndLoseLife(c, c.trappedBy);
+          if (c.alive && c.trappedTimer <= 0) {
+            this.popBubbleAndLoseLife(c, c.trappedBy);
+          }
+        } else if (c.trappedTimer <= -1.8) {
+          // Failsafe cleanup if remote pop-life packet was dropped
+          c.trappedTimer = 0;
+          if (c.bubbleMesh && c.char && c.char.group) {
+            this._disposeObj(c.bubbleMesh);
+            c.char.group.remove(c.bubbleMesh);
+            c.bubbleMesh = null;
+          }
         }
       }
     }
 
-    // 6B. Smooth 60-144Hz exponential interpolation for remote human contestants (eliminates 15Hz choppiness!)
+    // 6B. Smooth 60-144Hz exponential interpolation for remote human contestants AND non-host AI bots!
     const netAlpha = 1 - Math.exp(-18 * dt);
     const nowMs = performance.now();
     for (const r of this.rivals) {
-      if (r.isHuman && r.alive && typeof r.netTargetX === 'number' && typeof r.netTargetZ === 'number') {
+      const isNetInterp = r.isHuman || this.isAiAuthority === false;
+      if (isNetInterp && r.alive && typeof r.netTargetX === 'number' && typeof r.netTargetZ === 'number') {
         r.x += (r.netTargetX - r.x) * netAlpha;
         r.z += (r.netTargetZ - r.z) * netAlpha;
         if (r.netMoving && Math.hypot(r.netTargetX - r.x, r.netTargetZ - r.z) < 0.025 && (nowMs - (r._lastNetAt || 0) > 180)) {
@@ -3169,7 +3608,7 @@ export class BombArenaGame {
       }
     }
 
-    // 6C. Broadcast local human player position at 20Hz only when changed (zero idle bandwidth waste!)
+    // 6C. Broadcast local human player position at 20Hz only when changed
     if (this.playerState && this.playerState.alive && typeof this.onLocalStateSync === 'function') {
       this._netSyncTimer += dt;
       if (this._netSyncTimer >= 0.05) {
@@ -3198,9 +3637,30 @@ export class BombArenaGame {
       }
     }
 
-    // 7. Smart AI
-    const dangerSet = this.computeDangerSet();
-    for (const r of this.rivals) this.updateAI(r, dt, dangerSet);
+    // 7. Host-Authoritative Smart AI (only Host simulates AI and syncs them at ~12Hz to all friends!)
+    if (this.isAiAuthority !== false) {
+      const dangerSet = this.computeDangerSet();
+      this._aiNetSyncTimer = (this._aiNetSyncTimer || 0) + dt;
+      const shouldBroadcastAi = this.hasRemoteHumans && typeof this.onLocalStateSync === 'function' && this._aiNetSyncTimer >= 0.085;
+      if (shouldBroadcastAi) this._aiNetSyncTimer = 0;
+
+      for (const r of this.rivals) {
+        if (!r.isHuman) {
+          this.updateAI(r, dt, dangerSet);
+          if (shouldBroadcastAi && r.alive) {
+            const rot = r.char && r.char.group ? r.char.group.rotation.y : 0;
+            this.onLocalStateSync({
+              entityId: r.id,
+              x: r.x,
+              z: r.z,
+              rot,
+              isMoving: !!(r.char && r.char.isMoving),
+              reliable: false
+            });
+          }
+        }
+      }
+    }
 
     // 8. Countdown Timer & Sudden Death Shrinking Ring (Final 45s!)
     if (this.suddenDeathWarning) {
@@ -3235,9 +3695,6 @@ export class BombArenaGame {
       if (!this.suddenDeathAnnounced) {
         this.suddenDeathAnnounced = true;
         this.scheduleNextSuddenDeathWarning();
-        if (typeof this.onToast === 'function') {
-          this.onToast('🔥 SUDDEN DEATH (45 giây cuối)! Tránh các ô viền đỏ-vàng sắp bị đá rơi lấp!', 3400);
-        }
         this.emitHUD();
       }
       this.suddenDeathTimer += dt;
@@ -3248,9 +3705,6 @@ export class BombArenaGame {
       }
     }
     if (Math.ceil(this.timeLeft) !== prevSec) {
-      if (Math.ceil(this.timeLeft) === 15 && typeof this.onToast === 'function') {
-        this.onToast('⚠️ Còn 15 giây cuối — Chốt hạ để giữ ngôi đầu!', 2400);
-      }
       this.emitHUD();
     }
     if (this.timeLeft <= 0) this.finishMatch();

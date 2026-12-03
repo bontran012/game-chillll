@@ -1,27 +1,20 @@
 import * as THREE from '/three/build/three.module.js';
+import { mergeStaticGroup } from './perf_utils.js';
 
 // =============================================================================
-// SKY SANCTUARY: FLOATING TEMPLE GARDENS (THIÊN ĐỈNH PARKOUR 3D)
-// Completely rebuilt from scratch (Studio Ghibli Laputa / Sky / Fall Guys vibe):
-//  - Dynamic altitude-reactive sky dome shader (Emerald Valley -> Golden Clouds -> Celestial Twilight)
-//  - Sea of drifting stylized clouds + distant floating islands with cascading waterfalls
-//  - Hand-crafted architectural & natural platforms (zero ugly raw blobs!):
-//      * Mossy Floating Sanctuary Islands with stone trim, cherry blossoms & glowing lanterns
-//      * Carved Marble Stepping Stones with jade/gold landing inlays
-//      * Moving Wind-Glider Sky Ferries (smoothly carry player!)
-//      * Rotating Ancient Windmill Bridges (smoothly rotate player!)
-//      * Springy Giant Lotus Blossom Bounce Pads (squash-and-stretch + pollen burst!)
-//      * Fragile Cloud-Crystal Tiles (shimmer -> crack -> shatter -> reform!)
-//      * Swirling Wind Updraft Columns (lift player gracefully skyward!)
-//      * Traditional Torii Gate Checkpoints with igniting golden lanterns
-//      * 15 Collectible Golden Sky Stars guiding the player's eye
-//      * Grand Summit Marble Sanctuary Pavilion & Swinging Golden Wind Bell (Y = 62m)
-//  - Pro-grade 3D Platformer Physics:
-//      * Mathematically verified jumps (every single gap comfortably reachable!)
-//      * Coyote Time (0.16s), Jump Buffering (0.16s), Variable Jump Height, Apex Hang Time
-//      * Double Jump with cloud burst ring + mid-air spin!
-//      * True 3D platform thickness (never teleports through ceilings!) + Ledge Forgiveness
-//      * High-contrast color-coded Drop Shadow Landing Reticle
+// SKY SANCTUARY: FLOATING TEMPLE GARDENS (THIÊN ĐỈNH PARKOUR 3D — 10 TẦNG)
+// Extended 10-Stage Sky Kingdom Expedition (0m -> 128m):
+//  - Classic Mechanics: Islands, Stepping Stones, Sky Bridges, Moving Gliders,
+//    Rotating Windmills, Lotus Bounce Pads, Crumble Crystals, Wind Updrafts
+//  - New Obby / Fall-Guys / Tower Mechanics:
+//    * Speed Boost Rings (Vòng Gió Tăng Tốc 3.0s)
+//    * Conveyor Sky-Belts (Forward Turbo, Reverse Treadmill & Sideways Drift)
+//    * Rotating Sweeper Arms (Chùy Quét Đẩy Lùi)
+//    * Bouncy Bumper Pillars (Trụ Nấm Đẩy Bật)
+//    * Blinking Ghost Tiles (Đá Ảo Ảnh Nhấp Nháy theo nhịp)
+//    * Sweeping Laser Barriers (Thanh Laser Quét dọc hành lang)
+//    * Low-Gravity Cosmic Moon Zone (Vùng Không Trọng Lực Tầng 9)
+//    * Risk vs Safe Split Route (Tầng 7: Đường An Toàn vs Đường Mạo Hiểm)
 // =============================================================================
 
 export class SkyParkourGame {
@@ -35,8 +28,13 @@ export class SkyParkourGame {
     this.group.visible = false;
     this.scene.add(this.group);
 
-    // Course Constants (Expanded 6-Stage Sky Kingdom: 0m -> 78m!)
-    this.SUMMIT_Y = 78.0;
+    this.staticGroup = new THREE.Group();
+    this.staticGroup.name = 'sky_parkour_static';
+    this.group.add(this.staticGroup);
+
+    // Course Constants (5-Biome 10-Stage Sky Kingdom: 0m -> 136m!)
+    this.SUMMIT_Y = 136.0;
+    this.TOTAL_CHECKPOINTS = 10;
 
     // Game State
     this.isActive = false;
@@ -45,6 +43,10 @@ export class SkyParkourGame {
     this.fallsCount = 0;
     this.currentCheckpointIndex = 0;
     this.isFinished = false;
+    this.isTimedOut = false;
+    this.timeLimitSec = 0; // 0 = không giới hạn (chế độ thường), >0 = giới hạn giây (Đại Hội Ngẫu Nhiên)
+    this.onPartyFinish = null;
+    this._partyNotified = false;
     this.highestAltitude = 0;
     this.starsCollected = 0;
 
@@ -67,15 +69,28 @@ export class SkyParkourGame {
       jumpHeld: false,
       spinAnimTimer: 0,
       activePlatform: null,
-      inUpdraft: false
+      inUpdraft: false,
+      speedBoostTimer: 0,
+      inLowGravity: false,
+      hitCooldown: 0
     };
 
     // World collections
     this.platforms = [];
     this.movingPlatforms = [];
     this.rotatingBridges = [];
+    this.seesaws = [];
+    this.pendulums = [];
+    this.windFans = [];
     this.bouncePads = [];
     this.crumbleTiles = [];
+    this.blinkingTiles = [];
+    this.conveyors = [];
+    this.sweepers = [];
+    this.bumpers = [];
+    this.lasers = [];
+    this.speedGates = [];
+    this.gravityZones = [];
     this.updrafts = [];
     this.checkpoints = [];
     this.stars = [];
@@ -86,16 +101,18 @@ export class SkyParkourGame {
     this.landingMarker = null;
     this.goldenBell = null;
     this.bellSwingTimer = 0;
+    this._puffGeo = new THREE.SphereGeometry(0.14, 6, 6);
 
     // Shared handcrafted material library
     this.initMaterials();
 
-    // Build entire expanded floating Sky Sanctuary world
+    // Build entire expanded 10-Stage floating Sky Sanctuary world
     this.buildSkyAndCloudSea();
     this.buildDistantVistaIslands();
     this.buildFloatingSkyLanterns();
-    this.build5StageCourse();
+    this.build10StageCourse();
     this.buildLandingMarker();
+    mergeStaticGroup(this.staticGroup, { disableShadowsOnMerged: false });
   }
 
   // =========================================================================
@@ -115,9 +132,9 @@ export class SkyParkourGame {
       lg.add(top);
 
       const angle = (i / 34) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = 24 + Math.random() * 44;
-      const startY = Math.random() * 88;
-      lg.position.set(Math.cos(angle) * dist, startY, -28 + Math.sin(angle) * dist);
+      const dist = 24 + Math.random() * 48;
+      const startY = Math.random() * 136;
+      lg.position.set(Math.cos(angle) * dist, startY, -90 + Math.sin(angle) * dist * 1.4);
       lg.userData = {
         riseSpeed: 0.45 + Math.random() * 0.55,
         swayPhase: Math.random() * Math.PI * 2,
@@ -241,7 +258,28 @@ export class SkyParkourGame {
       lotusGold: new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.55, roughness: 0.35 }),
       crystal: new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0ea5e9, emissiveIntensity: 0.42, transparent: true, opacity: 0.88, roughness: 0.15 }),
       crystalWarn: new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf97316, emissiveIntensity: 0.65, transparent: true, opacity: 0.9, roughness: 0.2 }),
-      rope: new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.9 })
+      rope: new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.9 }),
+      beltTrack: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 }),
+      beltChevron: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.3 }),
+      beltWarnChevron: new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 0.65, roughness: 0.3 }),
+      sweeperBar: new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.4, roughness: 0.35 }),
+      laserBeam: new THREE.MeshBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.88 }),
+      blinkSolid: new THREE.MeshStandardMaterial({ color: 0xa78bfa, emissive: 0x7c3aed, emissiveIntensity: 0.45, transparent: true, opacity: 0.92, roughness: 0.25 }),
+      blinkWarn: new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.75, transparent: true, opacity: 0.85, roughness: 0.25 }),
+      blinkGhost: new THREE.MeshStandardMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.18, roughness: 0.4 }),
+      bumperPink: new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xdb2777, emissiveIntensity: 0.35, roughness: 0.35 }),
+      speedCyan: new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide }),
+      // Multi-Biome Materials (Windmill Autumn, Stadium Terracotta, Twilight Citadel, Cosmic Starlight)
+      goldMoss: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.80, flatShading: true }),
+      sandstone: new THREE.MeshStandardMaterial({ color: 0xe7d3b0, roughness: 0.72 }),
+      stadiumTop: new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.55 }),
+      slateRock: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, flatShading: true }),
+      twilightTop: new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.62 }),
+      amethystTrim: new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 0.32, roughness: 0.35 }),
+      cosmicTop: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
+      seesawDeck: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.52 }),
+      dangerZone: new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.42, side: THREE.DoubleSide }),
+      windStreak: new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65 })
     };
   }
 
@@ -326,7 +364,10 @@ export class SkyParkourGame {
       { x: 42,  y: 24, z: -48, r: 11.0, hasWaterfall: true },
       { x: -46, y: 42, z: -64, r: 10.0, hasWaterfall: true },
       { x: 38,  y: 54, z: -22, r: 8.5, hasWaterfall: false },
-      { x: -24, y: 66, z: -92, r: 12.0, hasWaterfall: true }
+      { x: -24, y: 66, z: -92, r: 12.0, hasWaterfall: true },
+      { x: 36,  y: 86, z: -125, r: 10.5, hasWaterfall: true },
+      { x: -40, y: 106, z: -175, r: 11.5, hasWaterfall: true },
+      { x: 34,  y: 122, z: -225, r: 10.0, hasWaterfall: false }
     ];
 
     vistas.forEach((v) => {
@@ -355,7 +396,7 @@ export class SkyParkourGame {
         g.add(wf);
       }
 
-      this.group.add(g);
+      this.staticGroup.add(g);
     });
   }
 
@@ -411,33 +452,57 @@ export class SkyParkourGame {
     return glow;
   }
 
-  // A. Floating Mossy Sanctuary Island (Broad safe plazas & scenic checkpoints)
+  // A. Floating Sanctuary Island (Supports 5 Biome Themes: sakura | windmill | stadium | twilight | cosmic)
   createSanctuaryIsland(x, topY, z, radius = 3.8, opts = {}) {
+    const theme = opts.theme || 'sakura';
+    let underMat = this.mat.rockWarm;
+    let collarMat = this.mat.marbleTrim;
+    let topMat = opts.lightGrass ? this.mat.grassLight : this.mat.grass;
+    let inlayMat = this.mat.marble;
+    if (theme === 'windmill') {
+      topMat = this.mat.goldMoss;
+      collarMat = this.mat.sandstone;
+    } else if (theme === 'stadium') {
+      underMat = this.mat.slateRock;
+      topMat = this.mat.stadiumTop;
+      collarMat = this.mat.gold;
+    } else if (theme === 'twilight') {
+      underMat = this.mat.slateRock;
+      topMat = this.mat.twilightTop;
+      collarMat = this.mat.amethystTrim;
+      inlayMat = this.mat.marbleTrim;
+    } else if (theme === 'cosmic') {
+      underMat = this.mat.slateRock;
+      topMat = this.mat.cosmicTop;
+      collarMat = this.mat.gold;
+      inlayMat = this.mat.amethystTrim;
+    }
+
     const g = new THREE.Group();
     g.position.set(x, topY, z);
 
     // Sculpted rocky tapered underside
     const underH = radius * 1.45;
-    const under = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.96, underH, 8), this.mat.rockWarm);
+    const under = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.96, underH, 8), underMat);
     under.rotation.x = Math.PI;
     under.position.y = -0.55 - underH * 0.5;
     under.castShadow = true;
     g.add(under);
 
     // Stone collar band
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.0, radius * 0.94, 0.55, 10), this.mat.marbleTrim);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.0, radius * 0.94, 0.55, 10), collarMat);
     collar.position.y = -0.32;
     collar.receiveShadow = true;
     g.add(collar);
 
-    // Lush emerald top meadow
-    const grass = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.97, radius * 1.01, 0.26, 12), opts.lightGrass ? this.mat.grassLight : this.mat.grass);
+    // Top deck surface
+    const grass = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.97, radius * 1.01, 0.26, 12), topMat);
     grass.position.y = -0.09;
     grass.receiveShadow = true;
     g.add(grass);
 
     // Inlaid stone center medallion for crisp visual footing
-    const inlay = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.52, radius * 0.54, 0.05, 12), this.mat.marble);
+    const inlay = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.52, radius * 0.54, 0.05, 12), inlayMat);
     inlay.position.y = 0.02;
     inlay.receiveShadow = true;
     g.add(inlay);
@@ -459,7 +524,7 @@ export class SkyParkourGame {
       this.addStoneLantern(g, -radius * 0.65, 0.02, radius * 0.45, true);
     }
 
-    this.group.add(g);
+    this.staticGroup.add(g);
     this.platforms.push({
       shape: 'circle',
       x, z,
@@ -472,34 +537,41 @@ export class SkyParkourGame {
     return g;
   }
 
-  // B. Carved Marble Temple Stepping Stone (Crisp octagonal stone slab with glowing jade/gold ring)
-  createTempleStone(x, topY, z, radius = 1.9, accent = 'jade') {
+  // B. Carved Temple Stepping Stone (Supports biome themes: marble/stadium/twilight/cosmic!)
+  createTempleStone(x, topY, z, radius = 1.9, accent = 'jade', theme = 'sakura') {
     const g = new THREE.Group();
     g.position.set(x, topY, z);
 
+    let slabMat = this.mat.marble;
+    let underMat = this.mat.rockDark;
+    if (theme === 'stadium') { slabMat = this.mat.sandstone; underMat = this.mat.slateRock; }
+    else if (theme === 'twilight') { slabMat = this.mat.twilightTop; underMat = this.mat.slateRock; }
+    else if (theme === 'cosmic') { slabMat = this.mat.cosmicTop; underMat = this.mat.slateRock; }
+
     // Tapered floating stone core
-    const under = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.85, radius * 1.1, 8), this.mat.rockDark);
+    const under = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.85, radius * 1.1, 8), underMat);
     under.rotation.x = Math.PI;
     under.position.y = -0.35 - radius * 0.55;
     g.add(under);
 
-    // Carved marble slab
-    const slab = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.92, 0.42, 8), this.mat.marble);
+    // Carved slab
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.92, 0.42, 8), slabMat);
     slab.position.y = -0.21;
     slab.castShadow = true;
     slab.receiveShadow = true;
     g.add(slab);
 
     // Bright landing trim ring for instant depth perception
+    const trimMat = accent === 'gold' ? this.mat.gold : (accent === 'amethyst' ? this.mat.amethystTrim : this.mat.jade);
     const trimRing = new THREE.Mesh(
       new THREE.RingGeometry(radius * 0.64, radius * 0.78, 8),
-      accent === 'gold' ? this.mat.gold : this.mat.jade
+      trimMat
     );
     trimRing.rotation.x = -Math.PI / 2;
     trimRing.position.y = 0.015;
     g.add(trimRing);
 
-    this.group.add(g);
+    this.staticGroup.add(g);
     this.platforms.push({
       shape: 'circle',
       x, z,
@@ -565,7 +637,7 @@ export class SkyParkourGame {
       });
     });
 
-    this.group.add(g);
+    this.staticGroup.add(g);
     return g;
   }
 
@@ -911,152 +983,621 @@ export class SkyParkourGame {
     });
   }
 
+  // K. Conveyor Sky-Belt (Forward Turbo, Reverse Treadmill, or Sideways Drift!)
+  // pushMode: 'forward' | 'backward' | 'left' | 'right'
+  createConveyorBelt(x1, y1, z1, x2, y2, z2, width = 3.0, beltSpeed = 3.2, pushMode = 'forward') {
+    const start = new THREE.Vector3(x1, y1, z1);
+    const end = new THREE.Vector3(x2, y2, z2);
+    const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+    const dir = new THREE.Vector3().subVectors(end, start);
+    const flatLen = Math.hypot(dir.x, dir.z);
+    const yaw = Math.atan2(dir.x, dir.z);
+    const slopePitch = Math.atan2(dir.y, Math.max(0.01, flatLen));
+
+    const g = new THREE.Group();
+    g.position.copy(mid);
+    g.rotation.y = yaw;
+
+    // Frame deck
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.4, 0.34, flatLen + 0.6),
+      this.mat.marbleTrim
+    );
+    frame.position.y = -0.17;
+    frame.rotation.x = -slopePitch;
+    g.add(frame);
+
+    const track = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.08, flatLen + 0.3),
+      this.mat.beltTrack
+    );
+    track.position.y = -0.02;
+    track.rotation.x = -slopePitch;
+    g.add(track);
+
+    // Animated directional chevron strips on top of conveyor!
+    const chevMat = (pushMode === 'forward') ? this.mat.beltChevron : this.mat.beltWarnChevron;
+    const chevrons = [];
+    const count = Math.max(4, Math.floor(flatLen / 1.5));
+    const forwardVec = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const rightVec = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    let pushVec = forwardVec.clone();
+    let chevYaw = 0;
+    if (pushMode === 'backward') { pushVec.negate(); chevYaw = Math.PI; }
+    else if (pushMode === 'left') { pushVec = rightVec.clone().negate(); chevYaw = -Math.PI / 2; }
+    else if (pushMode === 'right') { pushVec = rightVec.clone(); chevYaw = Math.PI / 2; }
+
+    for (let i = 0; i < count; i++) {
+      const ch = new THREE.Mesh(new THREE.RingGeometry(width * 0.2, width * 0.34, 3), chevMat);
+      ch.rotation.x = -Math.PI / 2;
+      ch.rotation.z = chevYaw + Math.PI;
+      const frac = (i + 0.5) / count - 0.5;
+      ch.position.set(0, 0.04 + frac * dir.y, frac * flatLen);
+      g.add(ch);
+      chevrons.push({ mesh: ch, baseFrac: (i + 0.5) / count });
+    }
+    this.group.add(g);
+
+    // Register segmented OBB platforms along conveyor so slope elevation stays exact
+    const segs = Math.max(4, Math.round(flatLen / 1.1));
+    const segHalfD = (flatLen / segs) * 0.62;
+    for (let i = 0; i < segs; i++) {
+      const t = (i + 0.5) / segs;
+      const p = new THREE.Vector3().lerpVectors(start, end, t);
+      this.platforms.push({
+        shape: 'box',
+        x: p.x,
+        z: p.z,
+        halfW: width * 0.52,
+        halfD: segHalfD,
+        yaw,
+        topY: p.y,
+        bottomY: p.y - 0.65,
+        type: 'conveyor',
+        pushX: pushVec.x * beltSpeed,
+        pushZ: pushVec.z * beltSpeed
+      });
+    }
+
+    this.conveyors.push({ group: g, chevrons, flatLen, dy: dir.y, beltSpeed, pushMode });
+    return g;
+  }
+
+  // L. Rotating Sweeper Arm (Fall Guys padded spinning bar that knocks you back if hit!)
+  createSweeperArm(cx, baseY, cz, armRadius = 4.0, rotSpeed = 1.45, doubleArm = true) {
+    const g = new THREE.Group();
+    g.position.set(cx, baseY, cz);
+
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.68, 1.05, 10), this.mat.gold);
+    turret.position.y = 0.52;
+    g.add(turret);
+
+    const spinner = new THREE.Group();
+    spinner.position.y = 0.62;
+    const armCount = doubleArm ? 2 : 1;
+    for (let i = 0; i < armCount; i++) {
+      const barPivot = new THREE.Group();
+      barPivot.rotation.y = i * Math.PI;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, armRadius, 8), this.mat.sweeperBar);
+      beam.rotation.z = Math.PI / 2;
+      beam.position.x = armRadius * 0.5;
+      barPivot.add(beam);
+
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), this.mat.gold);
+      tip.position.x = armRadius;
+      barPivot.add(tip);
+      spinner.add(barPivot);
+    }
+    g.add(spinner);
+    this.group.add(g);
+
+    this.sweepers.push({
+      cx, baseY, cz, armRadius, rotSpeed, doubleArm, angle: 0, spinner
+    });
+  }
+
+  // M. Bouncy Bumper Pillar (Fall Guys spring mushroom bumper!)
+  createBumperPillar(x, baseY, z, radius = 0.85) {
+    const g = new THREE.Group();
+    g.position.set(x, baseY, z);
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.5, radius * 0.65, 1.05, 10), this.mat.marble);
+    stem.position.y = 0.52;
+    g.add(stem);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.92, 0.45, 12), this.mat.bumperPink);
+    cap.position.y = 1.08;
+    g.add(cap);
+
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.6, radius * 0.72, 0.16, 12), this.mat.gold);
+    crown.position.y = 1.35;
+    g.add(crown);
+
+    this.group.add(g);
+    this.bumpers.push({ x, baseY, z, radius, group: g, bounceTimer: 0 });
+  }
+
+  // N. Blinking Ghost Tile (Alternates Solid -> Warning Amber -> Transparent Ghost -> Solid!)
+  createBlinkingTile(x, topY, z, halfSize = 1.65, phaseOffset = 0, period = 3.8) {
+    const g = new THREE.Group();
+    g.position.set(x, topY, z);
+
+    const slabMat = this.mat.blinkSolid.clone();
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(halfSize * 1.08, halfSize * 0.88, 0.36, 6), slabMat);
+    slab.position.y = -0.18;
+    g.add(slab);
+
+    const rim = new THREE.Mesh(
+      new THREE.RingGeometry(halfSize * 0.75, halfSize * 0.95, 6),
+      new THREE.MeshBasicMaterial({ color: 0xe9d5ff, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+    );
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.y = 0.015;
+    g.add(rim);
+
+    this.group.add(g);
+    const tile = {
+      shape: 'circle',
+      x, z,
+      topY,
+      bottomY: topY - 0.6,
+      radius: halfSize * 1.05,
+      type: 'crumble', // Uses same solid toggle check cleanly!
+      isBlinking: true,
+      mesh: g,
+      slab,
+      slabMat,
+      basePos: new THREE.Vector3(x, topY, z),
+      phaseOffset,
+      period,
+      solid: true
+    };
+    this.platforms.push(tile);
+    this.blinkingTiles.push(tile);
+    return tile;
+  }
+
+  // O. Sweeping Laser Barrier (Oscillates smoothly along track at ankle/waist height!)
+  createLaserBar(x1, y, z1, x2, z2, barHalfW = 1.85, speed = 0.85, phase = 0) {
+    const g = new THREE.Group();
+    g.position.set(x1, y + 0.52, z1);
+
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, barHalfW * 2, 8), this.mat.laserBeam);
+    beam.rotation.z = Math.PI / 2;
+    g.add(beam);
+
+    [-barHalfW, barHalfW].forEach((ex) => {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), this.mat.gold);
+      cap.position.x = ex;
+      g.add(cap);
+    });
+
+    this.group.add(g);
+    this.lasers.push({
+      start: new THREE.Vector3(x1, y + 0.52, z1),
+      end: new THREE.Vector3(x2, y + 0.52, z2),
+      barHalfW,
+      speed,
+      phase,
+      group: g,
+      curPos: new THREE.Vector3(x1, y + 0.52, z1)
+    });
+  }
+
+  // P. Speed Boost Ring Gate (Grants 3.0s speed burst & restores Double Jump!)
+  createSpeedGate(x, y, z, yaw = 0, radius = 1.75, duration = 3.0) {
+    const g = new THREE.Group();
+    g.position.set(x, y + radius * 0.85, z);
+    g.rotation.y = yaw;
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.14, 8, 22), this.mat.speedCyan);
+    g.add(ring);
+
+    const inner = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.72, radius * 0.88, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+    );
+    g.add(inner);
+
+    this.group.add(g);
+    this.speedGates.push({
+      x, y: y + radius * 0.85, z, radius: radius + 0.45, duration, group: g, ring, cooldown: 0
+    });
+  }
+
+  // Q. Low-Gravity Cosmic Moon Zone (Reduces gravity smoothly for floaty moon jumps!)
+  createGravityZone(cx, baseY, cz, radius = 18.0, height = 22.0, gravScale = 0.56) {
+    const g = new THREE.Group();
+    g.position.set(cx, baseY, cz);
+
+    // Subtle glowing cosmic aura rings around zone boundary
+    const rings = [];
+    for (let i = 0; i < 3; i++) {
+      const r = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * (0.85 - i * 0.12), 0.10, 6, 36),
+        new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.42 })
+      );
+      r.rotation.x = Math.PI / 2;
+      r.position.y = 2.0 + i * 5.2;
+      g.add(r);
+      rings.push(r);
+    }
+    this.group.add(g);
+
+    this.gravityZones.push({
+      cx, baseY, cz, radius, height, gravScale, group: g, rings
+    });
+  }
+
+  // R. Dynamic Physics Seesaw Plank (Tilts toward player's weight along plank axis!)
+  createSeesawPlank(cx, baseY, cz, length = 6.4, width = 2.5, yaw = 0, maxAngleDeg = 18) {
+    const pivot = new THREE.Group();
+    pivot.position.set(cx, baseY, cz);
+    pivot.rotation.order = 'YXZ';
+    pivot.rotation.y = yaw;
+
+    // Fulcrum axle beam under center
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, width + 0.6, 10), this.mat.gold);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.y = -0.22;
+    pivot.add(axle);
+
+    // Striped seesaw plank deck
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.26, length), this.mat.seesawDeck);
+    deck.position.y = -0.13;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    pivot.add(deck);
+
+    // Crisp center line + end hazard markers for instant depth perception
+    const centerBar = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 0.04, 0.36), this.mat.marble);
+    centerBar.position.y = 0.01;
+    pivot.add(centerBar);
+    [-length * 0.44, length * 0.44].forEach((pz) => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(width * 0.85, 0.03, 0.38), this.mat.sweeperBar);
+      strip.position.set(0, 0.015, pz);
+      pivot.add(strip);
+    });
+
+    this.group.add(pivot);
+
+    const maxTilt = (maxAngleDeg * Math.PI) / 180;
+    const plat = {
+      shape: 'box',
+      x: cx,
+      z: cz,
+      topY: baseY,
+      bottomY: baseY - 0.8,
+      halfW: width * 0.52,
+      halfD: length * 0.50,
+      yaw,
+      type: 'seesaw',
+      mesh: pivot,
+      tiltAngle: 0,
+      targetTilt: 0,
+      maxTilt
+    };
+    this.platforms.push(plat);
+    this.seesaws.push(plat);
+    return plat;
+  }
+
+  // S. Swinging Giant Pendulum Hammer + Ground Danger-Zone Telegraphing!
+  createPendulumHammer(cx, floorY, cz, armLen = 4.6, speed = 2.0, phase = 0, yaw = 0) {
+    const g = new THREE.Group();
+    g.position.set(cx, floorY, cz);
+    g.rotation.y = yaw;
+
+    // Archway frame overhead
+    const postH = armLen + 0.65;
+    [-2.1, 2.1].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, postH, 8), this.mat.slateRock);
+      post.position.set(px, postH * 0.5, 0);
+      g.add(post);
+    });
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 0.28), this.mat.gold);
+    crossbar.position.y = postH;
+    g.add(crossbar);
+
+    // High-contrast Ground Danger Strip showing exact swing sweep path (Fall Guys telegraphing!)
+    const swingWidth = armLen * 1.65;
+    const dangerStrip = new THREE.Mesh(new THREE.PlaneGeometry(swingWidth, 1.35), this.mat.dangerZone);
+    dangerStrip.rotation.x = -Math.PI / 2;
+    dangerStrip.position.y = 0.04;
+    g.add(dangerStrip);
+
+    // Swinging Arm + Mallet Head
+    const pivot = new THREE.Group();
+    pivot.position.set(0, postH, 0);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, armLen, 6), this.mat.marbleTrim);
+    rod.position.y = -armLen * 0.5;
+    pivot.add(rod);
+
+    const mallet = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.35, 12), this.mat.sweeperBar);
+    mallet.rotation.x = Math.PI / 2;
+    mallet.position.y = -armLen + 0.2;
+    pivot.add(mallet);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.71, 0.71, 0.26, 12), this.mat.gold);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = -armLen + 0.2;
+    pivot.add(band);
+
+    g.add(pivot);
+    this.group.add(g);
+
+    this.pendulums.push({
+      cx, floorY, cz, yaw, armLen, speed, phase, maxSwing: 0.92,
+      group: g, pivot, mallet, headPos: new THREE.Vector3(cx, floorY + 0.85, cz)
+    });
+  }
+
+  // T. Pulsing Wind Fan Gust Turret (Blows wind across platform with pulsing blades + wind streaks!)
+  createWindFan(fx, fy, fz, dirX, dirZ, rangeLen = 9.0, halfW = 2.2, pushStrength = 5.2, cyclePeriod = 4.6) {
+    const dLen = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / dLen;
+    const nz = dirZ / dLen;
+    const yaw = Math.atan2(nx, nz);
+
+    const g = new THREE.Group();
+    g.position.set(fx, fy, fz);
+    g.rotation.y = yaw;
+
+    // Fan Housing Ring & Pedestal
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.95, 0.6, 8), this.mat.slateRock);
+    base.position.y = 0.3;
+    g.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.16, 8, 16), this.mat.gold);
+    ring.position.y = 1.45;
+    g.add(ring);
+
+    // Spinning 4-blade propeller
+    const blades = new THREE.Group();
+    blades.position.y = 1.45;
+    for (let i = 0; i < 4; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.0, 0.08), this.mat.marble);
+      const pivotB = new THREE.Group();
+      pivotB.rotation.z = (i * Math.PI) / 2;
+      blade.position.y = 0.52;
+      pivotB.add(blade);
+      blades.add(pivotB);
+    }
+    g.add(blades);
+
+    // Telegraphing Status Beacon on top of Fan Ring (turns Cyan when active, Amber right before gust!)
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), beaconMat);
+    beacon.position.y = 2.82;
+    g.add(beacon);
+
+    // Animated Wind Stream Lines stretching forward (+local Z)
+    const streaks = [];
+    for (let s = 0; s < 5; s++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.4), this.mat.windStreak);
+      st.position.set(((s % 3) - 1) * (halfW * 0.55), 0.75 + (s % 2) * 0.55, 1.2 + (s / 5) * (rangeLen - 1.2));
+      g.add(st);
+      streaks.push({ mesh: st, baseT: s / 5, xOff: st.position.x, yOff: st.position.y });
+    }
+    this.group.add(g);
+
+    this.windFans.push({
+      fx, fy, fz, nx, nz, rangeLen, halfW, pushStrength, cyclePeriod,
+      group: g, blades, beaconMat, streaks, blowing: true
+    });
+  }
+
   // =========================================================================
-  // 3. MATHEMATICALLY VERIFIED 5-STAGE SKY SANCTUARY COURSE (0m -> 62m)
-  // Every single jump gap is 2.0m-3.8m edge-to-edge & <= 1.6m vertical
-  // (Single jump reaches 5.2m horiz / 2.45m vert; Double jump reaches 8.4m / 4.2m!)
+  // 3. 5-BIOME KISHOTENKETSU 10-STAGE SKY KINGDOM COURSE (0m -> 136m)
   // =========================================================================
-  build5StageCourse() {
+  build10StageCourse() {
     // -----------------------------------------------------------------------
-    // STAGE 1: VƯỜN CỔNG ĐÁ — SUNLIT SANCTUARY START (Y: 0m -> 12m)
+    // BIOME 1: VƯỜN ANH ĐÀO & HOA SEN ('sakura' • Stages 1-2 • Y: 0m -> 26m)
     // -----------------------------------------------------------------------
-    this.createSanctuaryIsland(0, 0.0, 0, 4.6, { tree: true, blossom: true, treeAngle: 0.9, lantern: true });
+    this.createSanctuaryIsland(0, 0.0, 0, 4.6, { theme: 'sakura', tree: true, blossom: true, treeAngle: 0.9, lantern: true });
     this.createCheckpoint(0, 'Vườn Cổng Đá', 0, 0.0, 0, 0, Math.PI);
 
-    // Gentle carved stepping stones leading forward (-Z)
     this.createTempleStone(0, 1.0, -6.2, 2.0, 'jade');
     this.createSkyStar(0, 2.2, -6.2);
     this.createTempleStone(3.2, 2.2, -10.8, 1.9, 'jade');
     this.createTempleStone(0.8, 3.4, -15.6, 1.9, 'gold');
     this.createSkyStar(0.8, 4.6, -15.6);
 
-    // Scenic wooden rope sky bridge climbing from 3.6m -> 6.0m
     this.createSkyBridge(0.8, 3.6, -17.3, -3.5, 6.0, -24.2, 2.1);
-
-    // Mossy midpoint rest island
-    this.createSanctuaryIsland(-4.4, 6.2, -26.5, 2.9, { tree: true, blossom: false, treeAngle: 2.3 });
+    this.createSanctuaryIsland(-4.4, 6.2, -26.5, 2.9, { theme: 'sakura', tree: true, blossom: false, treeAngle: 2.3 });
     this.createSkyStar(-4.4, 7.6, -26.5);
 
-    // First Moving Wind-Glider Sky Ferry carrying player smoothly across to Stage 2
     this.createMovingGlider(-4.4, 7.2, -31.0, -4.4, 9.8, -37.2, 1.75, 0.65, 0);
     this.createSkyStar(-4.4, 10.2, -34.2);
-
-    // Stepping stone into Checkpoint 1
     this.createTempleStone(-4.4, 11.0, -41.2, 2.0, 'gold');
 
-    // -----------------------------------------------------------------------
-    // STAGE 2: THUNG LŨNG HOA SEN — LOTUS BLOSSOM GARDENS (Y: 12m -> 25m)
-    // -----------------------------------------------------------------------
-    this.createSanctuaryIsland(-4.4, 12.0, -47.2, 4.0, { tree: true, blossom: true, treeAngle: 2.5, lantern: true });
+    // Stage 2: Hoa Sen Bounce & Bumper Meadow (Y: 12m -> 25m)
+    this.createSanctuaryIsland(-4.4, 12.0, -47.2, 4.0, { theme: 'sakura', tree: true, blossom: true, treeAngle: 2.5, lantern: true });
     this.createCheckpoint(1, 'Cổng Hoa Anh Đào', -4.4, 12.0, -47.2, 0, Math.atan2(4.6, -4.3));
 
-    // Step onto Giant Lotus Bounce Pad #1 -> Launches effortlessly from 12.5m -> 19.8m (clears 18.2m with 1.6m margin!)
     this.createLotusBouncePad(0.2, 12.2, -51.5, 2.15, 19.5);
     this.createSkyStar(2.2, 17.6, -54.5);
 
-    // Broad landing island at 18.2m
-    this.createSanctuaryIsland(3.8, 18.2, -57.2, 3.2, { lightGrass: true, lantern: true });
+    this.createSanctuaryIsland(3.8, 18.2, -57.2, 3.4, { theme: 'sakura', lightGrass: true, lantern: true });
+    this.createBumperPillar(2.4, 18.2, -57.2, 0.75);
+    this.createBumperPillar(5.2, 18.2, -56.4, 0.75);
 
-    // Dual playful temple stepping stones curving right
     this.createTempleStone(8.6, 19.4, -59.5, 1.85, 'jade');
     this.createSkyStar(8.6, 20.6, -59.5);
     this.createTempleStone(12.2, 20.8, -55.8, 1.85, 'jade');
 
-    // Synchronized Moving Wind-Glider #2 gliding upward
     this.createMovingGlider(12.2, 21.8, -51.2, 12.2, 23.8, -44.2, 1.7, 0.68, 1.2);
     this.createSkyStar(12.2, 24.4, -47.6);
 
     // -----------------------------------------------------------------------
-    // STAGE 3: CỐI XAY GIÓ MÂY — WINDMILL & CRYSTAL STEPS (Y: 25m -> 38m)
+    // BIOME 2: THUNG LŨNG PHONG XA ('windmill' • Stages 3-4 • Y: 25m -> 51m)
     // -----------------------------------------------------------------------
-    this.createSanctuaryIsland(12.2, 25.0, -39.0, 4.0, { tree: true, blossom: false, treeAngle: -0.6, lantern: true });
-    this.createCheckpoint(2, 'Đài Hoa Sen', 12.2, 25.0, -39.0, Math.PI, 0);
+    this.createSanctuaryIsland(12.2, 25.0, -39.0, 4.0, { theme: 'windmill', tree: true, blossom: false, treeAngle: -0.6, lantern: true });
+    this.createCheckpoint(2, 'Thung Lũng Phong Xa', 12.2, 25.0, -39.0, Math.PI, 0);
 
-    // Gentle Rotating Ancient Windmill Bridge!
     this.createRotatingWindmill(12.2, 26.2, -30.5, 5.2, 1.75, 0.42);
     this.createSkyStar(12.2, 27.6, -30.5);
-
-    // Stepping stone off the windmill
     this.createTempleStone(6.5, 27.4, -26.8, 2.0, 'gold');
 
-    // Fragile Cloud-Crystal Trio (Exciting, fair, crisp visual shake!)
     this.createCrumbleCrystal(1.8, 28.6, -26.8, 1.55);
     this.createSkyStar(1.8, 29.8, -26.8);
     this.createCrumbleCrystal(-2.8, 29.8, -26.8, 1.55);
     this.createCrumbleCrystal(-7.2, 31.0, -24.8, 1.55);
     this.createSkyStar(-7.2, 32.2, -24.8);
 
-    // Wind Updraft Column! Step inside and float effortlessly from 31.2m up to 38.5m!
     this.createWindUpdraft(-11.2, 31.2, -22.2, 9.2, 2.15);
     this.createSkyStar(-11.2, 36.2, -22.2);
 
-    // -----------------------------------------------------------------------
-    // STAGE 4: ĐẢO PHA LÊ HOÀNG HÔN — TWILIGHT GLIDERS (Y: 38m -> 51m)
-    // -----------------------------------------------------------------------
-    this.createSanctuaryIsland(-11.2, 38.0, -15.5, 4.0, { tree: true, blossom: true, treeAngle: 2.6, lantern: true });
+    // Stage 4: Crosswind Conveyor + First Safe Seesaw Intro (Ki!)
+    this.createSanctuaryIsland(-11.2, 38.0, -15.5, 4.0, { theme: 'windmill', tree: true, blossom: false, treeAngle: 2.6, lantern: true });
     this.createCheckpoint(3, 'Tháp Gió Ngàn', -11.2, 38.0, -15.5, Math.PI * 0.5, Math.atan2(3.0, 1.3));
 
-    // Sky bridge heading inward toward the grand central spire
     this.createSkyBridge(-8.2, 38.2, -14.2, -2.0, 40.4, -10.5, 2.0);
     this.createTempleStone(0.0, 40.8, -9.2, 2.1, 'gold');
     this.createSkyStar(0.0, 42.2, -9.2);
 
-    // Moving Wind-Glider #3 (lateral sweep)
-    this.createMovingGlider(-3.5, 42.0, -4.5, 3.5, 43.4, -4.5, 1.7, 0.72, 0.5);
+    this.createConveyorBelt(-3.2, 42.0, -4.5, 3.6, 43.4, -4.5, 3.0, 2.4, 'right');
+    this.createSkyStar(0.2, 44.0, -4.5);
 
-    // Fragile Crystal + Lotus Super-Bounce Combo!
-    this.createCrumbleCrystal(3.5, 44.6, 0.2, 1.6);
+    this.createSeesawPlank(3.5, 44.4, 0.2, 5.4, 2.5, 0, 14);
     this.createSkyStar(3.5, 45.8, 0.2);
 
-    // Giant Lotus Bounce Pad #2 -> Launches effortlessly from 45.1m -> 52.6m (clears 51.0m with 1.6m margin!)
-    this.createLotusBouncePad(0.0, 44.8, 4.4, 2.2, 19.8);
-    this.createSkyStar(0.0, 50.2, 8.2);
+    this.createLotusBouncePad(0.0, 44.8, 4.8, 2.2, 19.8);
+    this.createSkyStar(0.0, 50.2, 8.4);
 
     // -----------------------------------------------------------------------
-    // STAGE 5: THIÊN ĐỈNH CHUÔNG VÀNG — CELESTIAL SUMMIT (Y: 51m -> 62m)
+    // BIOME 3: ĐẤU TRƯỜNG BÃO GIÓ ('stadium' • Stages 5-6 • Y: 51m -> 76m)
     // -----------------------------------------------------------------------
-    this.createSanctuaryIsland(0.0, 51.0, 10.6, 4.0, { tree: true, blossom: true, treeAngle: -0.9, lantern: true });
-    this.createCheckpoint(4, 'Cổng Hoàng Hôn', 0.0, 51.0, 10.6, Math.PI, Math.PI);
+    this.createSanctuaryIsland(0.0, 51.0, 10.6, 4.0, { theme: 'stadium', lantern: true });
+    this.createCheckpoint(4, 'Đấu Trường Hoàng Hôn', 0.0, 51.0, 10.6, Math.PI, Math.PI);
 
-    // Final exhilarating Rotating Windmill + Ascending Golden Marble Steps!
-    this.createRotatingWindmill(0.0, 52.4, 2.2, 4.8, 1.7, -0.46);
-    this.createSkyStar(0.0, 53.8, 2.2);
+    // Stage 5 (Shō): Twin Seesaws + Pendulum Hammer Bridge with Ground Danger Zone!
+    this.createSeesawPlank(0.0, 52.0, 2.2, 6.4, 2.5, 0, 18);
+    this.createSkyStar(0.0, 53.5, 2.2);
+    this.createSeesawPlank(0.0, 53.2, -6.2, 6.4, 2.5, 0, 18);
+    this.createSkyStar(0.0, 54.7, -6.2);
 
-    this.createTempleStone(0.0, 53.8, -5.8, 2.0, 'gold');
-    this.createMovingGlider(0.0, 55.0, -10.2, 0.0, 57.6, -15.8, 1.75, 0.72, 0.8);
-    this.createSkyStar(0.0, 57.8, -13.0);
+    this.createSkyBridge(0.0, 54.0, -11.5, 0.0, 55.8, -19.8, 3.0);
+    this.createPendulumHammer(0.0, 54.9, -15.6, 4.2, 1.9, 0.0, 0);
+    this.createSkyStar(0.0, 56.6, -15.6);
 
-    // Final Lotus Triumph Bounce to Stage 5/6 Checkpoint (Y = 62.0m, Z = -28.0) -> clears with generous headroom!
-    this.createLotusBouncePad(0.0, 58.2, -19.8, 2.2, 15.8);
-    this.createSkyStar(0.0, 62.6, -23.5);
+    this.createLotusBouncePad(0.0, 56.2, -23.0, 2.2, 19.2);
+    this.createSkyStar(0.0, 61.2, -26.5);
+
+    // Stage 6 (Ten + Ketsu): Speed Gate -> Turbo Laser Conveyor -> Sweeper + Wind Fan Stadium!
+    this.createSanctuaryIsland(0.0, 62.0, -30.5, 4.5, { theme: 'stadium', lantern: true });
+    this.createCheckpoint(5, 'Sân Vận Động Bão Gió', 0.0, 62.0, -30.5, 0, Math.PI);
+
+    this.createSpeedGate(0.0, 62.0, -34.5, 0, 1.85, 3.4);
+    this.createConveyorBelt(0.0, 63.0, -37.2, 0.0, 65.2, -48.2, 3.2, 3.4, 'forward');
+    this.createLaserBar(0.0, 64.1, -42.6, 0.0, -42.6, 1.65, 1.6, 0);
+    this.createSkyStar(0.0, 65.8, -42.6);
+
+    this.createSanctuaryIsland(0.0, 66.2, -55.0, 4.8, { theme: 'stadium', lantern: true });
+    this.createSweeperArm(0.0, 66.2, -55.0, 4.1, 1.35, true);
+    this.createBumperPillar(-3.2, 66.2, -57.2, 0.72);
+    this.createBumperPillar(3.2, 66.2, -57.2, 0.72);
+    this.createWindFan(-5.2, 66.2, -55.0, 1, 0, 10.2, 2.4, 4.6, 4.8);
+    this.createSkyStar(0.0, 68.5, -55.0);
+
+    this.createBlinkingTile(-3.2, 67.6, -62.0, 1.75, 0.0, 4.0);
+    this.createSkyStar(-3.2, 69.0, -62.0);
+    this.createBlinkingTile(0.0, 69.0, -66.5, 1.75, Math.PI, 4.0);
+    this.createSkyStar(0.0, 70.4, -66.5);
+
+    this.createWindUpdraft(0.0, 69.6, -71.8, 9.2, 2.3);
+    this.createSkyStar(0.0, 74.5, -71.8);
 
     // -----------------------------------------------------------------------
-    // STAGE 6 (NEW EXPANSION!): ĐỀN MÂY BẢY SẮC & THIÊN ĐỈNH (Y: 62m -> 78m)
+    // BIOME 4: THÀNH CỔ ẢO ẢNH ('twilight' • Stages 7-8 • Y: 76m -> 104m)
     // -----------------------------------------------------------------------
-    this.createSanctuaryIsland(0.0, 62.0, -28.0, 4.4, { lightGrass: true, tree: true, blossom: true, treeAngle: 2.3, lantern: true });
-    this.createCheckpoint(5, 'Đền Mây Bảy Sắc', 0.0, 62.0, -28.0, 0, Math.PI);
+    this.createSanctuaryIsland(0.0, 76.0, -78.5, 4.4, { theme: 'twilight', tree: true, blossom: true, treeAngle: -2.2, lantern: true });
+    this.createCheckpoint(6, 'Thành Cổ Ảo Ảnh', 0.0, 76.0, -78.5, 0, Math.PI);
 
-    // Rainbow Sky Stepping Stones curving forward (-Z)
-    this.createTempleStone(0.0, 63.2, -34.2, 2.0, 'gold');
-    this.createSkyStar(0.0, 64.5, -34.2);
-    this.createCrumbleCrystal(-3.4, 64.6, -38.8, 1.65);
-    this.createCrumbleCrystal(0.0, 66.0, -43.4, 1.65);
-    this.createSkyStar(0.0, 67.3, -43.4);
+    // LEFT BRANCH (SAFE PATH): Steady bridges + Wind Glider + Twilight Stones
+    this.createSkyBridge(-2.8, 76.6, -81.8, -8.0, 79.2, -88.5, 2.1);
+    this.createSanctuaryIsland(-8.5, 79.6, -91.8, 3.0, { theme: 'twilight', lantern: true });
+    this.createSkyStar(-8.5, 81.2, -91.8);
+    this.createMovingGlider(-8.5, 80.8, -96.5, -8.5, 84.8, -103.5, 1.85, 0.65, 0.4);
+    this.createTempleStone(-5.5, 86.4, -108.5, 2.1, 'amethyst', 'twilight');
+    this.createSkyStar(-5.5, 87.8, -108.5);
+    this.createTempleStone(-2.5, 88.2, -113.0, 2.1, 'amethyst', 'twilight');
 
-    // High-altitude Wind Updraft lifting effortlessly from 66.2m -> 73.5m!
-    this.createWindUpdraft(0.0, 66.2, -48.5, 8.8, 2.25);
-    this.createSkyStar(0.0, 71.0, -48.5);
+    // RIGHT BRANCH (RISKY SPEED PATH): Speed Ring -> Blinking -> Pendulum Plaza -> Super Bounce!
+    this.createTempleStone(4.6, 77.0, -81.8, 2.1, 'gold', 'twilight');
+    this.createSpeedGate(4.6, 77.0, -81.8, -0.35, 1.75, 3.6);
+    this.createBlinkingTile(7.8, 78.4, -86.8, 1.7, 0.3, 3.6);
+    this.createSkyStar(7.8, 79.8, -86.8);
+    this.createTempleStone(9.6, 79.8, -92.0, 2.4, 'gold', 'twilight');
+    this.createPendulumHammer(9.6, 79.8, -92.0, 3.8, 2.2, 0.8, Math.PI * 0.5);
+    this.createSkyStar(9.6, 81.5, -92.0);
+    this.createBlinkingTile(7.8, 81.2, -97.2, 1.7, Math.PI + 0.3, 3.6);
+    this.createLotusBouncePad(5.2, 82.0, -102.5, 2.25, 20.5);
+    this.createSkyStar(4.2, 87.6, -105.8);
+    this.createTempleStone(3.2, 88.2, -108.8, 2.2, 'gold', 'twilight');
+    this.createSkyStar(3.2, 89.6, -108.8);
 
-    // Final Golden Glider & Marble Steps into the Grand Summit Sanctuary!
-    this.createMovingGlider(0.0, 73.2, -53.2, 0.0, 75.6, -59.0, 1.85, 0.65, 0.3);
-    this.createSkyStar(0.0, 76.2, -56.0);
-    this.createTempleStone(0.0, 76.8, -63.4, 2.1, 'gold');
-    this.createSkyStar(0.0, 78.2, -63.4);
+    // Stage 8: Reverse Treadmill + Twin Lasers -> Crosswind Fan + Conveyor -> Windmill
+    this.createSanctuaryIsland(0.0, 90.0, -118.5, 4.4, { theme: 'twilight', lantern: true });
+    this.createCheckpoint(7, 'Hành Lang Laser', 0.0, 90.0, -118.5, 0, Math.PI);
 
-    // GRAND CELESTIAL SUMMIT PAVILION (Y = 78.0m, Z = -70.5)
-    this.buildGrandSummitPavilion(0.0, this.SUMMIT_Y, -70.5);
+    this.createConveyorBelt(0.0, 91.0, -124.0, 0.0, 92.4, -132.5, 3.2, 2.4, 'backward');
+    this.createLaserBar(0.0, 91.5, -125.5, 0.0, -128.2, 1.6, 1.35, 0.0);
+    this.createLaserBar(0.0, 92.0, -128.8, 0.0, -131.6, 1.6, 1.35, Math.PI);
+    this.createSkyStar(0.0, 93.4, -128.5);
 
-    // Ordered Course Waypoints for Smart Auto-Follow Camera (every bend & climb!)
+    this.createSanctuaryIsland(0.0, 93.2, -138.0, 3.6, { theme: 'twilight', lantern: true });
+    this.createBumperPillar(-1.9, 93.2, -138.0, 0.72);
+    this.createBumperPillar(1.9, 93.2, -138.0, 0.72);
+
+    this.createConveyorBelt(0.0, 94.4, -143.5, 0.0, 95.8, -151.5, 3.4, 2.4, 'left');
+    this.createWindFan(4.2, 95.0, -147.5, -1, 0, 8.5, 2.6, 3.8, 4.2);
+    this.createSkyStar(0.0, 96.4, -147.5);
+
+    this.createRotatingWindmill(0.0, 97.2, -159.5, 5.0, 1.75, 0.52);
+    this.createSkyStar(0.0, 98.8, -159.5);
+
+    this.createLotusBouncePad(0.0, 98.2, -167.8, 2.2, 19.2);
+    this.createSkyStar(0.0, 103.2, -171.0);
+
+    // -----------------------------------------------------------------------
+    // BIOME 5: CUNG TRĂNG & THIÊN ĐỈNH ('cosmic' • Stages 9-10 • Y: 104m -> 136m)
+    // -----------------------------------------------------------------------
+    this.createSanctuaryIsland(0.0, 104.0, -174.5, 4.4, { theme: 'cosmic', lantern: true });
+    this.createCheckpoint(8, 'Cổng Không Trọng Lực', 0.0, 104.0, -174.5, 0, Math.PI);
+
+    // Huge Low-Gravity Cosmic Dome spanning Stage 9!
+    this.createGravityZone(0.0, 103.5, -198.0, 28.0, 28.0, 0.54);
+
+    this.createTempleStone(-4.0, 107.2, -184.0, 2.05, 'gold', 'cosmic');
+    this.createSkyStar(-4.0, 108.8, -184.0);
+    this.createTempleStone(4.0, 110.5, -192.0, 2.05, 'amethyst', 'cosmic');
+    this.createSkyStar(4.0, 112.1, -192.0);
+    this.createSeesawPlank(0.0, 113.8, -200.5, 6.4, 2.6, 0, 16);
+    this.createSkyStar(0.0, 115.6, -200.5);
+
+    this.createMovingGlider(0.0, 115.6, -207.8, 0.0, 119.5, -216.0, 1.85, 0.65, 0.2);
+    this.createSkyStar(0.0, 120.2, -212.0);
+
+    // Stage 10 (Ketsu Finale): Celestial Gauntlet to Grand Summit (121m -> 136m)
+    this.createSanctuaryIsland(0.0, 121.0, -223.0, 4.5, { theme: 'cosmic', lantern: true });
+    this.createCheckpoint(9, 'Cung Trăng Ánh Bạc', 0.0, 121.0, -223.0, 0, Math.PI);
+
+    this.createSpeedGate(0.0, 121.0, -227.0, 0, 1.85, 3.2);
+    this.createBlinkingTile(0.0, 122.4, -230.5, 1.75, 0.0, 3.8);
+    this.createSkyStar(0.0, 123.8, -230.5);
+    this.createBlinkingTile(0.0, 124.0, -235.5, 1.75, Math.PI, 3.8);
+    this.createSkyStar(0.0, 125.4, -235.5);
+
+    this.createWindUpdraft(0.0, 124.8, -241.5, 12.2, 2.35);
+    this.createSkyStar(0.0, 130.0, -241.5);
+    this.createSkyStar(0.0, 134.5, -241.5);
+
+    this.createTempleStone(0.0, 134.8, -248.5, 2.25, 'gold', 'cosmic');
+    this.createSkyStar(0.0, 136.2, -248.5);
+
+    // GRAND CELESTIAL SUMMIT PAVILION (Y = 136.0m, Z = -257.0)
+    this.buildGrandSummitPavilion(0.0, this.SUMMIT_Y, -257.0);
+
+    // Ordered Course Waypoints for Smart Auto-Follow Camera (Stages 1 -> 10)
     this.courseWaypoints = [
       new THREE.Vector3(0.0, 0.0, 0.0),
       new THREE.Vector3(0.0, 1.0, -6.2),
@@ -1076,23 +1617,33 @@ export class SkyParkourGame {
       new THREE.Vector3(-11.2, 31.2, -22.2),
       new THREE.Vector3(-11.2, 38.0, -15.5),
       new THREE.Vector3(0.0, 40.8, -9.2),
-      new THREE.Vector3(3.5, 44.6, 0.2),
-      new THREE.Vector3(0.0, 44.8, 4.4),
+      new THREE.Vector3(3.5, 44.4, 0.2),
+      new THREE.Vector3(0.0, 44.8, 4.8),
       new THREE.Vector3(0.0, 51.0, 10.6),
-      new THREE.Vector3(0.0, 52.4, 2.2),
-      new THREE.Vector3(0.0, 53.8, -5.8),
-      new THREE.Vector3(0.0, 58.2, -19.8),
-      new THREE.Vector3(0.0, 62.0, -28.0),
-      new THREE.Vector3(0.0, 66.0, -43.4),
-      new THREE.Vector3(0.0, 73.2, -53.2),
-      new THREE.Vector3(0.0, 78.0, -70.5)
+      new THREE.Vector3(0.0, 52.0, 2.2),
+      new THREE.Vector3(0.0, 53.2, -6.2),
+      new THREE.Vector3(0.0, 54.9, -15.6),
+      new THREE.Vector3(0.0, 62.0, -30.5),
+      new THREE.Vector3(0.0, 64.2, -42.6),
+      new THREE.Vector3(0.0, 66.2, -55.0),
+      new THREE.Vector3(0.0, 69.6, -71.8),
+      new THREE.Vector3(0.0, 76.0, -78.5),
+      new THREE.Vector3(0.0, 82.0, -96.0),
+      new THREE.Vector3(0.0, 90.0, -118.5),
+      new THREE.Vector3(0.0, 93.2, -138.0),
+      new THREE.Vector3(0.0, 97.2, -159.5),
+      new THREE.Vector3(0.0, 104.0, -174.5),
+      new THREE.Vector3(0.0, 113.8, -200.5),
+      new THREE.Vector3(0.0, 121.0, -223.0),
+      new THREE.Vector3(0.0, 124.8, -241.5),
+      new THREE.Vector3(0.0, 136.0, -257.0)
     ];
   }
 
   buildGrandSummitPavilion(cx, topY, cz) {
     // Broad marble celestial sanctuary plaza
-    this.createSanctuaryIsland(cx, topY, cz, 6.6, { lightGrass: true, tree: true, blossom: true, treeAngle: 2.35 });
-    this.createCheckpoint(6, 'Thiên Đỉnh Chuông Vàng', cx, topY, cz + 2.8, 0);
+    this.createSanctuaryIsland(cx, topY, cz, 6.8, { theme: 'sakura', lightGrass: true, tree: true, blossom: true, treeAngle: 2.35 });
+    this.createCheckpoint(10, 'Thiên Đỉnh Chuông Vàng', cx, topY, cz + 2.8, 0);
 
     const shrine = new THREE.Group();
     shrine.position.set(cx, topY, cz - 1.2);
@@ -1204,8 +1755,8 @@ export class SkyParkourGame {
 
   onJumpReleased() {
     this.phys.jumpHeld = false;
-    // Variable Jump Height: releasing Space early cuts upward momentum cleanly
-    if (this.phys.vy > 4.2) {
+    // Variable Jump Height: ONLY cut upward momentum from a player jump (never from Lotus Bounce Pads or knockback!)
+    if (this.phys.fromJumpInput && this.phys.vy > 4.2) {
       this.phys.vy *= 0.56;
     }
   }
@@ -1227,14 +1778,26 @@ export class SkyParkourGame {
            Math.abs(localZ) <= (plat.halfD + padRadius);
   }
 
+  // Exact surface Y at (px, pz), accounting for tilting Seesaw planks!
+  getPlatformSurfaceY(px, pz, plat) {
+    if (plat.type === 'seesaw') {
+      const dx = px - plat.x;
+      const dz = pz - plat.z;
+      const localZ = dx * Math.sin(plat.yaw) + dz * Math.cos(plat.yaw);
+      return plat.topY - localZ * Math.sin(plat.tiltAngle);
+    }
+    return plat.topY;
+  }
+
   // Find highest solid platform strictly at or below maxCheckY (never teleports through ceilings!)
   findSupportingPlatform(px, pz, maxCheckY) {
     let best = null;
     let bestY = -9999;
     for (const plat of this.platforms) {
-      if (plat.topY <= maxCheckY && plat.topY > bestY) {
+      const surfY = this.getPlatformSurfaceY(px, pz, plat);
+      if (surfY <= maxCheckY && surfY > bestY) {
         if (this.isPointOverPlatform(px, pz, plat, 0.34)) {
-          bestY = plat.topY;
+          bestY = surfY;
           best = plat;
         }
       }
@@ -1244,12 +1807,14 @@ export class SkyParkourGame {
 
   // Main parkour character physics controller (called from main.js when in tower_parkour!)
   updatePlayerPhysics(delta, player, keys, camera) {
-    if (!this.isActive || !player || !player.group) return;
+    if (!this.isActive || this.isFinished || this.isTimedOut || !player || !player.group) return;
     const dt = Math.min(delta, 0.05);
     const pos = player.group.position;
     const p = this.phys;
+    if (p.hitCooldown > 0) p.hitCooldown = Math.max(0, p.hitCooldown - dt);
+    if (p.speedBoostTimer > 0) p.speedBoostTimer = Math.max(0, p.speedBoostTimer - dt);
 
-    // 1. Carry player smoothly if standing on a moving glider or rotating windmill!
+    // 1. Carry player smoothly on moving glider, rotating windmill, conveyor, or tilting seesaw!
     if (p.isGrounded && p.activePlatform) {
       const ap = p.activePlatform;
       if (ap.type === 'moving') {
@@ -1263,10 +1828,35 @@ export class SkyParkourGame {
         const c = Math.cos(-dAng), s = Math.sin(-dAng);
         pos.x = ap.bridge.cx + rx * c - rz * s;
         pos.z = ap.bridge.cz + rx * s + rz * c;
+      } else if (ap.type === 'conveyor') {
+        pos.x += ap.pushX * dt;
+        pos.z += ap.pushZ * dt;
+      } else if (ap.type === 'seesaw') {
+        const dx = pos.x - ap.x;
+        const dz = pos.z - ap.z;
+        const localZ = dx * Math.sin(ap.yaw) + dz * Math.cos(ap.yaw);
+        ap.targetTilt = THREE.MathUtils.clamp((localZ / ap.halfD) * ap.maxTilt, -ap.maxTilt, ap.maxTilt);
+        const slideMag = Math.sin(ap.tiltAngle) * 3.4 * dt;
+        pos.x += Math.sin(ap.yaw) * slideMag;
+        pos.z += Math.cos(ap.yaw) * slideMag;
       }
     }
 
-    // 2. Camera-relative horizontal movement input
+    // 1B. Apply Pulsing / Steady Wind Fan Gust Forces!
+    for (const wf of this.windFans) {
+      if (!wf.blowing) continue;
+      if (pos.y < wf.fy - 0.8 || pos.y > wf.fy + 3.2) continue;
+      const dx = pos.x - wf.fx;
+      const dz = pos.z - wf.fz;
+      const along = dx * wf.nx + dz * wf.nz;
+      const across = Math.abs(-dx * wf.nz + dz * wf.nx);
+      if (along >= 0.3 && along <= wf.rangeLen && across <= wf.halfW) {
+        pos.x += wf.nx * wf.pushStrength * dt;
+        pos.z += wf.nz * wf.pushStrength * dt;
+      }
+    }
+
+    // 2. Camera-relative horizontal movement input (supports Shift Sprint!)
     let inX = 0, inZ = 0;
     if (keys && (keys.forward || keys.backward || keys.left || keys.right)) {
       const camDir = new THREE.Vector3();
@@ -1284,13 +1874,16 @@ export class SkyParkourGame {
       if (len > 0.001) { inX /= len; inZ /= len; }
     }
 
-    const maxSpeed = 7.4;
+    const baseSpeed = (keys && keys.shift) ? 9.2 : 7.4;
+    const maxSpeed = (p.speedBoostTimer > 0) ? Math.max(baseSpeed + 3.2, 11.6) : baseSpeed;
     const accel = p.isGrounded ? 42.0 : 28.0; // Snappy ground + responsive air control!
     const decel = p.isGrounded ? 36.0 : 10.0;
 
     if (inX !== 0 || inZ !== 0) {
-      p.vx = THREE.MathUtils.lerp(p.vx, inX * maxSpeed, Math.min(1, accel * dt * 0.25));
-      p.vz = THREE.MathUtils.lerp(p.vz, inZ * maxSpeed, Math.min(1, accel * dt * 0.25));
+      // Preserve obstacle knockback momentum briefly even if player keeps holding WASD!
+      const ctrlScale = (p.hitCooldown > 0.35) ? 0.14 : 1.0;
+      p.vx = THREE.MathUtils.lerp(p.vx, inX * maxSpeed, Math.min(1, accel * dt * 0.25 * ctrlScale));
+      p.vz = THREE.MathUtils.lerp(p.vz, inZ * maxSpeed, Math.min(1, accel * dt * 0.25 * ctrlScale));
       player.isMoving = true;
 
       // Smooth character facing
@@ -1299,7 +1892,7 @@ export class SkyParkourGame {
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
       player.group.rotation.y += diff * Math.min(1, dt * 15);
-    } else {
+    } else if (p.hitCooldown <= 0.35) {
       const damp = Math.max(0, 1 - decel * dt * 0.3);
       p.vx *= damp;
       p.vz *= damp;
@@ -1311,6 +1904,7 @@ export class SkyParkourGame {
     if (p.isGrounded) {
       p.coyoteTimer = 0.16;
       p.jumpsUsed = 0;
+      p.fromJumpInput = false;
     } else {
       p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
     }
@@ -1321,8 +1915,8 @@ export class SkyParkourGame {
     // 4. Execute Jump (Ground / Coyote Jump OR Double Jump!)
     if (p.jumpBufferTimer > 0) {
       if (p.coyoteTimer > 0 && p.jumpsUsed === 0) {
-        // Crisp primary jump
         p.vy = 11.6;
+        p.fromJumpInput = true;
         p.isGrounded = false;
         p.activePlatform = null;
         p.coyoteTimer = 0;
@@ -1331,7 +1925,6 @@ export class SkyParkourGame {
         this.spawnPuffRing(pos.x, pos.y + 0.08, pos.z, 0xffffff);
         if (window.cozyAudio && window.cozyAudio.playJump) window.cozyAudio.playJump();
       } else if (p.jumpsUsed < p.maxJumps) {
-        // Exhilarating Double Jump with cloud burst + cute flip!
         p.vy = 10.6;
         p.isGrounded = false;
         p.activePlatform = null;
@@ -1343,7 +1936,7 @@ export class SkyParkourGame {
       }
     }
 
-    // 5. Wind Updraft Lift Check
+    // 5. Wind Updraft & Low-Gravity Cosmic Dome Checks
     p.inUpdraft = false;
     for (const up of this.updrafts) {
       const d = Math.hypot(pos.x - up.x, pos.z - up.z);
@@ -1351,18 +1944,139 @@ export class SkyParkourGame {
         p.inUpdraft = true;
         p.isGrounded = false;
         p.activePlatform = null;
-        p.jumpsUsed = Math.min(p.jumpsUsed, 1); // Restore double jump in updraft!
+        p.jumpsUsed = Math.min(p.jumpsUsed, 1);
         p.vy = THREE.MathUtils.lerp(p.vy, 7.2, Math.min(1, dt * 6.5));
         break;
       }
     }
 
-    // 6. Asymmetric Gravity (Apex Hang-Time + Snappy Fall)
+    let gravScale = 1.0;
+    const wasInLowGrav = p.inLowGravity;
+    p.inLowGravity = false;
+    for (const gz of this.gravityZones) {
+      const d = Math.hypot(pos.x - gz.cx, pos.z - gz.cz);
+      if (d <= gz.radius && pos.y >= gz.baseY - 1.0 && pos.y <= gz.baseY + gz.height) {
+        p.inLowGravity = true;
+        gravScale = gz.gravScale;
+        break;
+      }
+    }
+    // Clean HUD: no mid-jump text toast for low-gravity zone
+
+    // 6. Asymmetric Gravity (Apex Hang-Time + Snappy Fall, scaled by Moon Gravity)
     if (!p.isGrounded && !p.inUpdraft) {
-      let grav = -26.0;
-      if (Math.abs(p.vy) < 2.2) grav = -16.0;      // Heroic apex hang-time!
-      else if (p.vy < 0) grav = -34.0;             // Crisp non-floaty fall!
+      let grav = -26.0 * gravScale;
+      if (Math.abs(p.vy) < 2.2) grav = -16.0 * gravScale;
+      else if (p.vy < 0) grav = -34.0 * gravScale;
       p.vy = Math.max(-28.0, p.vy + grav * dt);
+    }
+
+    // 6B. Interactive Obstacles: Speed Gates, Sweeper Arms, Bumper Pillars & Laser Bars!
+    for (const sg of this.speedGates) {
+      if (sg.cooldown > 0) { sg.cooldown = Math.max(0, sg.cooldown - dt); continue; }
+      if (Math.hypot(pos.x - sg.x, pos.z - sg.z) <= sg.radius && Math.abs(pos.y + 0.8 - sg.y) <= sg.radius + 0.4) {
+        p.speedBoostTimer = Math.max(p.speedBoostTimer, sg.duration);
+        p.jumpsUsed = Math.min(p.jumpsUsed, 1);
+        sg.cooldown = 1.1;
+        this.spawnPuffRing(pos.x, pos.y + 0.6, pos.z, 0x22d3ee);
+        if (window.cozyAudio && window.cozyAudio.playWhoosh) window.cozyAudio.playWhoosh();
+      }
+    }
+
+    if (p.hitCooldown <= 0) {
+      // Bouncy Bumper Pillars
+      for (const bm of this.bumpers) {
+        const dx = pos.x - bm.x;
+        const dz = pos.z - bm.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < bm.radius + 0.42 && pos.y >= bm.baseY - 0.2 && pos.y <= bm.baseY + 1.45) {
+          const nx = dist > 0.01 ? dx / dist : 0;
+          const nz = dist > 0.01 ? dz / dist : 1;
+          p.vx = nx * 9.5;
+          p.vz = nz * 9.5;
+          p.vy = 6.2;
+          p.isGrounded = false;
+          p.activePlatform = null;
+          p.hitCooldown = 0.45;
+          bm.bounceTimer = 0.35;
+          this.spawnPuffRing(pos.x, pos.y + 0.3, pos.z, 0xf472b6);
+          if (window.cozyAudio && window.cozyAudio.playBounce) window.cozyAudio.playBounce();
+          break;
+        }
+      }
+    }
+
+    if (p.hitCooldown <= 0) {
+      // Rotating Sweeper Arms
+      for (const sw of this.sweepers) {
+        if (pos.y < sw.baseY - 0.1 || pos.y > sw.baseY + 0.95) continue;
+        const arms = sw.doubleArm ? 2 : 1;
+        let hit = false;
+        for (let i = 0; i < arms; i++) {
+          const ang = sw.angle + i * Math.PI;
+          const ux = Math.cos(ang), uz = -Math.sin(ang);
+          const rx = pos.x - sw.cx, rz = pos.z - sw.cz;
+          const proj = rx * ux + rz * uz;
+          if (proj >= 0.4 && proj <= sw.armRadius + 0.25) {
+            const perp = Math.abs(-rx * uz + rz * ux);
+            if (perp <= 0.55) {
+              // Tangential + outward knockback
+              const dirSign = sw.rotSpeed >= 0 ? 1 : -1;
+              const tx = -uz * dirSign, tz = ux * dirSign;
+              p.vx = (tx * 7.2) + ux * 2.5;
+              p.vz = (tz * 7.2) + uz * 2.5;
+              p.vy = 6.0;
+              p.isGrounded = false;
+              p.activePlatform = null;
+              p.hitCooldown = 0.65;
+              this.spawnPuffRing(pos.x, pos.y + 0.4, pos.z, 0xf43f5e);
+              if (window.cozyAudio && window.cozyAudio.playBounce) window.cozyAudio.playBounce();
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (hit) break;
+      }
+    }
+
+    if (p.hitCooldown <= 0) {
+      // Oscillating Laser Bars
+      for (const ls of this.lasers) {
+        if (Math.abs(pos.x - ls.curPos.x) <= ls.barHalfW + 0.28 &&
+            Math.abs(pos.z - ls.curPos.z) <= 0.42 &&
+            pos.y + 0.85 >= ls.curPos.y - 0.22 && pos.y <= ls.curPos.y + 0.32) {
+          p.vz = 7.6;
+          p.vy = 5.8;
+          p.isGrounded = false;
+          p.activePlatform = null;
+          p.hitCooldown = 0.65;
+          this.spawnPuffRing(pos.x, pos.y + 0.5, pos.z, 0xff3b5c);
+          if (window.cozyAudio && window.cozyAudio.playBounce) window.cozyAudio.playBounce();
+          break;
+        }
+      }
+    }
+
+    if (p.hitCooldown <= 0) {
+      // Swinging Giant Pendulum Hammers
+      for (const pm of this.pendulums) {
+        const d = pos.distanceTo(pm.headPos);
+        if (d < 1.25 || (Math.hypot(pos.x - pm.headPos.x, pos.z - pm.headPos.z) < 0.95 && Math.abs(pos.y + 0.5 - pm.headPos.y) < 1.05)) {
+          const awayX = pos.x - pm.cx;
+          const awayZ = pos.z - pm.cz;
+          const aLen = Math.hypot(awayX, awayZ) || 1;
+          p.vx = (awayX / aLen) * 6.5;
+          p.vz = (awayZ / aLen) * 6.5 + 4.0;
+          p.vy = 6.2;
+          p.isGrounded = false;
+          p.activePlatform = null;
+          p.hitCooldown = 0.7;
+          this.spawnPuffRing(pos.x, pos.y + 0.5, pos.z, 0xf43f5e);
+          if (window.cozyAudio && window.cozyAudio.playBounce) window.cozyAudio.playBounce();
+          break;
+        }
+      }
     }
 
     // 7. Integrate Position & Resolve Platform Landing + Ledge Forgiveness
@@ -1374,10 +2088,11 @@ export class SkyParkourGame {
     // Ledge Forgiveness: allow stepping up onto a lip within 0.48m when moving / descending
     const checkCeiling = Math.max(prevY, pos.y) + (p.vy <= 1.2 ? 0.48 : 0.12);
     const support = this.findSupportingPlatform(pos.x, pos.z, checkCeiling);
+    const supportY = support ? this.getPlatformSurfaceY(pos.x, pos.z, support) : -9999;
 
-    if (support && p.vy <= 0.6 && pos.y <= support.topY + 0.25 && prevY >= support.topY - 0.55) {
+    if (support && p.vy <= 0.6 && pos.y <= supportY + 0.28 && prevY >= supportY - 0.62) {
       // Land cleanly on platform!
-      pos.y = support.topY;
+      pos.y = supportY;
       p.vy = 0;
       p.isGrounded = true;
       p.activePlatform = support;
@@ -1385,18 +2100,16 @@ export class SkyParkourGame {
       // Lotus Bounce Pad Trigger!
       if (support.type === 'bounce') {
         p.vy = support.bounceVel;
+        p.fromJumpInput = false;
         p.isGrounded = false;
         p.activePlatform = null;
         p.jumpsUsed = 1; // Still allow an emergency mid-air double jump after bouncing!
         support.squashTimer = 0.45;
         this.spawnPuffRing(support.x, support.topY + 0.15, support.z, 0xfde047);
         if (window.cozyAudio && window.cozyAudio.playBounce) window.cozyAudio.playBounce();
-        if (window.game && window.game.showToast) {
-          window.game.showToast('🌸 BOING! Hoa Sen phóng bạn bay vút lên tầng mây!');
-        }
       }
-      // Fragile Cloud-Crystal Trigger!
-      else if (support.type === 'crumble' && support.state === 'solid') {
+      // Fragile Cloud-Crystal Trigger (only non-blinking crumble tiles!)
+      else if (support.type === 'crumble' && !support.isBlinking && support.state === 'solid') {
         support.state = 'shaking';
         support.timer = 0.85;
       }
@@ -1410,13 +2123,17 @@ export class SkyParkourGame {
     player.jumpVelocity = p.vy;
     player.floorY = pos.y;
 
-    // Cute double-jump mid-air spin visual on modelGroup
+    // Cute double-jump mid-air spin visual on modelGroup (flag externalPitchControl so CozyCharacter doesn't fight it!)
     if (player.modelGroup) {
       if (p.spinAnimTimer > 0) {
         p.spinAnimTimer = Math.max(0, p.spinAnimTimer - dt);
+        player.externalPitchControl = true;
         player.modelGroup.rotation.x = (1.0 - p.spinAnimTimer / 0.42) * Math.PI * 2;
-      } else if (!player.isFishing && !player.isSitting) {
-        player.modelGroup.rotation.x = THREE.MathUtils.lerp(player.modelGroup.rotation.x, 0, Math.min(1, dt * 12));
+      } else {
+        player.externalPitchControl = false;
+        if (!player.isFishing && !player.isSitting) {
+          player.modelGroup.rotation.x = THREE.MathUtils.lerp(player.modelGroup.rotation.x, 0, Math.min(1, dt * 12));
+        }
       }
     }
 
@@ -1440,10 +2157,16 @@ export class SkyParkourGame {
   update(delta, player) {
     if (!this.isActive || !player) return;
     const dt = Math.min(delta, 0.05);
-    this.animTime += dt;
+    // Synchronize moving platforms, lasers, pendulums, blinking tiles & sweepers across ALL friends via server clock!
+    const syncedMs = Date.now() + (window.game?.serverClockOffsetMs || 0);
+    this.animTime = (syncedMs % 3600000) / 1000;
 
     if (!this.isFinished) {
       this.gameTime += dt;
+      if (this.timeLimitSec > 0 && this.gameTime >= this.timeLimitSec) {
+        this.gameTime = this.timeLimitSec;
+        this.triggerTimeout(player);
+      }
     }
 
     // 1. Dynamic altitude-reactive sky palette!
@@ -1477,9 +2200,94 @@ export class SkyParkourGame {
     this.skyLanterns.forEach((lg) => {
       const ud = lg.userData;
       lg.position.y += ud.riseSpeed * dt;
-      if (lg.position.y > 92) lg.position.y = -4;
+      if (lg.position.y > 142) lg.position.y = -4;
       lg.position.x = ud.baseX + Math.sin(this.animTime * 0.7 + ud.swayPhase) * 1.4;
       lg.position.z = ud.baseZ + Math.cos(this.animTime * 0.6 + ud.swayPhase) * 1.4;
+    });
+
+    // 2B. Animate Conveyors, Sweepers, Bumpers, Blinking Tiles, Lasers, Speed Gates & Moon Zone!
+    this.conveyors.forEach((cv) => {
+      cv.chevrons.forEach((c) => {
+        const isSide = (cv.pushMode === 'left' || cv.pushMode === 'right');
+        const speedSign = (cv.pushMode === 'backward' || cv.pushMode === 'left') ? -1 : 1;
+        const frac = ((c.baseFrac + this.animTime * 0.35 * speedSign) % 1 + 1) % 1 - 0.5;
+        if (isSide) {
+          c.mesh.position.x = frac * (cv.width || 4.0);
+          c.mesh.position.y = 0.04;
+        } else {
+          c.mesh.position.z = frac * cv.flatLen;
+          c.mesh.position.y = 0.04 + frac * cv.dy;
+        }
+      });
+    });
+    this.sweepers.forEach((sw) => {
+      sw.angle = (sw.baseAngle || 0) + this.animTime * sw.rotSpeed;
+      sw.spinner.rotation.y = sw.angle;
+    });
+    this.bumpers.forEach((bm) => {
+      if (bm.bounceTimer > 0) {
+        bm.bounceTimer = Math.max(0, bm.bounceTimer - dt);
+        const s = 1.0 + Math.sin((bm.bounceTimer / 0.35) * Math.PI) * 0.25;
+        bm.group.scale.set(s, 1.0 - (s - 1.0) * 0.5, s);
+      } else {
+        bm.group.scale.set(1, 1, 1);
+      }
+    });
+    this.blinkingTiles.forEach((tile) => {
+      const phaseT = (this.animTime + tile.phaseOffset) % tile.period;
+      if (phaseT < tile.period * 0.48) {
+        tile.solid = true;
+        tile.slab.material = this.mat.blinkSolid;
+      } else if (phaseT < tile.period * 0.66) {
+        tile.solid = true;
+        tile.slab.material = (Math.floor(this.animTime * 14) % 2 === 0) ? this.mat.blinkWarn : this.mat.blinkSolid;
+      } else {
+        tile.solid = false;
+        tile.slab.material = this.mat.blinkGhost;
+      }
+    });
+    this.lasers.forEach((ls) => {
+      const t = 0.5 - 0.5 * Math.cos(this.animTime * ls.speed * Math.PI + ls.phase);
+      ls.curPos.lerpVectors(ls.start, ls.end, t);
+      ls.group.position.copy(ls.curPos);
+    });
+    this.speedGates.forEach((sg) => {
+      sg.ring.rotation.z += dt * 2.2;
+    });
+    this.gravityZones.forEach((gz) => {
+      gz.rings.forEach((r, idx) => { r.rotation.z += dt * (0.4 + idx * 0.15); });
+    });
+
+    // 2C. Animate Tilting Seesaws, Pendulum Hammers & Wind Fans!
+    this.seesaws.forEach((ss) => {
+      ss.tiltAngle = THREE.MathUtils.lerp(ss.tiltAngle, ss.targetTilt, Math.min(1, dt * 4.5));
+      ss.mesh.rotation.x = ss.tiltAngle;
+      ss.targetTilt = THREE.MathUtils.lerp(ss.targetTilt, 0, Math.min(1, dt * 2.2));
+    });
+    this.pendulums.forEach((pm) => {
+      const ang = pm.maxSwing * Math.sin(this.animTime * pm.speed + pm.phase);
+      pm.pivot.rotation.z = ang;
+      pm.pivot.updateMatrixWorld(true);
+      pm.mallet.getWorldPosition(pm.headPos);
+    });
+    this.windFans.forEach((wf) => {
+      if (wf.cyclePeriod > 0) {
+        const phase = (this.animTime % wf.cyclePeriod) / wf.cyclePeriod;
+        wf.blowing = phase < 0.58;
+        const warnSoon = !wf.blowing && phase > 0.82;
+        wf.beaconMat.color.setHex(wf.blowing ? 0x22d3ee : (warnSoon ? 0xfbbf24 : 0x64748b));
+      } else {
+        wf.blowing = true;
+        wf.beaconMat.color.setHex(0x22d3ee);
+      }
+      wf.blades.rotation.z += dt * (wf.blowing ? 14.0 : 2.2);
+      wf.streaks.forEach((s) => {
+        s.mesh.visible = wf.blowing;
+        if (wf.blowing) {
+          const t = ((s.baseT + this.animTime * 0.85) % 1);
+          s.mesh.position.z = 1.1 + t * (wf.rangeLen - 1.2);
+        }
+      });
     });
 
     // 3. Update Moving Wind-Gliders (store exact delta for player carry!)
@@ -1570,7 +2378,7 @@ export class SkyParkourGame {
         st.group.visible = false;
         this.starsCollected++;
         this.spawnPuffRing(st.x, st.baseY, st.z, 0xfacc15);
-        if (window.cozyAudio && window.cozyAudio.playEmote) window.cozyAudio.playEmote();
+        window.cozyAudio?.playCollectStar?.();
       }
     });
 
@@ -1603,10 +2411,7 @@ export class SkyParkourGame {
         cp.ring.material.color.setHex(0x22c55e);
         cp.lanterns.forEach((glow) => { glow.material = this.mat.lanternOn; });
         this.spawnPuffRing(cp.x, cp.y + 0.3, cp.z, 0x4ade80);
-        if (window.cozyAudio && window.cozyAudio.playQuizSuccess) window.cozyAudio.playQuizSuccess();
-        if (window.game && window.game.showToast) {
-          window.game.showToast(`🏮 Đã mở Checkpoint ${cp.index}/6: ${cp.name}! ✨`);
-        }
+        window.cozyAudio?.playFloodgatePass?.();
       }
     });
   }
@@ -1623,19 +2428,21 @@ export class SkyParkourGame {
     this.isFinished = true;
     this.bellSwingTimer = 5.0;
 
-    if (window.cozyAudio && window.cozyAudio.playQuizSuccess) {
-      window.cozyAudio.playQuizSuccess();
-    }
+    window.cozyAudio?.playVictoryFanfare?.(1);
 
+    this._victoryTimers = this._victoryTimers || [];
+    this.clearVictoryTimers();
     for (let i = 0; i < 6; i++) {
-      setTimeout(() => {
-        if (!this.summitCenter) return;
+      const tid = setTimeout(() => {
+        if (!this.summitCenter || !this.isActive || !this.isFinished) return;
         this.spawnFirework(
           this.summitCenter.x + (Math.random() - 0.5) * 12,
           this.SUMMIT_Y + 5.0 + Math.random() * 6.0,
           this.summitCenter.z + (Math.random() - 0.5) * 10
         );
+        window.cozyAudio?.playFireworkPop?.();
       }, i * 320);
+      this._victoryTimers.push(tid);
     }
 
     const victoryModal = document.getElementById('parkour-victory-modal');
@@ -1650,15 +2457,54 @@ export class SkyParkourGame {
       if (fallsEl) fallsEl.textContent = `${this.fallsCount} lần`;
       if (starsEl) starsEl.textContent = `⭐ ${this.starsCollected} / ${this.stars.length}`;
       if (titleEl) {
-        if (this.fallsCount === 0 && this.starsCollected >= 10) {
+        if (this.onPartyFinish) {
+          titleEl.textContent = '🏁 ĐÃ VỀ ĐÍCH! ĐANG CHỜ KẾT QUẢ CHẶNG...';
+        } else if (this.fallsCount === 0 && this.starsCollected >= 20) {
           titleEl.textContent = '👑 HUYỀN THOẠI THIÊN ĐỈNH (HOÀN HẢO!)';
-        } else if (this.fallsCount <= 3) {
+        } else if (this.fallsCount <= 4) {
           titleEl.textContent = '🌟 BẬC THẦY KHINH CÔNG VƯỢT MÂY';
         } else {
           titleEl.textContent = '💪 Ý CHÍ KIÊN CƯỜNG CHINH PHỤC ĐỈNH CAO';
         }
       }
     }
+    this.notifyPartyFinish(true);
+  }
+
+  triggerTimeout(player) {
+    if (this.isFinished) return;
+    this.isFinished = true;
+    this.isTimedOut = true;
+    this.clearVictoryTimers();
+
+    const victoryModal = document.getElementById('parkour-victory-modal');
+    if (victoryModal) {
+      victoryModal.style.display = 'flex';
+      const timeEl = document.getElementById('parkour-victory-time');
+      const fallsEl = document.getElementById('parkour-victory-falls');
+      const starsEl = document.getElementById('parkour-victory-stars');
+      const titleEl = document.getElementById('parkour-victory-title');
+      if (timeEl) timeEl.textContent = `${this.formatTime(this.timeLimitSec)} (Hết giờ)`;
+      if (fallsEl) fallsEl.textContent = `${this.fallsCount} lần`;
+      if (starsEl) starsEl.textContent = `⭐ ${this.starsCollected} / ${this.stars.length}`;
+      if (titleEl) {
+        titleEl.textContent = '⏱️ HẾT GIỜ! KHÔNG VỀ ĐÍCH KỊP (DNF • +0 ĐIỂM)';
+      }
+    }
+    this.notifyPartyFinish(false);
+  }
+
+  notifyPartyFinish(finished) {
+    if (this._partyNotified || typeof this.onPartyFinish !== 'function') return;
+    this._partyNotified = true;
+    this.onPartyFinish({
+      finished: Boolean(finished),
+      dnf: !finished,
+      finishTime: finished ? this.gameTime : (this.timeLimitSec || this.gameTime),
+      altitude: this.highestAltitude,
+      stars: this.starsCollected,
+      falls: this.fallsCount
+    });
   }
 
   respawnAtLastCheckpoint(player) {
@@ -1673,6 +2519,8 @@ export class SkyParkourGame {
     this.phys.jumpsUsed = 0;
     this.phys.spinAnimTimer = 0;
     this.phys.activePlatform = null;
+    this.phys.speedBoostTimer = 0;
+    this.phys.hitCooldown = 0;
     if (player.modelGroup) player.modelGroup.rotation.x = 0;
     player.isJumping = false;
     player.jumpVelocity = 0;
@@ -1682,9 +2530,6 @@ export class SkyParkourGame {
     if (window.cozyAudio && window.cozyAudio.playWhoosh) window.cozyAudio.playWhoosh();
     if (window.game) {
       window.game.cameraFollowPlayer(true);
-      if (window.game.showToast) {
-        window.game.showToast(`💨 Hồi sinh tại ${cp.name}! (Ngã: ${this.fallsCount})`);
-      }
     }
   }
 
@@ -1700,11 +2545,13 @@ export class SkyParkourGame {
 
     const below = this.findSupportingPlatform(px, pz, py + 0.15);
     if (below) {
-      this.landingMarker.position.set(px, below.topY + 0.04, pz);
-      const heightGap = Math.max(0, py - below.topY);
+      const surfY = this.getPlatformSurfaceY(px, pz, below);
+      this.landingMarker.position.set(px, surfY + 0.04, pz);
+      const heightGap = Math.max(0, py - surfY);
       const scale = THREE.MathUtils.clamp(1.0 - heightGap * 0.04, 0.55, 1.05);
       this.landingMarker.scale.setScalar(scale);
       if (below.type === 'bounce') this.landingOuterMat.color.setHex(0xfacc15);
+      else if (below.type === 'conveyor' || below.type === 'seesaw') this.landingOuterMat.color.setHex(0x22d3ee);
       else if (below.type === 'crumble' || below.type === 'moving') this.landingOuterMat.color.setHex(0x38bdf8);
       else this.landingOuterMat.color.setHex(0x22c55e);
       this.landingMarker.visible = true;
@@ -1715,7 +2562,16 @@ export class SkyParkourGame {
 
   updateHUD(player) {
     const timerEl = document.getElementById('parkour-hud-timer');
-    if (timerEl) timerEl.textContent = this.formatTime(this.gameTime);
+    if (timerEl) {
+      if (this.timeLimitSec > 0) {
+        const rem = Math.max(0, this.timeLimitSec - this.gameTime);
+        timerEl.textContent = `⏱️ ${this.formatTime(rem)}`;
+        timerEl.style.color = rem <= 20 ? '#ef4444' : '';
+      } else {
+        timerEl.textContent = this.formatTime(this.gameTime);
+        timerEl.style.color = '';
+      }
+    }
 
     const fallsEl = document.getElementById('parkour-hud-falls');
     if (fallsEl) fallsEl.textContent = `${this.fallsCount}`;
@@ -1724,7 +2580,7 @@ export class SkyParkourGame {
     if (starsEl) starsEl.textContent = `${this.starsCollected}/${this.stars.length}`;
 
     const cpEl = document.getElementById('parkour-hud-cp');
-    if (cpEl) cpEl.textContent = `${this.currentCheckpointIndex}/6`;
+    if (cpEl) cpEl.textContent = `${this.currentCheckpointIndex}/${this.TOTAL_CHECKPOINTS}`;
 
     const curY = Math.max(0, player.group.position.y);
     this.highestAltitude = Math.max(this.highestAltitude, curY);
@@ -1749,7 +2605,7 @@ export class SkyParkourGame {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const m = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 6, 6),
+        this._puffGeo,
         new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 })
       );
       m.position.set(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25);
@@ -1798,19 +2654,31 @@ export class SkyParkourGame {
       p.mesh.scale.setScalar(r);
       if (p.life <= 0) {
         this.group.remove(p.mesh);
-        p.mesh.geometry.dispose();
+        if (p.mesh.geometry && p.mesh.geometry !== this._puffGeo) p.mesh.geometry.dispose();
         p.mesh.material.dispose();
         this.particles.splice(i, 1);
       }
     }
   }
 
-  restart(player) {
+  clearVictoryTimers() {
+    if (Array.isArray(this._victoryTimers)) {
+      this._victoryTimers.forEach((id) => clearTimeout(id));
+    }
+    this._victoryTimers = [];
+  }
+
+  restart(player, options = {}) {
+    this.clearVictoryTimers();
     this.isActive = true;
     this.gameTime = 0;
     this.fallsCount = 0;
     this.currentCheckpointIndex = 0;
     this.isFinished = false;
+    this.isTimedOut = false;
+    this.timeLimitSec = Number(options?.timeLimitSec) || 0;
+    this.onPartyFinish = typeof options?.onPartyFinish === 'function' ? options.onPartyFinish : null;
+    this._partyNotified = false;
     this.highestAltitude = 0;
     this.starsCollected = 0;
     this.bellSwingTimer = 0;
@@ -1831,6 +2699,11 @@ export class SkyParkourGame {
       t.mesh.position.copy(t.basePos);
       t.mesh.visible = true;
     });
+    this.seesaws.forEach((ss) => {
+      ss.tiltAngle = 0;
+      ss.targetTilt = 0;
+      ss.mesh.rotation.x = 0;
+    });
 
     const victoryModal = document.getElementById('parkour-victory-modal');
     if (victoryModal) victoryModal.style.display = 'none';
@@ -1844,14 +2717,33 @@ export class SkyParkourGame {
       this.phys.jumpsUsed = 0;
       this.phys.spinAnimTimer = 0;
       this.phys.activePlatform = null;
+      this.phys.speedBoostTimer = 0;
+      this.phys.inLowGravity = false;
+      this.phys.hitCooldown = 0;
+      this.phys.jumpHeld = false;
+      this.phys.jumpBufferTimer = 0;
+      this.phys.coyoteTimer = 0.16;
+      this.phys.fromJumpInput = false;
+      player.externalPitchControl = false;
       if (player.modelGroup) player.modelGroup.rotation.x = 0;
       player.isJumping = false;
       player.jumpVelocity = 0;
       player.floorY = cp0.y;
     }
+    if (Array.isArray(this.particles)) {
+      this.particles.forEach((pt) => {
+        if (pt?.mesh) {
+          this.group.remove(pt.mesh);
+          pt.mesh.geometry?.dispose?.();
+          pt.mesh.material?.dispose?.();
+        }
+      });
+      this.particles.length = 0;
+    }
   }
 
   setVisible(visible) {
+    if (!visible) this.clearVictoryTimers();
     this.group.visible = visible;
     this.isActive = visible;
     if (this.landingMarker) this.landingMarker.visible = false;

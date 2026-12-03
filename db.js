@@ -18,9 +18,9 @@ const __dirname = path.dirname(__filename);
 
 const DB_FILE = path.join(__dirname, 'users.db.json');
 
-// Supabase Cloud Client
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://tujiaitsqgobcerzjaqp.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1amlhaXRzcWdvYmNlcnpqYXFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNDEwMjYsImV4cCI6MjExMDgxNzAyNn0.fBeQXXFPfOqLVOGmYMOnzdneRzV7G6m8K4TaWylDlYU';
+// Supabase Cloud Client (configured via .env / environment variables)
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim();
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
 
 let supabase = null;
 let supabaseEnabled = false;
@@ -126,7 +126,7 @@ function mapSupabaseRowToUser(row, fallback = {}) {
     skinColor: row.skin_color || fallback.skinColor || '#ffeedd',
     lastRoom: row.last_room || fallback.lastRoom || null,
     lastSpace: row.last_space || fallback.lastSpace || 'study',
-    rooms: row.rooms || fallback.rooms || { island: null, study: null, lounge: null },
+    rooms: row.rooms || fallback.rooms || { island: null, study: null },
     fishCount: row.fish_count ?? fallback.fishCount ?? 0,
     quizScore: row.quiz_score ?? fallback.quizScore ?? 0,
     studyTimeMinutes: row.study_time ?? fallback.studyTimeMinutes ?? 0,
@@ -144,7 +144,7 @@ function mapSupabaseRowToUser(row, fallback = {}) {
 function formatUserPayload(u, { includeToken = false } = {}) {
   const gender = u.gender || 'female';
   const outfit = u.outfitType || u.species || u.avatarModel || (gender === 'female' ? 'female_uniform' : 'student_uniform');
-  const rooms = u.rooms || { island: null, study: null, lounge: null };
+  const rooms = u.rooms || { island: null, study: null };
   const payload = {
     username: u.username,
     displayName: u.displayName || u.username,
@@ -152,7 +152,7 @@ function formatUserPayload(u, { includeToken = false } = {}) {
     accessory: u.accessory || 'none',
     gender,
     species: u.species || outfit,
-    lastRoom: u.lastRoom || (rooms.study || rooms.island || rooms.lounge || null),
+    lastRoom: u.lastRoom || (rooms.study || rooms.island || null),
     lastSpace: u.lastSpace || 'study',
     rooms,
     hairStyle: u.hairStyle || (gender === 'female' ? 'long_wavy' : 'short_part'),
@@ -193,15 +193,63 @@ function loadLocalDatabase() {
   }
 }
 
-function saveLocalDatabase() {
+let saveTimer = null;
+let saveInFlight = false;
+let savePending = false;
+
+function writeLocalDatabaseSync() {
   try {
     const tempFile = DB_FILE + '.tmp';
     fs.writeFileSync(tempFile, JSON.stringify(localUsers, null, 2), 'utf-8');
-    fs.renameSync(tempFile, DB_FILE);
+    try {
+      fs.renameSync(tempFile, DB_FILE);
+    } catch (renameErr) {
+      fs.copyFileSync(tempFile, DB_FILE);
+      try { fs.unlinkSync(tempFile); } catch {}
+    }
   } catch (err) {
     console.error('[DB] Lỗi lưu local database:', err);
   }
 }
+
+async function flushLocalDatabaseAsync() {
+  if (saveInFlight) {
+    savePending = true;
+    return;
+  }
+  saveInFlight = true;
+  try {
+    do {
+      savePending = false;
+      const payload = JSON.stringify(localUsers, null, 2);
+      const tempFile = DB_FILE + '.tmp';
+      await fs.promises.writeFile(tempFile, payload, 'utf-8');
+      try {
+        await fs.promises.rename(tempFile, DB_FILE);
+      } catch {
+        await fs.promises.copyFile(tempFile, DB_FILE);
+        await fs.promises.unlink(tempFile).catch(() => {});
+      }
+    } while (savePending);
+  } catch (err) {
+    console.error('[DB] Lỗi lưu local database:', err);
+  } finally {
+    saveInFlight = false;
+  }
+}
+
+function saveLocalDatabase() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    flushLocalDatabaseAsync();
+  }, 150);
+  if (saveTimer.unref) saveTimer.unref();
+}
+
+process.once('beforeExit', writeLocalDatabaseSync);
+process.once('SIGINT', () => { writeLocalDatabaseSync(); process.exit(0); });
+process.once('SIGTERM', () => { writeLocalDatabaseSync(); process.exit(0); });
 
 loadLocalDatabase();
 
@@ -245,7 +293,7 @@ export function getAdminCredentials() {
 
   return {
     username: (adminConfig?.username || process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase(),
-    password: adminConfig?.password || process.env.ADMIN_PASSWORD || 'AQ.Ab8RN6IY54sdVaUzyzWr0S98H9S_UsLK3wPrvb2BxPqi7z-9jQ',
+    password: (adminConfig?.password || process.env.ADMIN_PASSWORD || '').trim() || null,
     displayName: adminConfig?.displayName || '👑 Quản Trị Viên',
     color: adminConfig?.color || '#e74c3c',
     accessory: adminConfig?.accessory || 'crown',
@@ -253,28 +301,64 @@ export function getAdminCredentials() {
   };
 }
 
-// Password hashing utility with PBKDF2
-function hashPassword(password, salt) {
-  return crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
+const PBKDF2_ITERATIONS = 100000;
+const LEGACY_PBKDF2_ITERATIONS = 1000;
+const RUNTIME_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Password hashing utility with PBKDF2 (versioned iterations, legacy 1000-iter backwards-compatible)
+function hashPassword(password, salt, iterations = PBKDF2_ITERATIONS) {
+  const derived = crypto.pbkdf2Sync(password, salt, iterations, 64, 'sha512').toString('hex');
+  return iterations === LEGACY_PBKDF2_ITERATIONS ? derived : `v2$${iterations}$${derived}`;
+}
+
+function verifyPassword(password, salt, storedHash) {
+  if (!password || !salt || !storedHash) return { valid: false, needsUpgrade: false };
+  let iterations = LEGACY_PBKDF2_ITERATIONS;
+  let expectedHex = storedHash;
+  let needsUpgrade = true;
+  if (storedHash.startsWith('v2$')) {
+    const parts = storedHash.split('$');
+    iterations = parseInt(parts[1], 10) || PBKDF2_ITERATIONS;
+    expectedHex = parts[2] || '';
+    needsUpgrade = iterations < PBKDF2_ITERATIONS;
+  }
+  const actualHex = crypto.pbkdf2Sync(password, salt, iterations, 64, 'sha512').toString('hex');
+  if (actualHex.length !== expectedHex.length) return { valid: false, needsUpgrade: false };
+  try {
+    const valid = crypto.timingSafeEqual(Buffer.from(actualHex, 'utf8'), Buffer.from(expectedHex, 'utf8'));
+    return { valid, needsUpgrade: valid && needsUpgrade };
+  } catch {
+    return { valid: false, needsUpgrade: false };
+  }
 }
 
 function getAuthSecret() {
-  return process.env.SESSION_SECRET || getAdminCredentials().password || 'cozy-island-secret';
+  return process.env.SESSION_SECRET || process.env.SUPABASE_ANON_KEY || RUNTIME_FALLBACK_SECRET;
 }
 
 export function issueAuthToken(username) {
   const clean = (username || '').trim().toLowerCase();
   if (!clean) return null;
-  return crypto.createHmac('sha256', getAuthSecret()).update(clean).digest('hex');
+  const exp = Date.now() + TOKEN_TTL_MS;
+  const payload = `${clean}.${exp}`;
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(payload).digest('hex');
+  return `${payload}.${sig}`;
 }
 
 export function verifyAuthToken(username, token) {
   const clean = (username || '').trim().toLowerCase();
   if (!clean || typeof token !== 'string' || !token) return false;
-  const expected = issueAuthToken(clean);
-  if (!expected || expected.length !== token.length) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [tokUser, expStr, sig] = parts;
+  if (tokUser !== clean) return false;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+  const expectedSig = crypto.createHmac('sha256', getAuthSecret()).update(`${tokUser}.${expStr}`).digest('hex');
+  if (!expectedSig || expectedSig.length !== sig.length) return false;
   try {
-    return crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(token, 'utf8'));
+    return crypto.timingSafeEqual(Buffer.from(expectedSig, 'utf8'), Buffer.from(sig, 'utf8'));
   } catch {
     return false;
   }
@@ -336,8 +420,7 @@ export async function registerUser({ username, password, displayName, color, acc
     last_space: 'study',
     rooms: {
       island: null,
-      study: null,
-      lounge: null
+      study: null
     },
     hair_style: cleanHairStyle,
     hair_color: hairColor || '#2c2420',
@@ -393,8 +476,7 @@ export async function registerUser({ username, password, displayName, color, acc
     lastSpace: 'study',
     rooms: {
       island: null,
-      study: null,
-      lounge: null
+      study: null
     },
     hairStyle: cleanHairStyle,
     hairColor: hairColor || '#2c2420',
@@ -435,7 +517,7 @@ export async function loginUser({ username, password }) {
   // Check Admin Master Credentials
   const admin = getAdminCredentials();
   if (cleanUsername === admin.username) {
-    if (password === admin.password) {
+    if (admin.password && password === admin.password) {
       return {
         username: admin.username,
         displayName: admin.displayName,
@@ -489,20 +571,34 @@ export async function loginUser({ username, password }) {
     throw new Error('Dữ liệu xác thực đang đồng bộ từ máy chủ, vui lòng thử lại sau giây lát');
   }
 
-  const hash = hashPassword(password, user.salt);
-  if (hash !== user.passwordHash) {
+  const pwCheck = verifyPassword(password, user.salt, user.passwordHash);
+  if (!pwCheck.valid) {
     throw new Error('Tài khoản hoặc mật khẩu không chính xác');
+  }
+
+  // Seamlessly upgrade legacy 1000-iteration hash to 100k iterations on login
+  if (pwCheck.needsUpgrade) {
+    user.passwordHash = hashPassword(password, user.salt, PBKDF2_ITERATIONS);
+    if (supabaseEnabled && supabase) {
+      supabase
+        .from('users')
+        .update({ password_hash: user.passwordHash })
+        .eq('username', cleanUsername)
+        .then(() => {})
+        .catch(() => {});
+    }
   }
 
   // Ensure rooms dictionary exists
   if (!user.rooms) {
-    user.rooms = { island: null, study: null, lounge: null };
+    user.rooms = { island: null, study: null };
   }
-  // If user has previous private room in lastRoom, infer it
-  if (user.lastRoom && user.lastRoom.includes('chill-')) {
+  // Normalize legacy 'private:roomCode:space' or 'chill-' lastRoom strings
+  if (user.lastRoom && (user.lastRoom.includes('private:') || user.lastRoom.includes('chill-'))) {
     const parts = user.lastRoom.split(':');
     const code = parts.length >= 2 ? parts[1] : user.lastRoom;
-    const sp = parts.length >= 3 ? parts[2] : (user.lastSpace || 'study');
+    const sp = (parts.length >= 3 && ['island', 'study'].includes(parts[2])) ? parts[2] : (user.lastSpace || 'study');
+    user.lastRoom = code;
     if (!user.rooms[sp]) user.rooms[sp] = code;
   }
 
@@ -719,54 +815,46 @@ export async function updateUserProfile(username, {
 }
 
 /**
- * Get all rooms created by a user (Max 3 rooms: island, study, lounge)
+ * Get all rooms created by a user (Max 2 rooms: island, study)
  */
 export function getUserRooms(username) {
   const cleanUsername = (username || '').trim().toLowerCase();
-  if (!cleanUsername) return { island: null, study: null, lounge: null };
+  if (!cleanUsername) return { island: null, study: null };
 
   const user = localUsers[cleanUsername];
-  if (!user) return preloadedRoomOwners[cleanUsername] || { island: null, study: null, lounge: null };
+  if (!user) return preloadedRoomOwners[cleanUsername] || { island: null, study: null };
 
   if (!user.rooms) {
-    user.rooms = { island: null, study: null, lounge: null };
+    user.rooms = { island: null, study: null };
     saveLocalDatabase();
   }
   return user.rooms;
 }
 
 /**
- * Create or assign a personal room for a user (Max 1 room per space: island, study, lounge)
+ * Create or assign a personal room for a user (Max 1 room per space: island, study)
  */
 export function createUserRoom(username, space, customRoomCode = null) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername) throw new Error('Cần đăng nhập để sở hữu phòng');
 
-  const validSpaces = ['island', 'study', 'lounge'];
+  const validSpaces = ['island', 'study'];
   if (!validSpaces.includes(space)) {
     throw new Error('Không gian phòng cá nhân không hợp lệ');
   }
   const validSpace = space;
 
-  let user = localUsers[cleanUsername];
-  if (!user) {
-    localUsers[cleanUsername] = {
-      username: cleanUsername,
-      displayName: cleanUsername,
-      rooms: { island: null, study: null, lounge: null }
-    };
-    user = localUsers[cleanUsername];
-  }
-
-  if (!user.rooms) {
-    user.rooms = { island: null, study: null, lounge: null };
-  }
+  // Never insert passwordless stubs into localUsers; use preloadedRoomOwners if cold cache misses
+  const cachedUser = localUsers[cleanUsername] || null;
+  let roomsRef = cachedUser
+    ? (cachedUser.rooms || (cachedUser.rooms = { island: null, study: null }))
+    : (preloadedRoomOwners[cleanUsername] || (preloadedRoomOwners[cleanUsername] = { island: null, study: null }));
 
   let cleanCode = (customRoomCode || '').trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '');
 
   // Enforce "create once per space": if this space already has an assigned permanent room, do NOT overwrite it!
-  if (user.rooms[validSpace]) {
-    const existingRoom = user.rooms[validSpace];
+  if (roomsRef[validSpace]) {
+    const existingRoom = roomsRef[validSpace];
     if (cleanCode && cleanCode !== existingRoom) {
       throw new Error(`Bạn đã tạo phòng [${existingRoom}] cho không gian này rồi — mỗi không gian chỉ tạo 1 lần!`);
     }
@@ -775,7 +863,7 @@ export function createUserRoom(username, space, customRoomCode = null) {
       alreadyExists: true,
       space: validSpace,
       roomCode: existingRoom,
-      rooms: user.rooms
+      rooms: roomsRef
     };
   }
 
@@ -800,15 +888,17 @@ export function createUserRoom(username, space, customRoomCode = null) {
   }
 
   // Assign room for this space
-  user.rooms[validSpace] = cleanCode;
-  user.lastRoom = cleanCode;
-  user.lastSpace = validSpace;
-  saveLocalDatabase();
+  roomsRef[validSpace] = cleanCode;
+  if (cachedUser) {
+    cachedUser.lastRoom = cleanCode;
+    cachedUser.lastSpace = validSpace;
+    saveLocalDatabase();
+  }
 
   // Fire-and-forget cloud sync
   if (supabaseEnabled && supabase) {
     ensureCloudSchemaProbed().then(() => {
-      const payload = filterCloudPayload({ last_room: cleanCode, last_space: validSpace, rooms: user.rooms });
+      const payload = filterCloudPayload({ last_room: cleanCode, last_space: validSpace, rooms: roomsRef });
       if (Object.keys(payload).length === 0) return;
       return supabase.from('users').update(payload).eq('username', cleanUsername);
     }).catch(() => {});
@@ -818,7 +908,7 @@ export function createUserRoom(username, space, customRoomCode = null) {
     success: true,
     space: validSpace,
     roomCode: cleanCode,
-    rooms: user.rooms
+    rooms: roomsRef
   };
 }
 
@@ -972,19 +1062,6 @@ export async function getStudyLeaderboard(limit = 10) {
     userList.sort((a, b) => (b.studyTimeMinutes || 0) - (a.studyTimeMinutes || 0));
     userList = userList.slice(0, limit).map((u, i) => ({ ...u, rank: i + 1 }));
   }
-
-  // Ensure at least 3 entries for top 1-3 display
-  const defaults = [
-    { username: 'bontran012', displayName: 'bon', color: '#ffaaa5', accessory: 'glasses', studyTimeMinutes: 180 },
-    { username: 'duytansinhvien', displayName: 'DuyTanSinhVien', color: '#a8e6cf', accessory: 'gradcap', studyTimeMinutes: 120 },
-    { username: 'meomeo', displayName: 'Mèo Béo', color: '#ffd32a', accessory: 'lightbulb', studyTimeMinutes: 75 }
-  ];
-
-  defaults.forEach(d => {
-    if (!userList.some(u => u.username === d.username) && userList.length < 3) {
-      userList.push({ ...d, rank: userList.length + 1 });
-    }
-  });
 
   return userList;
 }

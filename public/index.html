@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Đảo Bình Yên 3D (Cozy Island) - Cùng Bạn Bè Thư Giãn</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>">
-  <link rel="stylesheet" href="css/style.css?v=5.7">
+  <link rel="stylesheet" href="css/style.css?v=6.1">
   
   <!-- Socket.io Client -->
   <script src="/socket.io/socket.io.js"></script>
@@ -205,7 +205,7 @@
 
         <!-- Color Swatches -->
         <div class="form-group">
-          <label class="form-label">Chọn màu sắc thân thiện</label>
+          <label class="form-label">Màu sắc theo nhân vật</label>
           <div class="color-picker-grid">
             <label class="color-option">
               <input type="radio" name="reg-color" value="#ffaaa5" checked>
@@ -572,7 +572,7 @@
 
         <!-- Color Swatches -->
         <div class="form-group">
-          <label class="form-label">Màu sắc</label>
+          <label class="form-label">Màu sắc theo nhân vật</label>
           <div class="color-picker-grid">
             <label class="color-option">
               <input type="radio" name="profile-color" value="#ffaaa5">
@@ -708,13 +708,13 @@
           </div>
         </div>
 
-        <span id="player-count-text" class="player-count">👥 1 online</span>
-        <span id="net-ping-badge" class="player-count" title="Độ trễ mạng Real-Time (WebSocket Ping)">🟢 --ms</span>
-        <button id="fish-basket-badge" class="btn-pill fish-basket-badge" style="display: none;" title="Bấm để mở Giỏ cá & Bộ sưu tập Thủy Cung">
-          🎒 <span id="fish-count-text">0</span> cá
+        <span id="player-count-text" class="player-count" title="Số người online & độ trễ mạng">👥 1</span>
+        <span id="net-ping-badge" style="display: none;"></span>
+        <button id="fish-basket-badge" class="btn-pill fish-basket-badge" style="display: none;" title="Mở Bộ Sưu Tập Cá">
+          🎒 <span id="fish-count-text">0</span>
         </button>
-        <button id="share-btn" class="btn-pill share-pill-btn" title="Xem mã phòng & sao chép link mời bạn bè">
-          🔗 <span id="share-btn-text">Mời bạn</span>
+        <button id="share-btn" class="btn-pill share-pill-btn" title="Xem mã phòng & mời bạn bè">
+          🔗 <span id="share-btn-text">Mời</span>
         </button>
       </div>
 
@@ -726,19 +726,16 @@
         <button type="button" id="pomo-toggle-btn" class="pomo-pill-btn" title="Ngồi vào ghế Thư Viện để bật đồng hồ tập trung (tính từ 00:00)">Bắt đầu ⏱️</button>
         <button type="button" id="pomo-reset-btn" class="pomo-pill-reset" title="Đặt lại về 00:00">🔄</button>
       </div>
-      <button type="button" id="library-mood-btn" class="btn-pill" style="display: none; background: rgba(255, 243, 214, 0.92); color: #5a351a; font-weight: 700;" title="Đổi ánh sáng & thời tiết ngoài cửa sổ Thư Viện">🌅 Hoàng hôn</button>
-      <span id="loft-soundproof-badge" class="btn-pill" style="display: none; background: rgba(209, 250, 229, 0.96); color: #065f46; font-weight: 800; border: 1.5px solid #6ee7b7; cursor: default; user-select: none;" title="Bạn đang ở Gác Lửng Cách Âm Tầng 2 — Âm thanh Smart TV đã tự động tắt">🔇 Cách Âm TV</span>
-      <span id="island-season-btn" class="btn-pill" style="display: none; background: rgba(255, 241, 246, 0.94); color: #9d174d; font-weight: 800; cursor: default; user-select: none;" title="Thời tiết Đảo Sinh Thái tự động đổi đồng bộ mỗi 5 phút">🌸 Mùa Xuân</span>
-      <button type="button" id="cozy-guide-btn" class="btn-pill cozy-guide-hud-btn" style="display: none;" title="Xem hướng dẫn Thư Viện 3D, Đảo &amp; Điều Khiển">📖 Hướng Dẫn</button>
+      <button type="button" id="library-mood-btn" class="btn-pill" style="display: none; background: rgba(255, 243, 214, 0.92); color: #5a351a; font-weight: 700;" title="Chủ phòng: Đổi ánh sáng &amp; thời tiết ngoài cửa sổ Thư Viện">🌅 Hoàng hôn</button>
 
-      <!-- Right: Voice Chat, Radio Player & User Badge -->
-      <div style="display: flex; gap: 8px; align-items: center;">
+      <!-- Right: Mic, Radio (Study only) & Clean User Menu -->
+      <div style="display: flex; gap: 6px; align-items: center;">
         <button id="voice-toggle-btn" class="btn-pill voice-btn" title="Bật/Tắt Micro nói chuyện thời gian thực">
-          🎙️ <span id="voice-btn-label">Mic: Tắt</span>
+          🎙️ <span id="voice-btn-label">Tắt</span>
         </button>
 
-        <div class="radio-player-wrapper">
-          <button id="radio-toggle-btn" class="btn-pill radio-btn" title="Mở Đài phát thanh Lofi Chill & Thư viện">
+        <div id="radio-player-wrapper" class="radio-player-wrapper" style="display: none;">
+          <button id="radio-toggle-btn" class="btn-pill radio-btn" title="Mở Đài phát thanh Lofi Chill trong Thư Viện">
             📻 <span id="radio-btn-label">Lofi Radio</span>
           </button>
           <div id="radio-panel" class="radio-panel glass-panel" style="display: none;">
@@ -772,31 +769,35 @@
           </div>
         </div>
 
-        <div id="user-badge" class="user-badge glass-panel">
-          <div id="user-avatar-badge" class="avatar-pill-circle" style="background: #ffaaa5;">🌿</div>
-          <span id="user-display-tag" class="user-display-name">Bạn nhỏ</span>
-          <button id="edit-profile-btn" class="icon-small-btn" title="Đổi diện mạo">🎨</button>
-          <button id="logout-btn" class="icon-small-btn" title="Đăng xuất">🚪</button>
+        <div class="user-menu-wrapper" style="position: relative;">
+          <button type="button" id="user-badge" class="user-badge glass-panel" title="Tùy chọn tài khoản, nhạc nền & hướng dẫn" style="border: none; cursor: pointer;">
+            <div id="user-avatar-badge" class="avatar-pill-circle" style="background: #ffaaa5;">🌿</div>
+            <span id="user-display-tag" class="user-display-name">Bạn nhỏ</span>
+            <span class="dropdown-arrow" style="font-size: 10px; opacity: 0.7;">▾</span>
+          </button>
+          <div id="user-menu-dropdown" class="user-menu-dropdown glass-panel" style="display: none;">
+            <button type="button" id="island-bgm-btn" class="dropdown-action-btn" style="display: none;">
+              🔊 Nhạc Đảo: Đang bật
+            </button>
+            <button type="button" id="cozy-guide-btn" class="dropdown-action-btn" style="display: none;">
+              📖 Hướng dẫn &amp; Phím tắt
+            </button>
+            <button type="button" id="edit-profile-btn" class="dropdown-action-btn">
+              🎨 Đổi diện mạo
+            </button>
+            <button type="button" id="admin-hud-btn" class="dropdown-action-btn" style="display: none; color: #b91c1c;">
+              🛡️ Quản trị hệ thống
+            </button>
+            <div class="dropdown-divider"></div>
+            <button type="button" id="logout-btn" class="dropdown-action-btn danger-text">
+              🚪 Đăng xuất
+            </button>
+          </div>
         </div>
       </div>
     </div>
 
     
-
-    <!-- Mini-Map Radar Panel -->
-    <div id="minimap-container" class="minimap-panel glass-panel" title="Bản đồ đảo (Bấm để phóng to/thu nhỏ)">
-      <div class="minimap-header">
-        <span id="minimap-title-text">🗺️ Bản đồ Đảo</span>
-        <span id="minimap-zoom-btn" class="minimap-zoom-icon">🔍</span>
-      </div>
-      <canvas id="minimap-canvas" width="130" height="130"></canvas>
-      <div class="minimap-legend" id="minimap-legend">
-        <span>🔥 Lửa</span>
-        <span>💧 Hồ</span>
-        <span>🍄 Nấm</span>
-        <span>🧺 Dã ngoại</span>
-      </div>
-    </div>
 
     <!-- Left Bottom: Cozy Chat -->
     <div id="chat-box" class="chat-container glass-panel">
@@ -815,10 +816,33 @@
       </form>
     </div>
 
+    <!-- Fishing Tension Vignette -->
+    <div id="fishing-tension-vignette" class="fishing-tension-vignette" style="display: none;"></div>
+
     <!-- Fishing Action Button (Island Pond / Pier) -->
-    <button type="button" id="fish-btn" class="action-btn action-fish-btn floating-island-fish-btn" style="display: none;" title="Buông cần / Giật cần / Kéo dây câu cá (Space)">
+    <button type="button" id="fish-btn" class="action-btn action-fish-btn floating-island-fish-btn" style="display: none;" title="Buông cần / Giật cần / Giữ hoặc nhấn Space để kéo cá">
       🎣 Buông cần [Space]
     </button>
+
+    <!-- Right Bottom: Eco Island Quick Teleport & Weather -->
+    <div id="island-quick-nav" class="island-quick-nav glass-panel" style="display: none;">
+      <div class="island-nav-header">
+        <span>🧭 Điểm Đến (64m)</span>
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <button type="button" id="island-weather-btn" class="island-weather-mini-btn" title="Đổi mùa & thời tiết trên Đảo">🌸</button>
+          <button type="button" id="island-nav-toggle-btn" class="chat-toggle-btn" title="Thu nhỏ / Mở rộng">−</button>
+        </div>
+      </div>
+      <div class="island-nav-grid">
+        <button type="button" class="island-nav-btn" data-spot="campfire">🔥 Lửa Trại</button>
+        <button type="button" class="island-nav-btn" data-spot="portal">🌀 Cổng Game</button>
+        <button type="button" class="island-nav-btn" data-spot="pond">🎣 Hồ Câu Cá</button>
+        <button type="button" class="island-nav-btn" data-spot="mushroom">🍄 Vườn Nấm</button>
+        <button type="button" class="island-nav-btn" data-spot="windmill">🌬️ Cối Xay Gió</button>
+        <button type="button" class="island-nav-btn" data-spot="lighthouse">🗼 Hải Đăng</button>
+      </div>
+      <div class="island-nav-hint" style="display: none;"></div>
+    </div>
 
     <!-- Center Bottom: Quick Emotes Launcher (Collapsible) -->
     <div class="emote-launcher">
@@ -883,11 +907,11 @@
         </div>
 
         <div class="cozy-guide-card">
-          <div class="cozy-guide-title">🏝️ 4. Đảo Bình Yên &amp; 🌀 4 Minigame</div>
+          <div class="cozy-guide-title">🏝️ 4. Đảo Bình Yên (64m) &amp; 🌀 5 Minigame</div>
           <p>
             <strong>🎣 Câu Cá Ngoài Đảo:</strong> Ra cầu gỗ / bờ hồ bấm <code>Space</code> để câu cá lưu vào <strong>🎒 Giỏ Cá</strong>.<br>
-            <strong>🔥 Lửa Trại &amp; Mic:</strong> Ngồi khúc gỗ (tối đa 2 người/khúc), xích đu, bật <strong>🎙️ Mic</strong> &amp; <strong>💬 Chat</strong> trò chuyện.<br>
-            <strong>🌀 Cổng Bí Cảnh (phía Đông Đảo):</strong> Chạm cổng để vào 4 Minigame: <strong>Đua Xuồng</strong>, <strong>Thiên Đỉnh Parkour</strong>, <strong>Cuộc Thi Câu Cá</strong>, <strong>Đặt Bom 3D</strong> (mỗi game đều có nút <code>📖 HD</code> riêng).
+            <strong>🔥 Lửa Trại, Vườn Nấm &amp; Điểm Đến:</strong> Dùng bảng <strong>🧭 Điểm Đến Đảo</strong> (góc phải dưới) hoặc đi bộ qua Cổng Torii tới Khu Picnic &amp; Vườn Nấm Nhún.<br>
+            <strong>🌀 Cổng Bí Cảnh (phía Đông Đảo):</strong> Chạm cổng để vào 5 Minigame: <strong>Đua Thuyền</strong>, <strong>Trượt Tuyết</strong>, <strong>Thiên Đỉnh Parkour</strong>, <strong>Cuộc Thi Câu Cá</strong>, <strong>Đặt Bom 3D</strong> (mỗi game đều có nút <code>📖 HD</code> riêng).
           </p>
         </div>
       </div>
@@ -1106,9 +1130,11 @@
   ============================================== -->
   <div id="catch-modal" style="display: none;">
     <div class="modal-box glass-panel catch-popup-box">
-      <div id="catch-emoji" class="catch-big-emoji">🐟</div>
-      <div style="margin: 2px 0 6px 0;">
+      <div id="catch-art" class="catch-svg-stage"></div>
+      <div id="catch-emoji" class="catch-big-emoji" style="display: none;">🐟</div>
+      <div style="margin: 2px 0 6px 0; display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap;">
         <span id="catch-rarity-badge" class="fish-card-rarity rarity-common" style="display: inline-block; padding: 3px 12px; border-radius: 12px; font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Phổ biến</span>
+        <span id="catch-record-badge" class="catch-record-badge" style="display: none;">🏆 KỶ LỤC MỚI!</span>
       </div>
       <h3 id="catch-title" style="font-size: 13px; color: #0284c7; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin: 0;">🎉 TUYỆT VỜI! BẠN VỪA CÂU ĐƯỢC:</h3>
       <h2 id="catch-name" style="font-size: 22px; color: #17252a; margin: 6px 0 2px 0; font-weight: 800;">Cá Chép Vàng</h2>
@@ -1125,9 +1151,9 @@
     <div class="modal-box glass-panel fish-basket-box">
       <div class="basket-modal-header">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 28px;">🎒</span>
+          <span style="font-size: 28px;">🐠</span>
           <div>
-            <h2 style="font-size: 19px; color: #17252a; margin: 0; font-weight: 800;">Giỏ Cá & Thủy Cung</h2>
+            <h2 style="font-size: 19px; color: #17252a; margin: 0; font-weight: 800;">Bộ Sưu Tập Cá</h2>
             <p id="basket-summary-text" style="font-size: 12px; color: #636e72; margin: 2px 0 0 0;">Bộ sưu tập các loài sinh vật hồ nước sinh thái</p>
           </div>
         </div>
@@ -1138,13 +1164,20 @@
         <button type="button" id="basket-tab-fish" class="basket-tab-btn active">🐟 Bộ Sưu Tập Cá</button>
         <button type="button" id="basket-tab-rods" class="basket-tab-btn">🎣 Xưởng Skin Cần Câu (6 Skin)</button>
       </div>
+      <div id="fish-filter-bar" class="fish-filter-bar">
+        <button type="button" class="fish-filter-pill active" data-rarity="all">Tất cả</button>
+        <button type="button" class="fish-filter-pill" data-rarity="common">Phổ biến</button>
+        <button type="button" class="fish-filter-pill" data-rarity="uncommon">Đặc biệt</button>
+        <button type="button" class="fish-filter-pill" data-rarity="rare">Quý hiếm</button>
+        <button type="button" class="fish-filter-pill" data-rarity="epic">Cực phẩm</button>
+        <button type="button" class="fish-filter-pill" data-rarity="legendary">Huyền thoại</button>
+      </div>
       <div id="fish-grid" class="fish-collection-grid">
         <!-- Rendered dynamically via JavaScript -->
       </div>
       <div id="rod-skins-grid" class="rod-skins-grid" style="display: none;"></div>
 
       <div class="basket-modal-footer">
-        <span class="basket-tip">💡 Buông cần tại hồ nước sinh thái đảo để câu các loài sinh vật quý hiếm!</span>
         <button id="close-basket-btn-2" class="submit-btn">Đóng</button>
       </div>
     </div>
@@ -1682,26 +1715,49 @@
         <button type="button" id="close-game-portal-btn" class="icon-small-btn portal-close-x" title="Đóng bảng">✕</button>
       </div>
 
-      <!-- Two Game Choice Cards Grid -->
+      <!-- Game Choice Cards Grid -->
       <div class="portal-cards-grid">
-        <!-- Game 1: Đua Xuồng Vượt Thác -->
+        <!-- Game 1: Đua Thuyền Vượt Thác -->
         <div class="portal-game-card" id="card-choice-raft">
           <div class="game-card-banner raft-card-banner">
-            <span class="game-badge-hot">🌊 Mới Nâng Cấp 3D</span>
+            <span class="game-badge-hot">🌊 2 Đường Đua Sông</span>
             <div class="game-card-icon-big">🛶</div>
           </div>
           <div class="game-card-body">
-            <h3 class="game-card-title">Đua Xuồng Vượt Thác</h3>
-            <p class="game-card-desc">Chèo xuồng gỗ vượt 3 tầng thác xiết: cổng Slalom tăng tốc, cầu nhảy bay cao &amp; Đấu Đơn (4N) / Đấu Đôi (8N)!</p>
+            <h3 class="game-card-title">Đua Thuyền Vượt Thác</h3>
+            <p class="game-card-desc">Chèo thuyền vượt thác qua Hẻm Núi Hoàng Hôn &amp; Lễ Hội Hoa Đăng: né đá ngầm, xoáy nước, săn 32 Sao Vàng!</p>
             <div class="game-card-tags">
               <span class="gtag">🛶 Chèo [A/←] &amp; [D/→]</span>
-              <span class="gtag">🌊 Auto Hydro Turbo 100%</span>
-              <span class="gtag">⭐ Săn 18 Sao Vàng</span>
+              <span class="gtag">🏔️ Hẻm Núi • 🏮 Hoa Đăng</span>
+              <span class="gtag">🤝 Đua Đơn / Đôi</span>
             </div>
             <div class="portal-card-actions">
               <button type="button" id="btn-guide-raft-game" class="portal-guide-btn" title="Xem bảng hướng dẫn điều khiển &amp; luật chơi">📖 HD</button>
               <button type="button" id="btn-select-raft-game" class="portal-play-btn btn-raft-play">
-                <span>🛶 Vào Đua Xuồng Vượt Thác</span>
+                <span>🛶 Vào Đua Thuyền</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game 2: Trượt Tuyết Cực Quang -->
+        <div class="portal-game-card" id="card-choice-ski">
+          <div class="game-card-banner ski-card-banner">
+            <span class="game-badge-new">❄️ Snowboard Cực Quang</span>
+            <div class="game-card-icon-big">🏂</div>
+          </div>
+          <div class="game-card-body">
+            <h3 class="game-card-title">Trượt Tuyết Cực Quang</h3>
+            <p class="game-card-desc">Lướt ván Snowboard đổ dốc Vịnh Băng Cực Quang: bẻ cua né đảo băng, nhảy vượt rào [W] và cúi chui xà băng [S]!</p>
+            <div class="game-card-tags">
+              <span class="gtag">🏂 Lái [A/D] • Nhảy [W] • Cúi [S]</span>
+              <span class="gtag">❄️ Vịnh Băng Cực Quang</span>
+              <span class="gtag">⚡ Rào Turbo &amp; Cổng Tăng Tốc</span>
+            </div>
+            <div class="portal-card-actions">
+              <button type="button" id="btn-guide-ski-game" class="portal-guide-btn" title="Xem bảng hướng dẫn điều khiển &amp; luật chơi">📖 HD</button>
+              <button type="button" id="btn-select-ski-game" class="portal-play-btn btn-ski-play">
+                <span>🏂 Vào Trượt Tuyết</span>
               </button>
             </div>
           </div>
@@ -1715,11 +1771,11 @@
           </div>
           <div class="game-card-body">
             <h3 class="game-card-title">Thiên Đỉnh Parkour</h3>
-            <p class="game-card-desc">Nhảy Đôi vượt 5 tầng đảo bay (78m) giữa biển mây: Hoa Sen bật cao, Thuyền Gió, Cối Xay &amp; Mây Pha Lê!</p>
+            <p class="game-card-desc">Nhảy Đôi vượt 5 Biome (136m): Bập bênh nghiêng, Quạt gió bão, Búa quả lắc, Băng chuyền, Laser &amp; Không Trọng Lực!</p>
             <div class="game-card-tags">
-              <span class="gtag">🕊️ Nhảy Đôi (Space ×2)</span>
-              <span class="gtag">🏮 6 Chặng Torii (78m)</span>
-              <span class="gtag">⭐ Săn 22 Sao Trời</span>
+              <span class="gtag">🕊️ Nhảy Đôi + Shift</span>
+              <span class="gtag">⛩️ 5 Biome • 10 Chặng (136m)</span>
+              <span class="gtag">🌙 Vùng Trọng Lực Thấp</span>
             </div>
             <div class="portal-card-actions">
               <button type="button" id="btn-guide-parkour-game" class="portal-guide-btn" title="Xem bảng hướng dẫn điều khiển &amp; luật chơi">📖 HD</button>
@@ -1766,12 +1822,35 @@
               <span class="gtag">🌸 Anh Đào</span>
               <span class="gtag">🏜️ Sa Mạc</span>
               <span class="gtag">❄️ Băng Giá</span>
-              <span class="gtag">🌋 Dung Nham</span>
+              <span class="gtag">🏘️ Bến Cảng</span>
             </div>
             <div class="portal-card-actions">
               <button type="button" id="btn-guide-bomb-game" class="portal-guide-btn" title="Xem bảng hướng dẫn điều khiển &amp; luật chơi">📖 HD</button>
               <button type="button" id="btn-select-bomb-game" class="portal-play-btn btn-bomb-play">
                 <span>💣 Vào Đại Chiến Đặt Bom</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game 6: Giải 3 Game Ngẫu Nhiên (Đại Hội Tổ Đội / Đấu Đơn 3 Chặng) -->
+        <div class="portal-game-card" id="card-choice-party">
+          <div class="game-card-banner party-card-banner">
+            <span class="game-badge-hot">🎲 Random 3 Game • Đấu Đơn!</span>
+            <div class="game-card-icon-big">🎲</div>
+          </div>
+          <div class="game-card-body">
+            <h3 class="game-card-title">Giải 3 Game Ngẫu Nhiên</h3>
+            <p class="game-card-desc">Máy quay ngẫu nhiên 3 game khác nhau! Mỗi game 1 ván Đấu Đơn: Nhất +5đ, Nhì +3đ, Ba +1đ, 2 hạng cuối 0đ. Cộng tổng điểm sau 3 chặng!</p>
+            <div class="game-card-tags">
+              <span class="gtag">🎲 3 Game Ngẫu Nhiên</span>
+              <span class="gtag">⚔️ 1 Ván • Đấu Đơn</span>
+              <span class="gtag">🏆 Tổng Điểm 3 Chặng</span>
+            </div>
+            <div class="portal-card-actions">
+              <button type="button" id="btn-guide-party-game" class="portal-guide-btn" title="Xem luật tính điểm &amp; thể thức Giải 3 Game">📖 HD</button>
+              <button type="button" id="btn-select-party-game" class="portal-play-btn btn-party-play">
+                <span>🎲 Tạo / Vào Giải Ngẫu Nhiên</span>
               </button>
             </div>
           </div>
@@ -1788,36 +1867,108 @@
   </div>
 
   <div id="raft-lobby-modal" style="display: none;">
-    <div class="modal-box glass-panel raft-modal-box">
-      <div class="raft-modal-header">
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <span style="font-size: 32px;">🚣</span>
+    <div class="modal-box glass-panel raft-modal-box cozy-modal-shell">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon theme-raft" id="raft-modal-head-icon">🚣</div>
           <div>
-            <h2 class="modal-title" id="raft-modal-title" style="margin: 0; font-size: 22px; color: #0284c7;">🌀 Bí Cảnh: Đua Bè Vượt Thác</h2>
-            <p class="modal-desc" id="raft-modal-desc" style="margin: 2px 0 0 0;">Chế độ Chèo Đơn (1 Người/Thuyền): Bạn điều khiển cả 2 bên: phím [A] Chèo Trái, phím [D] Chèo Phải!</p>
+            <h2 class="cozy-head-title" id="raft-modal-title" style="color: #0284c7;">🌀 Bí Cảnh: Đua Thuyền Vượt Thác</h2>
+            <p class="cozy-head-sub" id="raft-modal-desc">Chế độ Chèo Đơn (1 Người/Thuyền): Bạn điều khiển cả 2 bên [A] &amp; [D]!</p>
           </div>
         </div>
         <button type="button" id="close-raft-lobby-btn" class="icon-small-btn" title="Đóng">✕</button>
       </div>
 
-      <!-- Mode Selector Tabs: Chèo Đơn (1 người) vs Chèo Đôi (2 người) -->
-      <div class="raft-mode-tabs" style="display: flex; gap: 8px; margin-bottom: 12px; background: rgba(2, 132, 199, 0.08); padding: 5px; border-radius: 14px;">
-        <button type="button" id="raft-mode-solo-btn" class="raft-mode-tab active" style="flex: 1; padding: 10px 14px; border: none; border-radius: 10px; font-weight: 800; font-size: 13px; cursor: pointer; transition: all 0.2s; background: #0284c7; color: white; display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>🚣</span>
-          <span>CHẾ ĐỘ 1 NGƯỜI (Chèo Cả 2 Mái A & D)</span>
-        </button>
-        <button type="button" id="raft-mode-duo-btn" class="raft-mode-tab" style="flex: 1; padding: 10px 14px; border: none; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; transition: all 0.2s; background: transparent; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>🚣‍♀️🚣‍♂️</span>
-          <span>CHẾ ĐỘ ĐỒNG ĐỘI (2 Người / Thuyền)</span>
-        </button>
-      </div>
+      <div class="cozy-modal-scroll">
+        <!-- STAGE 1: ROOM HUB (Tạo phòng hoặc Chọn phòng trước khi vào phòng chờ) -->
+        <div id="raft-hub-view" class="game-hub-view">
+          <div class="game-hub-create-card">
+            <div class="game-hub-create-info">
+              <h3 id="raft-hub-create-title">🚣 Tạo Phòng Đua Thuyền Mới</h3>
+              <p id="raft-hub-create-desc">Tạo phòng xong bạn sẽ vào giao diện phòng chờ để chọn Map, Chế độ Đơn/Đôi, mời bạn từ Đảo và đợi mọi người ấn Sẵn sàng.</p>
+            </div>
+            <button type="button" id="raft-hub-create-btn" class="game-hub-create-btn">➕ Tạo Phòng Mới</button>
+          </div>
+          <div>
+            <div class="game-hub-rooms-head">
+              <span class="game-hub-rooms-title">🏠 Danh Sách Phòng Đang Mở</span>
+              <span id="raft-hub-room-count" class="game-hub-room-count">0 phòng</span>
+            </div>
+            <div id="raft-hub-room-list" class="game-hub-room-list"></div>
+          </div>
+        </div>
 
-      <!-- 4 Team Selection Cards Grid -->
-      <div id="raft-lobby-status-banner" style="background: linear-gradient(135deg, #f0fdf4, #e0f2fe); border: 1.5px solid #0284c7; padding: 12px 18px; border-radius: 12px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-        <span id="raft-lobby-status-text" style="font-size: 13px; color: #0369a1; font-weight: 700;">🤖 ĐANG THI ĐẤU SOLO VỚI 3 THUYỀN MÁY AI (BOT ĐỐI THỦ) • Phím [A] Chèo Trái, [D] Chèo Phải!</span>
-        <span id="raft-ai-mode-tag" style="background: #dcfce7; color: #15803d; padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 800;">⚡ Đua Với 3 Bot AI</span>
-      </div>
-      <div class="raft-teams-grid">
+        <!-- STAGE 2: INSIDE ROOM VIEW (Chỉ hiện sau khi Tạo phòng hoặc Vào phòng) -->
+        <div id="raft-room-view" style="display:none;">
+        <!-- Room Selector / Leave Room & Scalable Invite Drawer -->
+        <div id="raft-room-bar" class="game-room-panel">
+          <div class="game-room-bar-top">
+            <div class="game-room-left">
+              <span id="raft-room-label" class="game-room-badge">🏠 Phòng Đua #1</span>
+              <div id="raft-room-pills" class="game-room-pills"></div>
+              <button type="button" id="raft-leave-room-btn" class="game-leave-room-btn">🚪 Rời phòng</button>
+              <button type="button" id="raft-create-room-btn" class="game-create-room-btn" style="display:none;">➕ Tạo phòng mới</button>
+            </div>
+            <div id="raft-invite-bar" class="game-invite-controls">
+              <button type="button" id="raft-invite-toggle-btn" class="game-invite-toggle-btn">📩 Mời từ Đảo <span id="raft-invite-count" class="game-invite-count-pill">0</span> ▾</button>
+              <button type="button" id="raft-invite-all-btn" class="game-invite-all-btn">📢 Mời tất cả</button>
+            </div>
+          </div>
+          <div id="raft-invite-drawer" class="game-invite-drawer" style="display:none;">
+            <div class="game-invite-drawer-head">
+              <span class="game-invite-drawer-title">🏝️ Người đang rảnh trên Đảo</span>
+              <input type="text" id="raft-invite-search" class="game-invite-search" placeholder="🔍 Tìm tên người chơi...">
+            </div>
+            <div id="raft-invite-list" class="game-invite-grid"></div>
+          </div>
+        </div>
+
+        <!-- 3-Map Track Selector -->
+        <div id="raft-map-selector" class="raft-map-selector">
+          <button type="button" class="raft-map-card active" data-map="canyon">
+            <div class="raft-map-card-top">
+              <span class="raft-map-icon">🏔️</span>
+              <span class="raft-map-badge">Thuyền Kayak V2</span>
+            </div>
+            <div class="raft-map-name">Hẻm Núi Hoàng Hôn</div>
+            <div class="raft-map-sub">~1320m • 3 Đại Thác Đổ, Đảo Ngọc, Hang Pha Lê &amp; Cửa Xả</div>
+          </button>
+          <button type="button" class="raft-map-card" data-map="lantern">
+            <div class="raft-map-card-top">
+              <span class="raft-map-icon">🏮</span>
+              <span class="raft-map-badge">Thuyền Đêm V2</span>
+            </div>
+            <div class="raft-map-name">Lễ Hội Hoa Đăng</div>
+            <div class="raft-map-sub">~1440m • 3 Đập Đá Hoa Sen, Phố Cổ, Chợ Nổi &amp; Cổng Rồng</div>
+          </button>
+          <button type="button" class="raft-map-card" data-map="aurora">
+            <div class="raft-map-card-top">
+              <span class="raft-map-icon">❄️</span>
+              <span class="raft-map-badge raft-map-badge-snow">Snowboard</span>
+            </div>
+            <div class="raft-map-name">Vịnh Băng Cực Quang</div>
+            <div class="raft-map-sub">~2225m • Xà Cúi [S], Thanh Nhảy [W], Đảo Băng &amp; Rào Turbo</div>
+          </button>
+        </div>
+
+        <!-- Mode Selector Tabs: Chèo Đơn vs Chèo Đôi -->
+        <div class="raft-mode-tabs" style="display: flex; gap: 6px; margin-bottom: 10px; background: #f1f5f9; border: 1px solid #e2e8f0; padding: 4px; border-radius: 13px;">
+          <button type="button" id="raft-mode-solo-btn" class="raft-mode-tab active" style="flex: 1; padding: 8px 12px; border: none; border-radius: 9px; font-weight: 800; font-size: 12.5px; cursor: pointer; transition: all 0.2s; background: #0284c7; color: white; display: flex; align-items: center; justify-content: center; gap: 7px;">
+            <span>🚣</span>
+            <span>Chèo Đơn (1 Người / Thuyền)</span>
+          </button>
+          <button type="button" id="raft-mode-duo-btn" class="raft-mode-tab" style="flex: 1; padding: 8px 12px; border: none; border-radius: 9px; font-weight: 700; font-size: 12.5px; cursor: pointer; transition: all 0.2s; background: transparent; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 7px;">
+            <span>🤝</span>
+            <span>Chèo Đôi (2 Người / Thuyền)</span>
+          </button>
+        </div>
+
+        <!-- Status & 4 Team Selection Cards Grid -->
+        <div id="raft-lobby-status-banner" style="background: linear-gradient(135deg, #f0fdf4, #e0f2fe); border: 1px solid #7dd3fc; padding: 9px 14px; border-radius: 12px; margin-bottom: 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <span id="raft-lobby-status-text" style="font-size: 12px; color: #0369a1; font-weight: 700;">🤖 Đang thi đấu Solo với 3 Thuyền AI • Bấm [A] &amp; [D] để chèo!</span>
+          <span id="raft-ai-mode-tag" style="background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;">⚡ Đua Với 3 Bot AI</span>
+        </div>
+        <div class="raft-teams-grid">
         <!-- Team Red -->
         <div class="raft-team-card" id="team-card-red" style="border-top: 6px solid #ef4444;">
           <div class="team-header">
@@ -1927,14 +2078,18 @@
         </div>
       </div>
 
-      <!-- Controls & Actions -->
-      <div class="raft-lobby-actions">
-        <button type="button" id="raft-open-guide-btn" class="btn-secondary">📖 Hướng Dẫn & Luật Chơi</button>
-        <button type="button" id="raft-fill-ai-btn" class="btn-secondary" style="border: 1.5px solid #0284c7; color: #0284c7; font-weight: 700;">🤖 Bật Bot AI Luyện Tập (1 Người Đua Ngay)</button>
-        <button type="button" id="raft-start-race-btn" class="btn-primary" style="background: linear-gradient(135deg, #0284c7, #0369a1); font-size: 15px; font-weight: 700;">
-          🚀 BẮT ĐẦU ĐUA NGAY (Tranh Tài với 3 Bot AI)
+      </div>
+      </div>
+
+      <!-- Controls & Pinned Footer Actions -->
+      <div class="cozy-modal-foot raft-lobby-actions">
+        <button type="button" id="raft-open-guide-btn" class="btn-secondary cozy-btn-pill">📖 Hướng Dẫn</button>
+        <button type="button" id="raft-fill-ai-btn" class="btn-secondary cozy-btn-pill" style="border: 1.5px solid #0284c7; color: #0284c7;">🤖 Bật Bot AI Luyện Tập</button>
+        <button type="button" id="raft-ready-btn" class="btn-secondary cozy-btn-pill" style="display:none; border:1.5px solid #16a34a; color:#15803d; background:#dcfce7;">✅ Sẵn Sàng</button>
+        <button type="button" id="raft-start-race-btn" class="btn-primary cozy-btn-pill" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
+          🚀 Bắt Đầu Đua Ngay!
         </button>
-        <button type="button" id="raft-back-island-btn" class="btn-secondary">🏝️ Quay lại Đảo</button>
+        <button type="button" id="raft-back-island-btn" class="btn-secondary cozy-btn-pill">🏝️ Về Đảo</button>
       </div>
     </div>
   </div>
@@ -1943,59 +2098,75 @@
        PRE-GAME RAFT RACING TUTORIAL & RULES MODAL
   ============================================== -->
   <div id="raft-tutorial-modal" class="raft-guide-modal-overlay" style="display: none; z-index: 10010;">
-    <div class="modal-box glass-panel raft-tutorial-box">
-      <div class="raft-modal-header">
-        <div style="font-size: 28px;">📜</div>
-        <div style="flex: 1;">
-          <h2 style="margin: 0; font-size: 20px; color: #0284c7; font-weight: 800;">HƯỚNG DẪN ĐUA XUỒNG VƯỢT THÁC</h2>
-          <p style="margin: 3px 0 0 0; font-size: 13px; color: #64748b;">Nắm rõ điều khiển, vị trí chèo &amp; luật ghép sảnh trước khi xuất phát!</p>
+    <div class="modal-box glass-panel raft-tutorial-box cozy-modal-shell">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon theme-raft">📜</div>
+          <div>
+            <h2 class="cozy-head-title" id="raft-tutorial-modal-title" style="color: #0284c7;">Hướng Dẫn Đua Thuyền &amp; Trượt Tuyết 3D</h2>
+            <p class="cozy-head-sub">Nắm nhanh phím điều khiển, mẹo tăng tốc &amp; luật phòng trước khi xuất phát</p>
+          </div>
         </div>
         <button type="button" id="close-raft-tutorial-btn" class="icon-small-btn" title="Đóng">✕</button>
       </div>
 
-      <!-- Unified Solo (1N) & Duo (2N) Controls Spotlight -->
-      <div id="raft-tutorial-role-card" class="tutorial-role-highlight">
-        <div class="role-badge" id="tutorial-role-badge">🛶 HƯỚNG DẪN CHUNG: ĐẤU ĐƠN (1N/XUỒNG) &amp; ĐẤU ĐÔI (2N/XUỒNG)</div>
-        <div class="role-desc" id="tutorial-role-desc">
-          <div class="raft-dual-modes-grid">
-            <div class="raft-mode-guide-pill">
-              <div class="raft-mode-guide-title">🚣 Chế Độ Đấu Đơn (1 Người/Xuồng • Tối đa 4N)</div>
-              <div>1 người cầm cả 2 mái: bấm <strong>[A / ←]</strong> chèo Trái (bẻ lái sang <strong>Trái</strong>) &amp; <strong>[D / →]</strong> chèo Phải (bẻ lái sang <strong>Phải</strong>). Nhấp luân phiên đều tay để giữ thẳng &amp; tăng tốc!</div>
+      <div class="cozy-modal-scroll">
+        <!-- Unified Solo (1N) & Duo (2N) Controls Spotlight -->
+        <div id="raft-tutorial-role-card" class="cozy-guide-hero">
+          <div class="role-badge" id="tutorial-role-badge" style="display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff; font-size:12px; font-weight:800; padding:4px 12px; border-radius:999px; margin-bottom:8px;">🛶 Chế Độ Đua Đơn &amp; Đồng Đội</div>
+          <div class="role-desc" id="tutorial-role-desc">
+            <div class="cozy-guide-cards">
+              <div class="cozy-guide-card">
+                <div class="cozy-guide-card-head">
+                  <span class="cozy-guide-badge blue">🚣</span>
+                  <h4>Chèo Đơn (1 Người / Thuyền)</h4>
+                </div>
+                <p>Tự giữ cả 2 mái chèo: bấm <kbd class="cozy-kbd">A</kbd> / <kbd class="cozy-kbd">←</kbd> để chèo Trái và <kbd class="cozy-kbd">D</kbd> / <kbd class="cozy-kbd">→</kbd> để chèo Phải. Nhấp luân phiên giữ thẳng hướng &amp; tăng tốc!</p>
+              </div>
+              <div class="cozy-guide-card">
+                <div class="cozy-guide-card-head">
+                  <span class="cozy-guide-badge red">🤝</span>
+                  <h4>Chèo Đôi (2 Người / Thuyền)</h4>
+                </div>
+                <p>2 người chung 1 xuồng: 1 người cầm <strong>Mái Trái</strong> (<kbd class="cozy-kbd">A</kbd>/<kbd class="cozy-kbd">←</kbd>), 1 người cầm <strong>Mái Phải</strong> (<kbd class="cozy-kbd">D</kbd>/<kbd class="cozy-kbd">→</kbd>). Chèo đồng nhịp để giữ thẳng hướng &amp; bứt tốc!</p>
+              </div>
             </div>
-            <div class="raft-mode-guide-pill duo">
-              <div class="raft-mode-guide-title">🤝 Chế Độ Đấu Đôi (2 Người/Xuồng • Tối đa 8N)</div>
-              <div>2 đồng đội ngồi chung 1 xuồng: 1 người giữ <strong>Mái Trái</strong> (chỉ bấm <strong>[A / ←]</strong>), 1 người giữ <strong>Mái Phải</strong> (chỉ bấm <strong>[D / →]</strong>). Phối hợp chèo nhịp đều để bẻ cua &amp; kích Turbo!</div>
+          </div>
+        </div>
+
+        <!-- 3 Clean Rule Cards -->
+        <div class="cozy-guide-cards cols-3">
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge blue">❄️</span>
+              <h4>Map Vịnh Băng (Snowboard)</h4>
             </div>
+            <p>Ván tự trượt dốc: dùng <kbd class="cozy-kbd">A</kbd>/<kbd class="cozy-kbd">D</kbd> bẻ lái, <kbd class="cozy-kbd">W</kbd>/<kbd class="cozy-kbd">↑</kbd> nhảy 2 nhịp xoay +Nitro &amp; <kbd class="cozy-kbd">S</kbd>/<kbd class="cozy-kbd">↓</kbd> nhún người né xà băng!</p>
+          </div>
+
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge amber">⚡</span>
+              <h4>Luồng Xiết, Cầu Nhảy &amp; Sao</h4>
+            </div>
+            <p>Đi vào <strong>luồng nước xiết</strong>, phi <strong>cầu nhảy</strong>, bấm <kbd class="cozy-kbd">W</kbd> nhảy sóng và ăn <strong>Sao Vàng / Hoa Đăng</strong> để tăng tốc tự nhiên — đồng thời né đá ngầm, xoáy nước &amp; guồng quay!</p>
+          </div>
+
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge teal">🏆</span>
+              <h4>Phòng Chờ &amp; Thoát Trận</h4>
+            </div>
+            <p>Tối đa <strong>4N (Đơn)</strong> hoặc <strong>8N (Đôi)</strong>. Mời bạn từ Đảo, ấn <strong>Sẵn sàng</strong> rồi Chủ phòng bắt đầu. Nếu có bạn thoát giữa đua, Bot AI tự tiếp quản chỗ trống!</p>
           </div>
         </div>
       </div>
 
-      <!-- 3 Rule Steps -->
-      <div class="tutorial-grid">
-        <div class="tutorial-card">
-          <div class="card-icon">🛶</div>
-          <div class="card-title">Lái Chuẩn &amp; Nhịp Trái - Phải</div>
-          <div class="card-text">Chèo <strong>Đơn</strong>: dùng <strong>[A / ←]</strong> rẽ Trái &amp; <strong>[D / →]</strong> rẽ Phải, nhấp luân phiên giữ nhịp combo! Chèo <strong>Đôi</strong>: 2 người giữ 2 bên đối diện, mỗi người chỉ bấm 1 bên mình chọn.</div>
-        </div>
-
-        <div class="tutorial-card">
-          <div class="card-icon">🌊</div>
-          <div class="card-title">Auto Hydro Turbo &amp; Sao</div>
-          <div class="card-text">Đi qua <strong>Cổng Slalom</strong>, ăn <strong>18 Sao Vàng</strong> hoặc giữ nhịp chèo đều để nạp 100% thanh Turbo — xuồng sẽ <strong>tự động bứt tốc</strong> xuyên thác!</div>
-        </div>
-
-        <div class="tutorial-card">
-          <div class="card-icon">🏆</div>
-          <div class="card-title">Luật Phòng &amp; Chiến Thắng</div>
-          <div class="card-text">Đua Đơn tối đa <strong>4 người</strong>, Đua Đôi tối đa <strong>8 người</strong> (AI bù thuyền trống nếu bật Bot). Nếu vào khi cuộc đua đang chạy, bạn sẽ ngồi chờ lượt kế tiếp. Về đích sớm nhất (100%) là vô địch!</div>
-        </div>
-      </div>
-
-      <div class="tutorial-actions" style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-        <button type="button" id="raft-tutorial-start-btn" class="btn-primary" style="background: linear-gradient(135deg, #0284c7, #0369a1); font-size: 15px; font-weight: 800; padding: 11px 26px; border-radius: 20px;">
-          🚣 ĐÃ HIỂU LUẬT • BẮT ĐẦU ĐUA NGAY! 🚀
+      <div class="cozy-modal-foot tutorial-actions">
+        <button type="button" id="raft-tutorial-start-btn" class="btn-primary cozy-btn-pill" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
+          🚣 Đã Hiểu • Bắt Đầu Đua Ngay!
         </button>
-        <button type="button" id="raft-tutorial-close-btn-2" class="btn-secondary" style="padding: 11px 22px; border-radius: 20px; font-weight: 700;">
+        <button type="button" id="raft-tutorial-close-btn-2" class="btn-secondary cozy-btn-pill">
           ✓ Đóng Hướng Dẫn
         </button>
       </div>
@@ -2028,12 +2199,10 @@
       <div class="rank-row" id="raft-rank-row-4">#4 Đang tính...</div>
     </div>
 
-    <!-- Center Action Notification -->
-    <div id="raft-sync-popup" class="raft-sync-popup">
-      ⚡ NHỊP ĐỒNG BỘ! ⚡
-    </div>
+    <!-- Center Action Notification (disabled for clean HUD) -->
+    <div id="raft-sync-popup" class="raft-sync-popup" style="display: none;"></div>
 
-    <!-- Bottom Center Kayak Telemetry Bar (Speed, Stars, Rhythm Combo, Hydro Turbo) -->
+    <!-- Bottom Center Telemetry Bar (Speed, Stars, Minimal Nitro on Ski only) -->
     <div class="raft-telemetry-dock glass-panel">
       <div class="tele-stat">
         <span class="tele-val" id="raft-hud-speed">0</span>
@@ -2041,24 +2210,23 @@
       </div>
       <div class="tele-divider"></div>
       <div class="tele-stat">
-        <span class="tele-val" style="color:#eab308;">⭐ <span id="raft-hud-stars">0/18</span></span>
-        <span class="tele-unit" id="raft-hud-combo">Nhịp A-D</span>
+        <span class="tele-val" style="color:#eab308;">⭐ <span id="raft-hud-stars">0/32</span></span>
+        <span class="tele-unit">SAO</span>
       </div>
-      <div class="tele-divider"></div>
-      <div class="tele-turbo-wrap">
-        <div class="tele-turbo-bar">
-          <div id="raft-turbo-fill" class="tele-turbo-fill" style="width: 35%;"></div>
-        </div>
-        <span id="raft-turbo-btn" class="raft-turbo-btn" style="pointer-events: none;">
-          🌊 AUTO TURBO
-        </span>
+      <div id="raft-turbo-divider" class="tele-divider"></div>
+      <div id="raft-turbo-wrap" class="tele-turbo-wrap">
+        <button type="button" id="raft-turbo-btn" class="raft-nitro-gauge" title="Nitro [Space]">
+          <span class="nitro-bolt">⚡</span>
+          <span class="tele-turbo-bar">
+            <span id="raft-turbo-fill" class="tele-turbo-fill" style="width: 35%;"></span>
+          </span>
+          <span id="raft-turbo-pct" class="nitro-pct">35%</span>
+        </button>
       </div>
     </div>
 
-    <!-- Assigned Side Role Banner (Solo: 2 buttons Left/Right | Duo: strictly 1 assigned side) -->
-    <div id="raft-role-badge" class="raft-role-badge glass-panel">
-      🚣 Đấu Đơn: Chỉ dùng ◀ Trái [A/←] &amp; ▶ Phải [D/→]
-    </div>
+    <!-- Role Banner hidden (Guide modal already covers controls) -->
+    <div id="raft-role-badge" class="raft-role-badge glass-panel" style="display: none;"></div>
 
     <!-- Compact Corner Paddle Buttons (Mouse / Touch friendly, non-intrusive) -->
     <button type="button" id="raft-paddle-left-btn" class="raft-paddle-btn paddle-left" title="Chèo Trái (Phím A hoặc ←)" style="display: none;">
@@ -2071,8 +2239,8 @@
       <span class="paddle-label">PHẢI [D/→]</span>
     </button>
 
-    <!-- Exit Raft Race Button -->
-    <button type="button" id="exit-raft-race-btn" class="exit-raft-btn glass-panel" title="Thoát khỏi màn đua xuồng">
+    <!-- Exit Raft/Ski Race Button -->
+    <button type="button" id="exit-raft-race-btn" class="exit-raft-btn glass-panel" title="Thoát khỏi màn chơi">
       🚪 Thoát về Đảo
     </button>
   </div>
@@ -2087,7 +2255,7 @@
   <!-- Race Results Modal -->
   <div id="raft-results-modal" style="display: none;">
     <div class="modal-box glass-panel results-box">
-      <h2 id="raft-result-title" style="margin: 0 0 10px 0; font-size: 24px; text-align: center;">🏆 KẾT QUẢ ĐUA XUỒNG VƯỢT THÁC 🏆</h2>
+      <h2 id="raft-result-title" style="margin: 0 0 10px 0; font-size: 24px; text-align: center;">🏆 KẾT QUẢ ĐUA THUYỀN VƯỢT THÁC 🏆</h2>
       <div id="raft-result-ranking-list" class="results-ranking-list"></div>
       <div style="display: flex; gap: 12px; justify-content: center; margin-top: 20px;">
         <button type="button" id="raft-replay-btn" class="btn-primary" style="background: linear-gradient(135deg, #0284c7, #0369a1);">🔄 Đua Lại</button>
@@ -2109,11 +2277,11 @@
       </div>
       <div class="stat-badge">
         <span class="stat-icon">⭐</span>
-        <span id="parkour-hud-stars" class="stat-val" style="color:#d97706;">0/22</span>
+        <span id="parkour-hud-stars" class="stat-val" style="color:#d97706;">0/43</span>
       </div>
       <div class="stat-badge">
         <span class="stat-icon">🏮</span>
-        <span id="parkour-hud-cp" class="stat-val" style="color:#15803d;">0/6</span>
+        <span id="parkour-hud-cp" class="stat-val" style="color:#15803d;">0/10</span>
       </div>
       <div class="stat-badge">
         <span class="stat-icon">💨</span>
@@ -2128,7 +2296,7 @@
       </button>
     </div>
 
-    <!-- Right Side Vertical Altitude Meter (0m -> 78m) -->
+    <!-- Right Side Vertical Altitude Meter (0m -> 136m) -->
     <div class="parkour-altitude-meter glass-panel">
       <div class="alt-header">
         <span class="alt-icon">⛩️</span>
@@ -2137,13 +2305,13 @@
       <div class="alt-val-badge" id="parkour-hud-alt">0.0m (0%)</div>
       
       <div class="alt-track-container">
-        <!-- Accurate 6-Stage Milestone Markers -->
-        <div class="alt-marker marker-top" title="Thiên Đỉnh Chuông Vàng">🏆 78m</div>
-        <div class="alt-marker marker-t4" title="Tầng 5: Đền Bảy Sắc">🌈 62m</div>
-        <div class="alt-marker marker-t3" title="Tầng 4: Cổng Hoàng Hôn">🌅 48m</div>
-        <div class="alt-marker marker-t2" title="Tầng 3: Tháp Gió Ngàn">💨 34m</div>
-        <div class="alt-marker marker-t1" title="Tầng 1-2: Hoa Anh Đào & Sen">🌸 18m</div>
-        <div class="alt-marker marker-bottom" title="Vườn Cổng Đá">🏁 0m</div>
+        <!-- Accurate 5-Biome 10-Stage Milestone Markers -->
+        <div class="alt-marker marker-top" title="Biome 5: Thiên Đỉnh Chuông Vàng">🏆 136m</div>
+        <div class="alt-marker marker-t4" title="Biome 5: Cung Trăng Không Trọng Lực">🌙 104m</div>
+        <div class="alt-marker marker-t3" title="Biome 4: Thành Cổ Ảo Ảnh">🔮 76m</div>
+        <div class="alt-marker marker-t2" title="Biome 3: Đấu Trường Bão Gió">⚒️ 51m</div>
+        <div class="alt-marker marker-t1" title="Biome 2: Thung Lũng Phong Xa">🌀 25m</div>
+        <div class="alt-marker marker-bottom" title="Biome 1: Vườn Anh Đào">🏁 0m</div>
 
         <!-- Progress Fill Bar -->
         <div class="alt-track">
@@ -2155,18 +2323,8 @@
       </div>
     </div>
 
-    <!-- Unobtrusive Bottom Controls Guide Pill -->
-    <div class="parkour-controls-hint glass-panel">
-      <span><b>WASD</b> Di chuyển</span>
-      <span class="hint-dot">•</span>
-      <span><b>SPACE ×2</b> Nhảy Đôi</span>
-      <span class="hint-dot">•</span>
-      <span><b>SHIFT</b> Chạy nhanh</span>
-      <span class="hint-dot">•</span>
-      <span><b>Camera tự xoay theo đường</b></span>
-      <span class="hint-dot">•</span>
-      <span><b>R</b> Về Checkpoint</span>
-    </div>
+    <!-- Bottom Controls Guide Pill hidden (Guide button is already in top HUD) -->
+    <div class="parkour-controls-hint glass-panel" style="display: none;"></div>
 
     <!-- Exit Parkour Realm Button -->
     <button type="button" id="exit-parkour-race-btn" class="exit-raft-btn glass-panel" title="Thoát khỏi Thiên Đỉnh Parkour để về Đảo">
@@ -2179,7 +2337,7 @@
     <div class="modal-box glass-panel parkour-victory-box">
       <div class="victory-trophy-anim">🏆</div>
       <h2 class="victory-title">CHINH PHỤC THIÊN ĐỈNH CHUÔNG VÀNG!</h2>
-      <p class="victory-subtitle">Bạn đã xuất sắc vượt qua 5 tầng Đảo Bay & rung vang Chuông Vàng linh thiêng!</p>
+      <p class="victory-subtitle">Bạn đã xuất sắc vượt qua 5 Biome • 10 tầng Đảo Bay (136m) &amp; rung vang Chuông Vàng linh thiêng!</p>
 
       <div class="victory-stats-grid">
         <div class="vstat-card neu-inset">
@@ -2217,7 +2375,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
         <div>
           <h2 style="margin:0; font-size:19px; color:#6d28d9; font-weight:800;">⛩️ Hướng Dẫn Điều Khiển &amp; Luật Chơi — Thiên Đỉnh Parkour</h2>
-          <p style="margin:2px 0 0 0; font-size:12.5px; color:#64748b;">Vượt 5 tầng Đảo Bay từ 0m lên 78m để rung Chuông Vàng Thiên Đỉnh!</p>
+          <p style="margin:2px 0 0 0; font-size:12.5px; color:#64748b;">Vượt 5 Biome • 10 tầng Đảo Bay từ 0m lên 136m để rung Chuông Vàng Thiên Đỉnh!</p>
         </div>
         <button type="button" id="parkour-close-guide-btn" class="icon-small-btn" title="Đóng">✕</button>
       </div>
@@ -2225,30 +2383,30 @@
       <div class="bomb-guide-grid">
         <div class="bomb-guide-card">
           <div class="bomb-guide-title">🎮 1. Điều Khiển Nhân Vật</div>
-          <p><code>WASD</code> hoặc phím mũi tên: Di chuyển (tốc độ ổn định).<br>
+          <p><code>WASD</code> hoặc mũi tên: Di chuyển • <code>Shift</code>: Chạy nhanh.<br>
             <code>Space</code>: Nhảy • <code>Space ×2</code>: <strong>Nhảy Đôi</strong> nhào lộn giữa không trung.<br>
-            <code>R</code> (hoặc nút <code>🔄</code>): Hồi sinh ngay về Checkpoint gần nhất.<br>
-            Camera tự động xoay mượt theo hướng cung đường leo.</p>
+            <code>R</code> (hoặc <code>🔄</code>): Hồi sinh về Checkpoint gần nhất.<br>
+            Camera tự động xoay mượt theo cung đường.</p>
         </div>
 
         <div class="bomb-guide-card">
-          <div class="bomb-guide-title">🌸 2. Chướng Ngại Vật &amp; Bệ Hỗ Trợ</div>
-          <p><strong>🟢 Chấm tròn dưới chân:</strong> Báo đúng vị trí bạn sẽ đáp xuống.<br>
-            <strong>🌸 Hoa Sen Vàng:</strong> Bệ nhún phóng bạn bay vọt lên tầng cao (vẫn nhảy đôi tiếp được!).<br>
-            <strong>💎 Mây Pha Lê xanh:</strong> Rung &amp; vỡ sau <code>0.85s</code> khi đứng lên.<br>
-            <strong>⛵ Thuyền Gió &amp; Cối Xay:</strong> Bệ bay di chuyển &amp; cầu xoay theo nhịp.</p>
+          <div class="bomb-guide-title">⚒️ 2. Cơ Chế 5 Biome Độc Đáo</div>
+          <p><strong>⚖️ Bập Bênh Vật Lý &amp; ⚒️ Búa Quả Lắc:</strong> Thanh bập bênh nghiêng theo chỗ đứng; chú ý vạch đỏ cảnh báo dưới búa lắc.<br>
+            <strong>💨 Quạt Gió &amp; 🌀 Băng Chuyền:</strong> Thổi ngang theo nhịp (đèn vàng báo sắp thổi!) &amp; băng chuyền đẩy xuôi/ngược/ngang.<br>
+            <strong>🟣 Đá Nhấp Nháy &amp; 💎 Mây Pha Lê:</strong> Nhảy đúng nhịp bật/tắt; mây vỡ sau <code>0.85s</code>.<br>
+            <strong>⚡ Vòng Tăng Tốc &amp; 🌙 Trọng Lực Thấp:</strong> Phóng nhanh &amp; nhảy mặt trăng siêu cao Tầng 9!</p>
         </div>
 
         <div class="bomb-guide-card">
-          <div class="bomb-guide-title">🏮 3. Checkpoint &amp; Sao Trời</div>
-          <p>Chạy qua <strong>6 Cổng Torii</strong> có đèn lồng để tự lưu điểm hồi sinh (không mất công leo lại từ đầu nếu ngã sâu hơn <code>9.5m</code>).<br>
-            Thu thập tối đa <strong>22 Sao Trời ⭐</strong> rải dọc cung đường để ghi thành tích.</p>
+          <div class="bomb-guide-title">🏮 3. 10 Checkpoint &amp; Ngã Rẽ</div>
+          <p>Chạy qua <strong>10 Cổng Torii</strong> có đèn lồng để tự lưu điểm hồi sinh (không mất công leo lại từ đầu nếu ngã sâu).<br>
+            Tầng 7 (Thành Cổ Ảo Ảnh) có <strong>2 ngã rẽ</strong>: Đường Trái An Toàn hoặc Đường Phải Mạo Hiểm nhiều Sao Trời ⭐!</p>
         </div>
 
         <div class="bomb-guide-card">
           <div class="bomb-guide-title">🏆 4. Luật Phòng &amp; Chiến Thắng</div>
           <p>Mọi người chơi trong phòng đều chạy chung bản đồ theo thời gian thực.<br>
-            <strong>Ai lên tới Thiên Đỉnh (78m) rung Chuông Vàng trước sẽ về đích!</strong> Hệ thống tổng kết Thời gian, Số lần ngã &amp; Số Sao để trao danh hiệu.</p>
+            <strong>Ai lên tới Thiên Đỉnh (136m) rung Chuông Vàng trước sẽ về đích!</strong> Hệ thống tổng kết Thời gian, Số lần ngã &amp; Số Sao để trao danh hiệu.</p>
         </div>
       </div>
 
@@ -2264,50 +2422,109 @@
   ============================================== -->
   <!-- Pre-Match Setup Modal (Configure duration & review scoring rules BEFORE match starts) -->
   <div id="ft-setup-modal" class="portal-modal-overlay" style="display: none;">
-    <div class="modal-box glass-panel ft-setup-box">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <div>
-          <h2 style="margin:0; font-size:19px; color:#0f766e;">🎣 Cài Đặt Cuộc Thi Câu Cá — Vịnh Ngọc Bích</h2>
-          <p style="margin:2px 0 0 0; font-size:12px; color:#64748b;">Chỉnh thời gian & xem tiêu chí chấm điểm trước khi bắt đầu đếm ngược</p>
+    <div class="modal-box glass-panel ft-setup-box cozy-modal-shell">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon theme-ft">🎣</div>
+          <div>
+            <h2 class="cozy-head-title" style="color:#0f766e;">Cuộc Thi Câu Cá 3D — Vịnh Ngọc Bích</h2>
+            <p class="cozy-head-sub">Tạo phòng, mời bạn từ Đảo, chỉnh thời lượng &amp; xem bảng điểm trước khi bắt đầu</p>
+          </div>
         </div>
         <button type="button" id="ft-setup-exit-x" class="icon-small-btn" title="Quay về Đảo">✕</button>
       </div>
 
-      <!-- Lobby Host & Opponent Matching Bar (4 Anglers max; late joiners wait for next round) -->
-      <div class="ft-lobby-meta-row">
-        <span id="ft-lobby-host-badge" class="ft-host-pill">👑 Bạn là Chủ sảnh</span>
-        <span id="ft-lobby-cap-badge" class="ft-cap-pill">🎣 1/8 Người thật • AI bù slot trống</span>
-      </div>
-      <div id="ft-waiting-match-banner" class="match-waiting-banner" style="display:none;"></div>
-      <div id="ft-lobby-slots-wrap" class="ft-lobby-grid"></div>
-
-      <!-- Duration Config -->
-      <div class="ft-setup-section" id="ft-duration-config-wrap">
-        <div class="ft-setup-sec-title">⏱️ Thời gian thi đấu (30 giây – 30 phút)</div>
-        <div class="ft-time-presets-modal" style="margin-bottom:10px;">
-          <button type="button" class="ft-modal-preset" data-sec="60">⚡ 1 phút</button>
-          <button type="button" class="ft-modal-preset" data-sec="120">🎣 2 phút</button>
-          <button type="button" class="ft-modal-preset active" data-sec="150">⭐ 2p 30s</button>
-          <button type="button" class="ft-modal-preset" data-sec="180">🔥 3 phút</button>
-          <button type="button" class="ft-modal-preset" data-sec="300">🏆 5 phút</button>
+      <div class="cozy-modal-scroll">
+        <!-- STAGE 1: ROOM HUB (Tạo phòng hoặc Chọn phòng Câu Cá) -->
+        <div id="ft-hub-view" class="game-hub-view theme-ft">
+          <div class="game-hub-create-card">
+            <div class="game-hub-create-info">
+              <h3>🎣 Tạo Phòng Thi Câu Cá Mới</h3>
+              <p>Tạo phòng xong bạn sẽ vào phòng chờ để mời người từ Đảo, chỉnh thời lượng thi và đợi mọi người ấn Sẵn sàng.</p>
+            </div>
+            <button type="button" id="ft-hub-create-btn" class="game-hub-create-btn">➕ Tạo Phòng Mới</button>
+          </div>
+          <div>
+            <div class="game-hub-rooms-head">
+              <span class="game-hub-rooms-title">🏠 Danh Sách Phòng Đang Mở</span>
+              <span id="ft-hub-room-count" class="game-hub-room-count">0 phòng</span>
+            </div>
+            <div id="ft-hub-room-list" class="game-hub-room-list"></div>
+          </div>
         </div>
-        <div class="ft-custom-ms-row">
-          <label><span>Phút:</span><input type="number" id="ft-edit-min" min="0" max="30" value="2"></label>
-          <label><span>Giây:</span><input type="number" id="ft-edit-sec" min="0" max="59" value="30"></label>
+
+        <!-- STAGE 2: INSIDE FT ROOM VIEW -->
+        <div id="ft-room-view" style="display:none;">
+        <!-- Room Switcher / Leave Room & Scalable Invite Drawer -->
+        <div id="ft-room-bar" class="game-room-panel theme-ft">
+          <div class="game-room-bar-top">
+            <div class="game-room-left">
+              <span id="ft-room-label" class="game-room-badge">🏠 Phòng Câu Cá #1</span>
+              <div id="ft-room-pills" class="game-room-pills"></div>
+              <button type="button" id="ft-leave-room-btn" class="game-leave-room-btn">🚪 Rời phòng</button>
+              <button type="button" id="ft-create-room-btn" class="game-create-room-btn" style="display:none;">➕ Tạo phòng mới</button>
+            </div>
+            <div id="ft-invite-bar" class="game-invite-controls">
+              <button type="button" id="ft-invite-toggle-btn" class="game-invite-toggle-btn">📩 Mời từ Đảo <span id="ft-invite-count" class="game-invite-count-pill">0</span> ▾</button>
+              <button type="button" id="ft-invite-all-btn" class="game-invite-all-btn">📢 Mời tất cả</button>
+            </div>
+          </div>
+          <div id="ft-invite-drawer" class="game-invite-drawer" style="display:none;">
+            <div class="game-invite-drawer-head">
+              <span class="game-invite-drawer-title">🏝️ Người đang rảnh trên Đảo</span>
+              <input type="text" id="ft-invite-search" class="game-invite-search" placeholder="🔍 Tìm tên người chơi...">
+            </div>
+            <div id="ft-invite-list" class="game-invite-grid"></div>
+          </div>
+        </div>
+
+        <!-- Lobby Host & Opponent Matching Bar -->
+        <div class="ft-lobby-meta-row">
+          <span id="ft-lobby-host-badge" class="ft-host-pill">👑 Bạn là Chủ sảnh</span>
+          <span id="ft-lobby-cap-badge" class="ft-cap-pill">🎣 1/8 Người thật • AI bù slot trống</span>
+        </div>
+        <div id="ft-waiting-match-banner" class="match-waiting-banner" style="display:none;"></div>
+        <div id="ft-lobby-slots-wrap" class="ft-lobby-grid"></div>
+
+        <!-- Duration Config -->
+        <div class="ft-setup-section" id="ft-duration-config-wrap">
+          <div class="ft-setup-sec-title">⏱️ Thời gian thi đấu (30 giây – 30 phút)</div>
+          <div class="ft-time-presets-modal" style="margin-bottom:10px;">
+            <button type="button" class="ft-modal-preset" data-sec="60">⚡ 1 phút</button>
+            <button type="button" class="ft-modal-preset" data-sec="120">🎣 2 phút</button>
+            <button type="button" class="ft-modal-preset active" data-sec="150">⭐ 2p 30s</button>
+            <button type="button" class="ft-modal-preset" data-sec="180">🔥 3 phút</button>
+            <button type="button" class="ft-modal-preset" data-sec="300">🏆 5 phút</button>
+          </div>
+          <div class="ft-custom-ms-row">
+            <label><span>Phút:</span><input type="number" id="ft-edit-min" min="0" max="30" value="2"></label>
+            <label><span>Giây:</span><input type="number" id="ft-edit-sec" min="0" max="59" value="30"></label>
+          </div>
+        </div>
+
+        <!-- Compact 3-Column Scoring Summary -->
+        <div class="ft-scoring-chips">
+          <div class="ft-score-chip">
+            <strong>💎 Điểm Độ Hiếm</strong>
+            Phổ biến +15 • Đặc biệt +35 • Quý hiếm +75 • Cực phẩm +140 • Huyền thoại +260
+          </div>
+          <div class="ft-score-chip">
+            <strong>⚖️ Điểm Cân Nặng</strong>
+            &lt;1kg (+5) • 1–4.9kg (+15) • 5–9.9kg (+35) • 10–19.9kg (+65) • ≥20kg (+110)
+          </div>
+          <div class="ft-score-chip">
+            <strong>🏆 Thưởng Cộng Thêm</strong>
+            +10đ/con • Mốc 5/8/12 (+40/+80/+150đ) • Đa dạng loài (+15đ) • Vua Cá Lớn (+50đ)
+          </div>
+        </div>
         </div>
       </div>
 
-      <!-- Compact Scoring Rules Summary -->
-      <div class="ft-setup-rules-compact">
-        <div><strong>💎 Độ hiếm:</strong> Phổ biến +15đ • Đặc biệt +35đ • Quý hiếm +75đ • Cực phẩm +140đ • Huyền thoại +260đ</div>
-        <div><strong>⚖️ Cân nặng:</strong> &lt;1kg (+5đ) • 1–4.9kg (+15đ) • 5–9.9kg (+35đ) • 10–19.9kg (+65đ) • ≥20kg (+110đ)</div>
-        <div><strong>🐟 Số lượng &amp; Thưởng:</strong> +10đ/con • Mốc 5/8/12 con (+40/+80/+150đ) • Đa dạng loài (+15đ từ loài 4) • 👑 Vua Cá Lớn (+50đ) • 🎲 Random công bằng mọi vị trí</div>
-      </div>
-
-      <div style="display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap;">
-        <button type="button" id="ft-start-match-btn" class="ft-cast-btn" style="padding:11px 28px; font-size:14px;">🎣 Bắt Đầu Thi Đấu!</button>
-        <button type="button" id="ft-rules-btn" class="ft-mini-btn" style="padding:11px 16px; font-size:13px;">📖 Hướng Dẫn &amp; Luật</button>
-        <button type="button" id="ft-setup-back-btn" class="ft-mini-btn ft-btn-exit" style="padding:11px 18px; font-size:13px;">🏝️ Về Đảo</button>
+      <div class="cozy-modal-foot">
+        <button type="button" id="ft-ready-btn" class="ft-mini-btn cozy-btn-pill" style="display:none; background:#dcfce7; color:#15803d; border:1.5px solid #16a34a;">✅ Sẵn Sàng</button>
+        <button type="button" id="ft-start-match-btn" class="ft-cast-btn cozy-btn-pill" style="padding:10px 26px !important;">🎣 Bắt Đầu Thi Đấu!</button>
+        <button type="button" id="ft-rules-btn" class="ft-mini-btn cozy-btn-pill">📖 Hướng Dẫn &amp; Luật</button>
+        <button type="button" id="ft-setup-back-btn" class="ft-mini-btn ft-btn-exit cozy-btn-pill">🏝️ Về Đảo</button>
       </div>
     </div>
   </div>
@@ -2346,55 +2563,73 @@
 
   <!-- Scoring Rules & Controls Guide Popup Modal -->
   <div id="ft-rules-modal" class="portal-modal-overlay" style="display: none; z-index: 10010;">
-    <div class="modal-box glass-panel ft-rules-box" style="max-height: 92vh; overflow-y: auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h2 style="margin:0; font-size:20px; color:#0f766e;">📖 Hướng Dẫn Chơi &amp; Bảng Điểm Cuộc Thi Câu Cá</h2>
+    <div class="modal-box glass-panel ft-rules-box cozy-modal-shell">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon theme-ft">📖</div>
+          <div>
+            <h2 class="cozy-head-title" style="color:#0f766e;">Hướng Dẫn &amp; Bảng Điểm Câu Cá 3D</h2>
+            <p class="cozy-head-sub">Điều khiển dễ nắm bắt, cách tính điểm công bằng &amp; giải thưởng phụ</p>
+          </div>
+        </div>
         <button type="button" id="ft-close-rules-btn" class="icon-small-btn">✕</button>
       </div>
-      <div class="ft-rules-grid">
-        <div class="ft-rule-card ft-rule-prose">
-          <h4>🎮 1. Điều Khiển &amp; Luật Phòng (8 Người)</h4>
-          <ul>
-            <li><code>WASD</code> / Mũi tên: Di chuyển tự do quanh 4 cầu gỗ &amp; bờ vòng Vịnh Ngọc Bích.</li>
-            <li><code>Space</code> hoặc nút <strong>🎣 Quăng Cần</strong>: Quăng câu xuống hồ nước.</li>
-            <li>Khi hiện <strong>❗ GIẬT CẦN</strong>: Bấm <code>Space</code> ngay để đóng lưỡi!</li>
-            <li>Lúc kéo cá: bấm liên tục <code>Space</code> khi thanh <strong>⚡ KÉO CẦN</strong> (xanh), <strong>NHẢ TAY</strong> ngay khi báo <strong>⚠️ CÁ GIÃY!</strong> (đỏ) để không đứt dây.</li>
-            <li>Phòng tối đa <strong>8 người thật</strong> (nếu &lt;4 người có AI bổ sung cho đủ 4 cần thủ). Vào giữa trận sẽ ngồi chờ ghép vòng sau!</li>
-          </ul>
-        </div>
-        <div class="ft-rule-card">
-          <h4>💎 2. Điểm Độ Hiếm (Mỗi con)</h4>
-          <ul>
-            <li><span class="ft-pill" style="background:#f1f5f9;color:#475569;">Phổ biến</span> <strong>+15 điểm</strong></li>
-            <li><span class="ft-pill" style="background:#e0f2fe;color:#0284c7;">Đặc biệt</span> <strong>+35 điểm</strong></li>
-            <li><span class="ft-pill" style="background:#f3e8ff;color:#7c3aed;">Quý hiếm</span> <strong>+75 điểm</strong></li>
-            <li><span class="ft-pill" style="background:#fef3c7;color:#d97706;">Cực phẩm</span> <strong>+140 điểm</strong></li>
-            <li><span class="ft-pill" style="background:#fee2e2;color:#dc2626;">Huyền thoại</span> <strong>+260 điểm</strong></li>
-          </ul>
-        </div>
-        <div class="ft-rule-card">
-          <h4>⚖️ 3. Điểm Mức Cân Nặng</h4>
-          <ul>
-            <li>Dưới 1.0 kg <strong>+5 điểm</strong></li>
-            <li>Từ 1.0 – 4.9 kg <strong>+15 điểm</strong></li>
-            <li>Từ 5.0 – 9.9 kg <strong>+35 điểm</strong></li>
-            <li>Từ 10.0 – 19.9 kg <strong>+65 điểm</strong></li>
-            <li>Từ 20.0 kg trở lên <strong>+110 điểm</strong></li>
-          </ul>
-        </div>
-        <div class="ft-rule-card">
-          <h4>🐟 4. Số Lượng &amp; Giải Thưởng Phụ</h4>
-          <ul>
-            <li><span>Mỗi con cá câu được</span> <strong>+10 điểm</strong></li>
-            <li class="ft-li-prose">Mốc <strong>5 con</strong>: +40đ • <strong>8 con</strong>: +80đ • <strong>12 con</strong>: +150đ</li>
-            <li><span>Đa dạng loài (từ loài thứ 4 trở đi)</span> <strong>+15đ / loài</strong></li>
-            <li><span>🏆 <strong>Vua Cá Lớn</strong> (con nặng nhất giải)</span> <strong>+50 điểm</strong></li>
-            <li class="ft-li-prose">🎲 Tỉ lệ cá hoàn toàn <strong>ngẫu nhiên &amp; công bằng</strong> ở mọi vị trí câu!</li>
-          </ul>
+
+      <div class="cozy-modal-scroll">
+        <div class="cozy-guide-cards">
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge teal">🎮</span>
+              <h4>1. Điều Khiển &amp; Luật Phòng (8 Người)</h4>
+            </div>
+            <ul class="cozy-guide-list">
+              <li><kbd class="cozy-kbd">W</kbd><kbd class="cozy-kbd">A</kbd><kbd class="cozy-kbd">S</kbd><kbd class="cozy-kbd">D</kbd> / Mũi tên: Di chuyển quanh 4 cầu gỗ &amp; bờ hồ.</li>
+              <li><kbd class="cozy-kbd">Space</kbd> hoặc <strong>🎣 Quăng Cần</strong>: Thả câu xuống nước.</li>
+              <li>Hiện <strong>❗ GIẬT CẦN</strong>: bấm <kbd class="cozy-kbd">Space</kbd> ngay để đóng lưỡi!</li>
+              <li>Lúc kéo cá: bấm nhanh <kbd class="cozy-kbd">Space</kbd> khi thanh xanh <strong>⚡ KÉO</strong>, <strong>NHẢ TAY</strong> khi báo đỏ <strong>⚠️ CÁ GIÃY!</strong>.</li>
+            </ul>
+          </div>
+
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge amber">💎</span>
+              <h4>2. Điểm Độ Hiếm (Mỗi Con)</h4>
+            </div>
+            <div class="cozy-guide-kv"><span class="ft-pill" style="background:#f1f5f9;color:#475569;">Phổ biến</span><strong>+15 điểm</strong></div>
+            <div class="cozy-guide-kv"><span class="ft-pill" style="background:#e0f2fe;color:#0284c7;">Đặc biệt</span><strong>+35 điểm</strong></div>
+            <div class="cozy-guide-kv"><span class="ft-pill" style="background:#f3e8ff;color:#7c3aed;">Quý hiếm</span><strong>+75 điểm</strong></div>
+            <div class="cozy-guide-kv"><span class="ft-pill" style="background:#fef3c7;color:#d97706;">Cực phẩm</span><strong>+140 điểm</strong></div>
+            <div class="cozy-guide-kv"><span class="ft-pill" style="background:#fee2e2;color:#dc2626;">Huyền thoại</span><strong>+260 điểm</strong></div>
+          </div>
+
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge blue">⚖️</span>
+              <h4>3. Điểm Mức Cân Nặng</h4>
+            </div>
+            <div class="cozy-guide-kv"><span>Dưới 1.0 kg</span><strong>+5 điểm</strong></div>
+            <div class="cozy-guide-kv"><span>Từ 1.0 – 4.9 kg</span><strong>+15 điểm</strong></div>
+            <div class="cozy-guide-kv"><span>Từ 5.0 – 9.9 kg</span><strong>+35 điểm</strong></div>
+            <div class="cozy-guide-kv"><span>Từ 10.0 – 19.9 kg</span><strong>+65 điểm</strong></div>
+            <div class="cozy-guide-kv"><span>Từ 20.0 kg trở lên</span><strong>+110 điểm</strong></div>
+          </div>
+
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge red">🏆</span>
+              <h4>4. Số Lượng &amp; Thưởng Phụ</h4>
+            </div>
+            <div class="cozy-guide-kv"><span>Mỗi con cá câu được</span><strong>+10 điểm</strong></div>
+            <div class="cozy-guide-kv"><span>Mốc 5 / 8 / 12 con</span><strong>+40 / +80 / +150đ</strong></div>
+            <div class="cozy-guide-kv"><span>Đa dạng loài (từ loài 4)</span><strong>+15đ / loài</strong></div>
+            <div class="cozy-guide-kv"><span>👑 Vua Cá Lớn (nặng nhất)</span><strong>+50 điểm</strong></div>
+            <p style="margin-top:2px; font-size:11px; color:#0f766e;">🎲 Tỉ lệ cá ngẫu nhiên &amp; công bằng ở mọi vị trí!</p>
+          </div>
         </div>
       </div>
-      <div style="text-align:center; margin-top:14px;">
-        <button type="button" id="ft-rules-ok-btn" class="btn-primary" style="padding:10px 28px;">🎣 Đã Hiểu!</button>
+
+      <div class="cozy-modal-foot">
+        <button type="button" id="ft-rules-ok-btn" class="btn-primary cozy-btn-pill" style="background:linear-gradient(135deg,#0d9488,#0f766e);">🎣 Đã Hiểu!</button>
       </div>
     </div>
   </div>
@@ -2431,146 +2666,228 @@
   ============================================== -->
   <!-- Pre-Match 3-Map Selector, Solo/Team Lobby & Mechanics Guide Modal -->
   <div id="bomb-setup-modal" class="portal-modal-overlay" style="display: none;">
-    <div class="modal-box glass-panel bomb-setup-box">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px;">
-        <div>
-          <h2 style="margin:0; font-size:19px; color:#b91c1c;">💣 Đại Chiến Đặt Bom 3D</h2>
-          <p style="margin:3px 0 0 0; font-size:12px; color:#64748b; display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
-            <span id="bomb-island-online-badge" class="bomb-online-badge">🟢 Đang có 1 người trên đảo</span>
-            <span id="bomb-lobby-host-badge" class="bomb-host-badge">👑 Chủ sảnh: Bạn</span>
-          </p>
+    <div class="modal-box glass-panel bomb-setup-box cozy-modal-shell">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon theme-bomb">💣</div>
+          <div>
+            <h2 class="cozy-head-title" style="color:#b91c1c;">Đại Chiến Đặt Bom 3D</h2>
+            <p class="cozy-head-sub">
+              <span id="bomb-island-online-badge" class="bomb-online-badge">🟢 Đang có 1 người trên đảo</span>
+              <span id="bomb-lobby-host-badge" class="bomb-host-badge">👑 Chủ phòng: Bạn</span>
+            </p>
+          </div>
         </div>
         <button type="button" id="bomb-setup-exit-x" class="icon-small-btn" title="Về Đảo">✕</button>
       </div>
 
-      <!-- 2 Clean Tabs: Setup & Lobby vs Full Game Mechanics Guide -->
-      <div class="bomb-tab-bar">
-        <button type="button" class="bomb-tab-btn active" data-tab="setup">🎮 Cài Đặt & Lập Đội</button>
-        <button type="button" class="bomb-tab-btn" data-tab="guide">📖 Cơ Chế & Luật Chơi</button>
-      </div>
-
-      <!-- TAB 1: MAP, MODE (SOLO / TEAM), SIZE (2 / 4) & FREE TEAM LOBBY -->
-      <div id="bomb-tab-setup" class="bomb-tab-panel active">
-        <div class="bomb-map-grid bomb-map-grid-5">
-          <button type="button" class="bomb-map-card active" data-map="sakura">
-            <div class="bomb-map-thumb bomb-thumb-sakura">🌸</div>
-            <strong>Làng Anh Đào</strong>
-            <span>🌀 Cổng dịch chuyển</span>
-          </button>
-          <button type="button" class="bomb-map-card" data-map="desert">
-            <div class="bomb-map-thumb bomb-thumb-desert">🏜️</div>
-            <strong>Thành Sa Mạc</strong>
-            <span>⚡ Gió cát tăng tốc</span>
-          </button>
-          <button type="button" class="bomb-map-card" data-map="frost">
-            <div class="bomb-map-thumb bomb-thumb-frost">❄️</div>
-            <strong>Pháo Đài Băng</strong>
-            <span>🎁 Rơi nhiều đồ xịn</span>
-          </button>
-          <button type="button" class="bomb-map-card" data-map="volcano">
-            <div class="bomb-map-thumb bomb-thumb-volcano">🌋</div>
-            <strong>Đảo Dung Nham</strong>
-            <span>🔥 Sông nham & 🌀 Cổng</span>
-          </button>
-          <button type="button" class="bomb-map-card" data-map="random">
-            <div class="bomb-map-thumb bomb-thumb-random">🎲</div>
-            <strong>Ngẫu Nhiên</strong>
-            <span>Bốc thăm 1/4 map</span>
-          </button>
+      <div class="cozy-modal-scroll">
+        <!-- 2 Clean Tabs: Setup & Lobby vs Full Game Mechanics Guide -->
+        <div class="bomb-tab-bar">
+          <button type="button" class="bomb-tab-btn active" data-tab="setup">🎮 Cài Đặt &amp; Lập Đội</button>
+          <button type="button" class="bomb-tab-btn" data-tab="guide">📖 Cơ Chế &amp; Luật Chơi</button>
         </div>
 
-        <!-- Mode, Match Size (2 / 4 / 8) & Series Rounds (1 / BO3) Row -->
-        <div class="bomb-config-row">
-          <div class="bomb-config-group">
-            <span class="bomb-cfg-label">⚔️ Chế độ:</span>
-            <div class="bomb-seg-ctrl">
-              <button type="button" class="bomb-seg-btn" data-mode="solo">👤 Chơi Đơn</button>
-              <button type="button" class="bomb-seg-btn active" data-mode="team">🤝 Đấu Đội</button>
+        <!-- TAB 1: HUB (Tạo / Chọn phòng) -> INSIDE ROOM (Cài đặt & Lập Đội) -->
+        <div id="bomb-tab-setup" class="bomb-tab-panel active">
+          <!-- STAGE 1: BOMB ROOM HUB -->
+          <div id="bomb-hub-view" class="game-hub-view theme-bomb">
+            <div class="game-hub-create-card">
+              <div class="game-hub-create-info">
+                <h3>💣 Tạo Phòng Đặt Bom Mới</h3>
+                <p>Tạo phòng xong bạn sẽ vào phòng chờ để chọn Map, Chế độ Đơn/Đội, Số đấu thủ, mời bạn từ Đảo và đợi Sẵn sàng.</p>
+              </div>
+              <button type="button" id="bomb-hub-create-btn" class="game-hub-create-btn">➕ Tạo Phòng Mới</button>
+            </div>
+            <div>
+              <div class="game-hub-rooms-head">
+                <span class="game-hub-rooms-title">🏠 Danh Sách Phòng Đang Mở</span>
+                <span id="bomb-hub-room-count" class="game-hub-room-count">0 phòng</span>
+              </div>
+              <div id="bomb-hub-room-list" class="game-hub-room-list"></div>
             </div>
           </div>
-          <div class="bomb-config-group">
-            <span class="bomb-cfg-label">👥 Số đấu thủ:</span>
-            <div class="bomb-seg-ctrl">
-              <button type="button" class="bomb-size-btn" data-size="2">2 Người</button>
-              <button type="button" class="bomb-size-btn active" data-size="4">4 Người</button>
-              <button type="button" class="bomb-size-btn" data-size="8">8 Người</button>
+
+          <!-- STAGE 2: INSIDE BOMB ROOM VIEW -->
+          <div id="bomb-room-view" style="display:none;">
+          <!-- Room Switcher / Leave Room & Scalable Invite Drawer -->
+          <div id="bomb-room-bar" class="game-room-panel theme-bomb">
+            <div class="game-room-bar-top">
+              <div class="game-room-left">
+                <span id="bomb-room-label" class="game-room-badge">🏠 Phòng Đặt Bom #1</span>
+                <div id="bomb-room-pills" class="game-room-pills"></div>
+                <button type="button" id="bomb-leave-room-btn" class="game-leave-room-btn">🚪 Rời phòng</button>
+                <button type="button" id="bomb-create-room-btn" class="game-create-room-btn" style="display:none;">➕ Tạo phòng mới</button>
+              </div>
+              <div id="bomb-invite-bar" class="game-invite-controls">
+                <button type="button" id="bomb-invite-toggle-btn" class="game-invite-toggle-btn">📩 Mời từ Đảo <span id="bomb-invite-count" class="game-invite-count-pill">0</span> ▾</button>
+                <button type="button" id="bomb-invite-all-btn" class="game-invite-all-btn">📢 Mời tất cả</button>
+              </div>
+            </div>
+            <div id="bomb-invite-drawer" class="game-invite-drawer" style="display:none;">
+              <div class="game-invite-drawer-head">
+                <span class="game-invite-drawer-title">🏝️ Người đang rảnh trên Đảo</span>
+                <input type="text" id="bomb-invite-search" class="game-invite-search" placeholder="🔍 Tìm tên người chơi...">
+              </div>
+              <div id="bomb-invite-list" class="game-invite-grid"></div>
             </div>
           </div>
-          <div class="bomb-config-group">
-            <span class="bomb-cfg-label">🏆 Thể thức:</span>
-            <div class="bomb-seg-ctrl">
-              <button type="button" class="bomb-rounds-btn" data-rounds="1">⚡ 1 Trận</button>
-              <button type="button" class="bomb-rounds-btn active" data-rounds="3">🏆 Đấu 3 Trận (BO3)</button>
+
+          <div class="bomb-map-grid bomb-map-grid-5">
+            <button type="button" class="bomb-map-card active" data-map="sakura">
+              <div class="bomb-map-thumb bomb-thumb-sakura">🌸</div>
+              <strong>Làng Anh Đào</strong>
+              <span>🌀 Cổng dịch chuyển</span>
+            </button>
+            <button type="button" class="bomb-map-card" data-map="desert">
+              <div class="bomb-map-thumb bomb-thumb-desert">🏜️</div>
+              <strong>Thành Sa Mạc</strong>
+              <span>⚡ Gió cát tăng tốc</span>
+            </button>
+            <button type="button" class="bomb-map-card" data-map="frost">
+              <div class="bomb-map-thumb bomb-thumb-frost">❄️</div>
+              <strong>Pháo Đài Băng</strong>
+              <span>🎁 Rơi nhiều đồ xịn</span>
+            </button>
+            <button type="button" class="bomb-map-card" data-map="harbor">
+              <div class="bomb-map-thumb bomb-thumb-harbor">🏘️</div>
+              <strong>Thị Trấn Bến Cảng</strong>
+              <span>🏘️ Bến cảng &amp; Cổng</span>
+            </button>
+            <button type="button" class="bomb-map-card" data-map="random">
+              <div class="bomb-map-thumb bomb-thumb-random">🎲</div>
+              <strong>Ngẫu Nhiên</strong>
+              <span>Bốc thăm 1/4 map</span>
+            </button>
+          </div>
+
+          <!-- Mode, Match Size & Series Rounds 3-Column Row -->
+          <div class="bomb-config-row">
+            <div class="bomb-config-group">
+              <span class="bomb-cfg-label">⚔️ Chế độ:</span>
+              <div class="bomb-seg-ctrl">
+                <button type="button" class="bomb-seg-btn" data-mode="solo">👤 Chơi Đơn</button>
+                <button type="button" class="bomb-seg-btn active" data-mode="team">🤝 Đấu Đội</button>
+              </div>
+            </div>
+            <div class="bomb-config-group">
+              <span class="bomb-cfg-label">👥 Số đấu thủ:</span>
+              <div class="bomb-seg-ctrl">
+                <button type="button" class="bomb-size-btn" data-size="2">2N</button>
+                <button type="button" class="bomb-size-btn active" data-size="4">4N</button>
+                <button type="button" class="bomb-size-btn" data-size="8">8N</button>
+              </div>
+            </div>
+            <div class="bomb-config-group">
+              <span class="bomb-cfg-label">🏆 Thể thức:</span>
+              <div class="bomb-seg-ctrl">
+                <button type="button" class="bomb-rounds-btn" data-rounds="1">⚡ 1 Trận</button>
+                <button type="button" class="bomb-rounds-btn active" data-rounds="3">🏆 BO3 (3 Trận)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Per-Round Map Selector (Visible when BO3 is selected!) -->
+          <div id="bomb-bo3-maps-row" class="bomb-bo3-maps-row">
+            <span class="bomb-cfg-label">🗺️ Map theo ván:</span>
+            <div class="bomb-bo3-slot">
+              <label for="bomb-bo3-map-0">Ván 1</label>
+              <select id="bomb-bo3-map-0" class="bomb-bo3-select" data-round-idx="0">
+                <option value="sakura">🌸 Anh Đào</option>
+                <option value="desert">🏜️ Sa Mạc</option>
+                <option value="frost">❄️ Pháo Đài Băng</option>
+                <option value="harbor">🏘️ Bến Cảng</option>
+                <option value="random">🎲 Ngẫu nhiên</option>
+              </select>
+            </div>
+            <div class="bomb-bo3-slot">
+              <label for="bomb-bo3-map-1">Ván 2</label>
+              <select id="bomb-bo3-map-1" class="bomb-bo3-select" data-round-idx="1">
+                <option value="random" selected>🎲 Ngẫu nhiên</option>
+                <option value="sakura">🌸 Anh Đào</option>
+                <option value="desert">🏜️ Sa Mạc</option>
+                <option value="frost">❄️ Pháo Đài Băng</option>
+                <option value="harbor">🏘️ Bến Cảng</option>
+              </select>
+            </div>
+            <div class="bomb-bo3-slot">
+              <label for="bomb-bo3-map-2">Ván 3</label>
+              <select id="bomb-bo3-map-2" class="bomb-bo3-select" data-round-idx="2">
+                <option value="random" selected>🎲 Ngẫu nhiên</option>
+                <option value="sakura">🌸 Anh Đào</option>
+                <option value="desert">🏜️ Sa Mạc</option>
+                <option value="frost">❄️ Pháo Đài Băng</option>
+                <option value="harbor">🏘️ Bến Cảng</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Dynamic Lobby Panel -->
+          <div id="bomb-waiting-banner" class="match-waiting-banner" style="display:none; margin-bottom:8px;"></div>
+          <div id="bomb-lobby-slots-wrap" class="bomb-lobby-wrap"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: REDESIGNED PRE-MATCH GAME MECHANICS GUIDE -->
+        <div id="bomb-tab-guide" class="bomb-tab-panel">
+          <div class="cozy-guide-cards">
+            <div class="cozy-guide-card">
+              <div class="cozy-guide-card-head">
+                <span class="cozy-guide-badge red">💣</span>
+                <h4>1. Đặt Bom &amp; Nổ Chữ Thập (+)</h4>
+              </div>
+              <p>Dùng <kbd class="cozy-kbd">W</kbd><kbd class="cozy-kbd">A</kbd><kbd class="cozy-kbd">S</kbd><kbd class="cozy-kbd">D</kbd> hoặc Mũi tên di chuyển, bấm <kbd class="cozy-kbd">Space</kbd> đặt bom. Bom nổ sau <strong>2.75 giây</strong> theo hình chữ thập (+), tầm nổ 1–4 ô và có vùng sáng báo trước trên sàn.</p>
+            </div>
+            <div class="cozy-guide-card">
+              <div class="cozy-guide-card-head">
+                <span class="cozy-guide-badge amber">✨</span>
+                <h4>2. 6 Trang Bị Chiến Thuật</h4>
+              </div>
+              <p><strong>💣 Thêm Bom</strong> • <strong>🔥 +Tầm nổ</strong> • <strong>👟 Tăng tốc</strong><br>
+                <strong>🥾 Đá Bom</strong> (húc để đá trượt) • <strong>📌 Kim Châm</strong> (bấm <kbd class="cozy-kbd">Space</kbd> tự thoát bóng nước) • <strong>🛡️ Khiên</strong></p>
+            </div>
+            <div class="cozy-guide-card">
+              <div class="cozy-guide-card-head">
+                <span class="cozy-guide-badge blue">🌀</span>
+                <h4>3. Cơ Chế Map &amp; Sudden Death</h4>
+              </div>
+              <p><strong>🌸 Anh Đào &amp; 🏘️ Bến Cảng:</strong> đứng trên ô 🌀 bấm <kbd class="cozy-kbd">E</kbd> để dịch chuyển. <strong>🏜️ Sa Mạc:</strong> gió cát tăng tốc. <strong>❄️ Băng:</strong> rơi nhiều đồ. <strong>45s cuối:</strong> đá rơi xoắn ốc từ mép ngoài vào!</p>
+            </div>
+            <div class="cozy-guide-card">
+              <div class="cozy-guide-card-head">
+                <span class="cozy-guide-badge teal">🏆</span>
+                <h4>4. Đấu Đội / Đơn (3 Mạng • BO3)</h4>
+              </div>
+              <p>Mỗi đấu thủ có <strong>3 mạng ❤️❤️❤️</strong>. <strong>🤝 Đấu Đội:</strong> chạm đồng đội bị nhốt bóng để cứu 💚, thắng 2/3 ván vô địch. Nếu có bạn thoát giữa trận, đối thủ đó bị loại ngay!</p>
             </div>
           </div>
         </div>
-
-        <!-- Dynamic Lobby Panel: Solo Slots OR Free-Pick Red/Blue Teams with Full-Slot Lock -->
-        <div id="bomb-waiting-banner" class="match-waiting-banner" style="display:none; margin-bottom:8px;"></div>
-        <div id="bomb-lobby-slots-wrap" class="bomb-lobby-wrap"></div>
       </div>
 
-      <!-- TAB 2: FULL PRE-MATCH GAME MECHANICS GUIDE -->
-      <div id="bomb-tab-guide" class="bomb-tab-panel">
-        <div class="bomb-guide-grid">
-          <div class="bomb-guide-card">
-            <div class="bomb-guide-title">💣 1. Đặt Bom & Nổ Chữ Thập (+)</div>
-            <p>Dùng <code>WASD</code> hoặc mũi tên di chuyển, bấm <code>Space</code> đặt bom. Bom nổ sau <strong>2.75 giây</strong> theo chữ thập <strong>(+)</strong>, bắt đầu từ <strong>1 ô mỗi hướng</strong> (ăn 🔥 tối đa <strong>4 ô</strong> để dễ né & đấu trí cân bằng), có vùng sáng báo trước trên sàn!</p>
-          </div>
-          <div class="bomb-guide-card">
-            <div class="bomb-guide-title">✨ 2. 6 Vật Phẩm Chiến Thuật</div>
-            <p>Phá vật cản mềm để nhặt 6 trang bị nổi rõ:<br>
-              <strong>💣 Thêm Bom</strong> • <strong>🔥 +Tầm nổ (max 4 ô)</strong> • <strong>👟 Tăng tốc</strong><br>
-              <strong>🥾 Đá Bom</strong> (húc vào bom để đá trượt!) • <strong>📌 Kim Châm</strong> (bấm <code>Space</code> tự thoát bóng nước!) • <strong>🛡️ Khiên</strong></p>
-          </div>
-          <div class="bomb-guide-card">
-            <div class="bomb-guide-title">🌀 3. Cơ Chế Riêng 4 Map &amp; Sudden Death</div>
-            <p><strong>🌸 Anh Đào &amp; 🌋 Dung Nham:</strong> Có <strong>🌀 Cổng Dịch Chuyển</strong> (đứng lên ô 🌀 bấm <code>E</code>)! <strong>🏜️ Sa Mạc:</strong> Có <strong>⚡ Gió Cát Tăng Tốc</strong>! <strong>❄️ Băng Giá:</strong> Hộp quà rơi nhiều đồ!<br>
-              <strong>🔥 45s cuối (Sudden Death):</strong> Cứ <code>0.8s</code> hiện <strong>viền đỏ-vàng cảnh báo dưới đất</strong> rồi đá rơi từ trên cao theo vòng xoắn ốc từ mép ngoài vào giữa!</p>
-          </div>
-          <div class="bomb-guide-card">
-            <div class="bomb-guide-title">🏆 4. Đấu 3 Trận (BO3), Quy Mô 2/4/8 Người & BXH</div>
-            <p>Mỗi đấu thủ có <strong>3 mạng (❤️❤️❤️)</strong>, hồi sinh sau <code>2.4s</code> kèm <strong>3s bất tử</strong>.<br>
-              <strong>🤝 Đấu Đội (1v1 / 2v2 / 4v4):</strong> Chia 2 đội 🔴 Đỏ &amp; 🔵 Xanh, đấu <strong>3 trận (BO3)</strong> — đội thắng <strong>2/3 trận</strong> vô địch!<br>
-              <strong>👤 Chơi Đơn (2 / 4 / 8 người):</strong> Đấu <strong>3 trận</strong> tích điểm vào <strong>Bảng Xếp Hạng (BXH)</strong> chung cuộc!</p>
-          </div>
-        </div>
-        <div class="bomb-controls-hint" style="margin-top:10px;">
-          <span><strong>📊 Mẹo theo dõi:</strong> Trong trận bạn có thể bấm nút <code>📊 BXH</code> để mở Bảng Xếp Hạng trực tiếp hoặc <code>📖</code> để xem lại hướng dẫn bất cứ lúc nào. Slot người chơi trống sẽ tự động có AI thông minh điền vào!</span>
-        </div>
-      </div>
-
-      <div style="display:flex; gap:10px; justify-content:center; margin-top:12px;">
-        <button type="button" id="bomb-start-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:10px 26px; font-size:14px;">💣 Bắt Đầu Trận Đấu!</button>
-        <button type="button" id="bomb-quick-guide-btn" class="ft-mini-btn" style="padding:10px 14px; font-size:12.5px;">📖 Luật Chơi</button>
-        <button type="button" id="bomb-setup-back-btn" class="ft-mini-btn ft-btn-exit" style="padding:10px 16px; font-size:12.5px;">🏝️ Về Đảo</button>
+      <div class="cozy-modal-foot">
+        <button type="button" id="bomb-ready-btn" class="ft-mini-btn cozy-btn-pill" style="display:none; background:#dcfce7; color:#15803d; border:1.5px solid #16a34a;">✅ Sẵn Sàng</button>
+        <button type="button" id="bomb-start-btn" class="ft-cast-btn cozy-btn-pill" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:10px 26px !important;">💣 Bắt Đầu Trận Đấu!</button>
+        <button type="button" id="bomb-quick-guide-btn" class="ft-mini-btn cozy-btn-pill">📖 Luật Chơi</button>
+        <button type="button" id="bomb-setup-back-btn" class="ft-mini-btn ft-btn-exit cozy-btn-pill">🏝️ Về Đảo</button>
       </div>
     </div>
   </div>
 
-  <!-- Minimalist Single-Row In-Match HUD -->
+  <!-- Clean Minimal In-Match HUD -->
   <div id="bomb-arena-hud" style="display: none;">
     <div class="ft-slim-bar glass-panel bomb-slim-bar">
       <div class="ft-slim-timer" style="background:linear-gradient(135deg,#dc2626,#ea580c);">⏱️ <strong id="bomb-timer-val">03:00</strong></div>
-      <div class="ft-slim-stat" id="bomb-round-pill" style="color:#7c2d12; font-weight:900;">🏆 Ván 1/3</div>
-      <div class="ft-slim-stat" id="bomb-map-pill" style="color:#9a3412;">🌸 Làng Anh Đào</div>
+      <div class="ft-slim-stat" id="bomb-round-pill" style="color:#7c2d12; font-weight:900;">V1/3</div>
+      <span id="bomb-map-pill" style="display:none;"></span>
       <div class="ft-slim-sep"></div>
       <div class="ft-slim-stat" title="Mạng hồi sinh còn lại" style="color:#dc2626;">❤️ <strong id="bomb-stat-lives">3</strong></div>
       <div class="ft-slim-stat" title="Tỉ số đội / Số người còn lại">👥 <strong id="bomb-alive-val">4/4</strong></div>
-      <div class="ft-slim-stat" title="Điểm hạ gục">💥 <strong id="bomb-stat-kills">0</strong></div>
-      <div class="ft-slim-sep"></div>
-      <div class="ft-slim-stat" title="Số bom đặt cùng lúc">💣 <strong id="bomb-stat-bombs">1</strong></div>
-      <div class="ft-slim-stat" title="Tầm nổ chữ thập (1-4 ô)">🔥 <strong id="bomb-stat-range">1 ô</strong></div>
-      <div class="ft-slim-stat" title="Cấp tốc độ">👟 <strong id="bomb-stat-speed">Cấp 1</strong></div>
-      <div class="ft-slim-stat" title="Giày Đá Bom (húc vào bom để đá trượt)">🥾 <strong id="bomb-stat-kick">—</strong></div>
-      <div class="ft-slim-stat" title="Kim Châm tự phá bóng nước [Space]">📌 <strong id="bomb-stat-needle">0</strong></div>
-      <div class="ft-slim-stat" title="Khiên bảo vệ">🛡️ <strong id="bomb-stat-shield">0</strong></div>
+      <div class="ft-slim-stat" title="Số đối thủ đã hạ">💥 <strong id="bomb-stat-kills">0</strong></div>
       <div class="ft-slim-sep"></div>
       <button type="button" id="bomb-voice-toggle-btn" class="ft-icon-pill" title="Bật/Tắt Micro trong phòng">🎙️</button>
-      <button type="button" id="bomb-lb-toggle-btn" class="ft-icon-pill" title="Mở / Thu gọn Bảng Xếp Hạng trực tiếp">📊 BXH</button>
-      <button type="button" id="bomb-inmatch-guide-btn" class="ft-icon-pill" title="Xem nhanh Hướng Dẫn & Luật Chơi">📖</button>
-      <button type="button" id="bomb-switch-map-btn" class="ft-icon-pill" title="Đổi bản đồ khác">🗺️</button>
-      <button type="button" id="bomb-exit-btn" class="ft-icon-pill ft-pill-danger" title="Rời đấu trường về Đảo Sinh Thái">✕</button>
+      <button type="button" id="bomb-lb-toggle-btn" class="ft-icon-pill" title="Bảng Xếp Hạng">📊 BXH</button>
+      <button type="button" id="bomb-inmatch-guide-btn" class="ft-icon-pill" title="Luật Chơi">📖</button>
+      <button type="button" id="bomb-exit-btn" class="ft-icon-pill ft-pill-danger" title="Rời đấu trường">✕</button>
     </div>
 
     <!-- Collapsible Live Leaderboard Panel (Hidden by default so arena view stays unobstructed!) -->
@@ -2583,40 +2900,72 @@
       <div id="bomb-live-board-rows" class="bomb-lb-rows"></div>
     </div>
 
-    <!-- Compact Floating Action Row at Bottom Edge (Place Bomb + Opt-in Teleport [E] when on pad!) -->
+    <!-- Bottom-Left Gear Strip -->
+    <div class="bomb-gear-strip glass-panel" title="Trang bị hiện có">
+      <span class="bomb-gear-item" title="Số bom tối đa">💣<strong id="bomb-stat-bombs">1</strong></span>
+      <span class="bomb-gear-item" title="Tầm nổ (ô)">🔥<strong id="bomb-stat-range">1</strong></span>
+      <span class="bomb-gear-item" title="Cấp tốc độ">👟<strong id="bomb-stat-speed">1</strong></span>
+      <span class="bomb-gear-item" title="Giày Đá Bom">🥾<strong id="bomb-stat-kick">—</strong></span>
+      <span class="bomb-gear-item" title="Kim Châm tự thoát [Space]">📌<strong id="bomb-stat-needle">0</strong></span>
+      <span class="bomb-gear-item" title="Khiên bảo vệ">🛡️<strong id="bomb-stat-shield">0</strong></span>
+    </div>
+
+    <!-- Clean Bottom Action Button -->
     <div class="bomb-bottom-actions">
-      <button type="button" id="bomb-place-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:9px 22px; font-size:13.5px;">💣 Đặt Bom (1/1) [Space]</button>
-      <button type="button" id="bomb-teleport-btn" class="ft-cast-btn" style="display:none; background:linear-gradient(135deg,#db2777,#7c3aed); padding:9px 18px; font-size:13.5px;">🌀 Dịch Chuyển [E]</button>
+      <div class="bomb-bottom-btns-row">
+        <button type="button" id="bomb-place-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:9px 22px; font-size:13.5px;">💣 Đặt Bom (1/1) [Space]</button>
+        <button type="button" id="bomb-teleport-btn" class="ft-cast-btn" style="display:none; background:linear-gradient(135deg,#db2777,#7c3aed); padding:9px 18px; font-size:13.5px;">🌀 Dịch Chuyển [E]</button>
+      </div>
     </div>
   </div>
 
   <!-- In-Match Quick Guide Popup (View rules anytime without leaving the match!) -->
   <div id="bomb-quick-guide-modal" class="portal-modal-overlay" style="display: none; z-index: 10010;">
-    <div class="modal-box glass-panel" style="max-width:620px; padding:18px 22px; border-radius:22px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="margin:0; font-size:17px; color:#b91c1c;">📖 Hướng Dẫn Điều Khiển &amp; Luật Chơi — Đại Chiến Đặt Bom 3D</h3>
+    <div class="modal-box glass-panel bomb-guide-box cozy-modal-shell">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon theme-bomb">📖</div>
+          <div>
+            <h3 class="cozy-head-title" style="color:#b91c1c;">Hướng Dẫn Nhanh — Đại Chiến Đặt Bom 3D</h3>
+            <p class="cozy-head-sub">Điều khiển, trang bị chiến thuật &amp; mẹo sống sót 45s cuối</p>
+          </div>
+        </div>
         <button type="button" id="bomb-close-quick-guide-x" class="icon-small-btn">✕</button>
       </div>
-      <div class="bomb-guide-grid">
-        <div class="bomb-guide-card">
-          <div class="bomb-guide-title">🎮 Điều Khiển</div>
-          <p><code>WASD</code> / Mũi tên: Di chuyển<br><code>Space</code>: Đặt bom (hoặc châm bóng nếu có 📌)<br><code>E</code>: Dịch chuyển khi đứng trên ô 🌀</p>
-        </div>
-        <div class="bomb-guide-card">
-          <div class="bomb-guide-title">✨ 6 Vật Phẩm</div>
-          <p><strong>💣</strong> +Bom • <strong>🔥</strong> +Tầm nổ (1–4 ô) • <strong>👟</strong> Tăng tốc<br><strong>🥾</strong> Húc đá bom trượt • <strong>📌</strong> Tự thoát bóng nước • <strong>🛡️</strong> Khiên</p>
-        </div>
-        <div class="bomb-guide-card">
-          <div class="bomb-guide-title">🤝 Đấu Đội &amp; Chơi Đơn (2 / 4 / 8N)</div>
-          <p>Mỗi đấu thủ có <strong>3 mạng ❤️❤️❤️</strong>. Đấu Đội: chạm đồng đội dính bóng nước để giải cứu 💚 (BO3 thắng 2/3 trận). Chơi Đơn: tính điểm Top 1–2–3!</p>
-        </div>
-        <div class="bomb-guide-card">
-          <div class="bomb-guide-title">🔥 Sudden Death (45s Cuối)</div>
-          <p>Cứ <code>0.8s</code> hiện <strong>viền đỏ-vàng cảnh báo dưới đất</strong> rồi đá rơi từ mép ngoài xoắn ốc vào giữa sân. Tránh đứng ngoài rìa cuối trận!</p>
+      <div class="cozy-modal-scroll">
+        <div class="cozy-guide-cards">
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge red">🎮</span>
+              <h4>Điều Khiển</h4>
+            </div>
+            <p><kbd class="cozy-kbd">W</kbd><kbd class="cozy-kbd">A</kbd><kbd class="cozy-kbd">S</kbd><kbd class="cozy-kbd">D</kbd> / Mũi tên: Di chuyển<br><kbd class="cozy-kbd">Space</kbd>: Đặt bom (hoặc tự châm bóng nếu có 📌)<br><kbd class="cozy-kbd">E</kbd>: Dịch chuyển khi đứng lên ô 🌀</p>
+          </div>
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge amber">✨</span>
+              <h4>6 Vật Phẩm</h4>
+            </div>
+            <p><strong>💣</strong> +Bom • <strong>🔥</strong> +Tầm nổ (1–4 ô) • <strong>👟</strong> Tăng tốc<br><strong>🥾</strong> Húc đá bom trượt • <strong>📌</strong> Tự thoát bóng nước • <strong>🛡️</strong> Khiên bảo vệ</p>
+          </div>
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge blue">🤝</span>
+              <h4>Đấu Đội &amp; Chơi Đơn (2 / 4 / 8N)</h4>
+            </div>
+            <p>Mỗi đấu thủ có <strong>3 mạng ❤️❤️❤️</strong>. Đấu Đội: chạm đồng đội dính bóng nước để giải cứu 💚 (BO3 thắng 2/3 trận). Chơi Đơn: tính điểm Top 1–2–3!</p>
+          </div>
+          <div class="cozy-guide-card">
+            <div class="cozy-guide-card-head">
+              <span class="cozy-guide-badge teal">🔥</span>
+              <h4>Sudden Death (45s Cuối)</h4>
+            </div>
+            <p>Cứ <code>0.8s</code> hiện <strong>viền đỏ-vàng cảnh báo dưới đất</strong> rồi đá rơi từ mép ngoài xoắn ốc vào giữa sân. Tránh đứng sát rìa cuối trận!</p>
+          </div>
         </div>
       </div>
-      <div style="text-align:center; margin-top:12px;">
-        <button type="button" id="bomb-close-quick-guide-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#ef4444,#f97316); padding:9px 26px; font-size:13px;">✓ Đã Hiểu!</button>
+      <div class="cozy-modal-foot">
+        <button type="button" id="bomb-close-quick-guide-btn" class="ft-cast-btn cozy-btn-pill" style="background:linear-gradient(135deg,#ef4444,#f97316);">✓ Đã Hiểu!</button>
       </div>
     </div>
   </div>
@@ -2645,7 +2994,164 @@
     </div>
   </div>
 
+  <!-- ====================================================================== -->
+  <!-- PARTY RANDOM 3-GAME TOURNAMENT MODALS                                  -->
+  <!-- ====================================================================== -->
+  <div id="party-lobby-modal" style="display: none;">
+    <div class="modal-box glass-panel ft-setup-box cozy-modal-shell" style="max-width:650px;">
+      <div class="cozy-modal-head">
+        <div class="cozy-head-left">
+          <div class="cozy-head-icon" style="background:linear-gradient(135deg,#8b5cf6,#ec4899); color:#fff;">🎲</div>
+          <div>
+            <h2 class="cozy-head-title" style="color:#7c3aed;">Giải 3 Game Ngẫu Nhiên</h2>
+            <p class="cozy-head-sub">Máy chọn ngẫu nhiên 3 minigame khác nhau • Mỗi game 1 ván Đấu Đơn • Tổng kết điểm!</p>
+          </div>
+        </div>
+        <button type="button" id="close-party-lobby-btn" class="icon-small-btn" title="Về cổng Đảo">✕</button>
+      </div>
+
+      <div class="cozy-modal-body">
+        <div class="cozy-lobby-grid">
+          <div class="cozy-panel">
+            <!-- Hub View -->
+            <div id="party-room-list-view" class="game-room-browser" style="display:none; margin-bottom:0;">
+              <div class="game-room-browser-head">
+                <span class="game-room-browser-title">🏠 Phòng Giải Ngẫu Nhiên (<span id="party-island-count-hub">1</span> trên đảo)</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="party-refresh-rooms-btn" class="ft-mini-btn" style="padding:4px 10px; font-size:11px;">🔄 Làm mới</button>
+                  <button type="button" id="party-create-room-btn" class="ft-cast-btn" style="padding:5px 12px; font-size:11.5px; background:linear-gradient(135deg,#8b5cf6,#ec4899);">➕ Tạo Phòng Mới</button>
+                </div>
+              </div>
+              <div id="party-room-list" class="game-room-cards"></div>
+            </div>
+
+            <!-- Room Detail View -->
+            <div id="party-room-detail-view">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="party-active-room-badge" class="room-active-badge" style="background:#f3e8ff; color:#7c3aed; border-color:#d8b4fe;">🏠 Phòng Bí Cảnh #1</span>
+                  <span id="party-room-host-pill" style="font-size:11px; font-weight:700; color:#64748b;"></span>
+                </div>
+                <button type="button" id="party-leave-room-btn" class="game-leave-room-btn">🚪 Rời phòng</button>
+              </div>
+
+              <!-- Settings Row -->
+              <div class="party-config-grid">
+                <label class="party-cfg-item">
+                  <span>🎣 Thời lượng Câu Cá</span>
+                  <select id="party-ft-duration-select" class="bomb-bo3-select">
+                    <option value="180">3 Phút (Khuyên dùng)</option>
+                    <option value="240">4 Phút</option>
+                    <option value="300">5 Phút</option>
+                  </select>
+                </label>
+                <label class="party-cfg-item">
+                  <span>☁️ Giới hạn Parkour</span>
+                  <select id="party-pk-duration-select" class="bomb-bo3-select">
+                    <option value="120">2 Phút</option>
+                    <option value="150" selected>2 Phút 30s</option>
+                    <option value="180">3 Phút</option>
+                  </select>
+                </label>
+              </div>
+              <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#334155; margin:8px 0 10px; cursor:pointer;">
+                <input type="checkbox" id="party-fill-bots-chk" checked />
+                <span>🤖 Tự thêm Bot AI đủ 5 đấu thủ (đảm bảo đủ top 3 + 2 hạng cuối 0đ)</span>
+              </label>
+
+              <div class="raft-invite-bar" style="margin-bottom:8px;">
+                <select id="party-invite-select" class="raft-invite-select">
+                  <option value="">-- Chọn bạn trên Đảo để mời --</option>
+                </select>
+                <button type="button" id="party-invite-send-btn" class="raft-invite-btn">📨 Mời bạn</button>
+                <button type="button" id="party-invite-all-btn" class="raft-invite-btn raft-invite-all-btn">📣 Mời tất cả</button>
+              </div>
+
+              <div class="ft-wait-status" id="party-lobby-status" style="background:#faf5ff; border-color:#e9d5ff; color:#6b21a8;">
+                👥 Chờ bạn bè vào phòng &amp; bấm <strong>Sẵn Sàng</strong>...
+              </div>
+              <div id="party-player-list" class="ft-lobby-player-list" style="margin-top:8px;"></div>
+            </div>
+          </div>
+
+          <!-- Scoring & Format Rules Column -->
+          <div class="cozy-panel party-rules-card">
+            <div class="cozy-label" style="margin-bottom:8px;">📜 Thể Thức &amp; Bảng Điểm</div>
+            <div class="party-rule-row"><span>🎲 Bốc thăm</span><strong>3 game khác nhau</strong></div>
+            <div class="party-rule-row"><span>⚔️ Thể thức</span><strong>Mỗi game 1 ván • Đấu Đơn</strong></div>
+            <div class="party-rule-row"><span>🥇 Hạng 1</span><strong style="color:#d97706;">+5 điểm</strong></div>
+            <div class="party-rule-row"><span>🥈 Hạng 2</span><strong style="color:#475569;">+3 điểm</strong></div>
+            <div class="party-rule-row"><span>🥉 Hạng 3</span><strong style="color:#b45309;">+1 điểm</strong></div>
+            <div class="party-rule-row"><span>💀 2 hạng cuối / DNF</span><strong style="color:#ef4444;">+0 điểm</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cozy-modal-foot">
+        <button type="button" id="party-ready-btn" class="ft-mini-btn cozy-btn-pill" style="display:none; background:#dcfce7; color:#15803d; border:1.5px solid #16a34a;">✅ Sẵn Sàng</button>
+        <button type="button" id="party-start-btn" class="ft-cast-btn cozy-btn-pill" style="background:linear-gradient(135deg,#8b5cf6,#ec4899); padding:10px 26px !important;">🎲 Quay 3 Game &amp; Bắt Đầu!</button>
+        <button type="button" id="party-back-island-btn" class="ft-mini-btn ft-btn-exit cozy-btn-pill">🏝️ Về Đảo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-Game Roulette Reveal Modal -->
+  <div id="party-roulette-modal" style="display: none;">
+    <div class="modal-box glass-panel ft-setup-box" style="max-width:660px; text-align:center;">
+      <div style="font-size:12px; font-weight:800; color:#7c3aed; letter-spacing:0.6px; text-transform:uppercase;">🎲 BỐC THĂM NGẪU NHIÊN 3 CHẶNG ĐẤU</div>
+      <h2 style="margin:4px 0 12px; font-size:21px; font-weight:900; color:#0f172a;">Danh Sách 3 Game Hôm Nay!</h2>
+      <div id="party-roulette-grid" class="party-roulette-grid"></div>
+      <p id="party-roulette-sub" style="margin:12px 0 0; font-size:13px; font-weight:700; color:#6d28d9;">⏳ Đang chuẩn bị vào Chặng 1...</p>
+    </div>
+  </div>
+
+  <!-- Compact Party Stage Banner (Shown at top-left/top during active Party stage) -->
+  <div id="party-stage-banner" class="party-stage-banner glass-panel" style="display:none;">
+    <span id="party-stage-pill-text">🎲 Chặng 1/3</span>
+    <button type="button" id="party-ft-early-btn" class="ft-mini-btn" style="display:none; padding:3px 9px; font-size:11px; background:#fef3c7; border-color:#f59e0b; color:#b45309;">⏹️ Tổng Kết Sớm</button>
+  </div>
+
+  <!-- Party Stage Results & Final Cumulative Podium Modal -->
+  <div id="party-result-modal" style="display: none;">
+    <div class="modal-box glass-panel ft-victory-box" style="max-width:600px;">
+      <div id="party-res-badge" style="font-size:11.5px; font-weight:800; color:#7c3aed; text-transform:uppercase; letter-spacing:0.5px;">🎲 TỔNG KẾT CHẶNG 1/3</div>
+      <h2 id="party-res-title" class="victory-title" style="margin:4px 0 4px;">🏆 BẢNG ĐIỂM CHẶNG ĐẤU</h2>
+      <p id="party-res-sub" class="victory-subtitle" style="margin-bottom:10px;">Nhất +5đ • Nhì +3đ • Ba +1đ • 2 hạng cuối 0đ</p>
+
+      <div id="party-res-stage-section" style="margin-bottom:12px;">
+        <div style="font-size:11.5px; font-weight:800; color:#475569; margin-bottom:5px; text-align:left;">📊 KẾT QUẢ CHẶNG VỪA RỒI</div>
+        <div id="party-res-stage-list" class="bomb-res-leaderboard"></div>
+      </div>
+
+      <div id="party-res-total-section" style="margin-bottom:14px;">
+        <div style="font-size:11.5px; font-weight:800; color:#6d28d9; margin-bottom:5px; text-align:left;">👑 BẢNG TỔNG SẮP TOÀN GIẢI</div>
+        <div id="party-res-total-list" class="bomb-res-leaderboard"></div>
+      </div>
+
+      <div class="victory-btn-row">
+        <button type="button" id="party-next-stage-btn" class="ft-cast-btn" style="background:linear-gradient(135deg,#8b5cf6,#ec4899); padding:10px 24px; font-size:13.5px;">▶ Chơi Chặng Tiếp Theo</button>
+        <button type="button" id="party-replay-btn" class="ft-cast-btn" style="display:none; background:linear-gradient(135deg,#16a34a,#059669); padding:10px 22px; font-size:13.5px;">🔄 Về Phòng Chơi Giải Mới</button>
+        <button type="button" id="party-exit-btn" class="ft-mini-btn ft-btn-exit" style="padding:10px 18px; font-size:13px;">🏝️ Về Đảo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Island Game Room Invite Popup -->
+  <div id="game-invite-popup" class="glass-panel" style="display:none; position:fixed; top:74px; left:50%; transform:translateX(-50%); z-index:10060; padding:12px 18px; border-radius:14px; background:rgba(255,255,255,0.96); border:2px solid #0ea5e9; box-shadow:0 12px 32px rgba(15,23,42,0.22); min-width:310px; max-width:92vw; align-items:center; justify-content:space-between; gap:14px;">
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span id="game-invite-icon" style="font-size:26px;">🚣</span>
+      <div>
+        <div id="game-invite-title" style="font-size:13.5px; font-weight:800; color:#0f172a;">Lời mời vào phòng chơi</div>
+        <div id="game-invite-sub" style="font-size:12px; color:#475569; margin-top:2px;">...</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-shrink:0;">
+      <button type="button" id="game-invite-accept-btn" style="padding:7px 14px; border:none; border-radius:9px; background:#16a34a; color:#fff; font-size:12.5px; font-weight:800; cursor:pointer;">✅ Tham gia</button>
+      <button type="button" id="game-invite-decline-btn" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; color:#475569; font-size:12px; font-weight:700; cursor:pointer;">✕</button>
+    </div>
+  </div>
+
   <!-- Main Game Script (ES Module) -->
-  <script type="module" src="js/main.js?v=10.4"></script>
+  <script type="module" src="js/main.js?v=11.1"></script>
 </body>
 </html>

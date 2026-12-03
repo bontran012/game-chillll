@@ -1,5 +1,5 @@
 import * as THREE from '/three/build/three.module.js';
-import { CozyCharacter } from './character.js?v=6.1';
+import { CozyCharacter } from './character.js?v=6.4';
 
 // =========================================================================
 // CUỘC THI CÂU CÁ 3D — VỊNH NGỌC BÍCH (EMERALD FISHING LAGOON)
@@ -101,10 +101,11 @@ export function computeContestantBreakdown(catches, isBiggestWinner = false) {
 }
 
 export class FishingTournamentGame {
-  constructor(scene, camera, getLootFn) {
+  constructor(scene, camera, getLootFn, world = null) {
     this.scene = scene;
     this.camera = camera;
     this.getLootFn = getLootFn;
+    this.world = world;
 
     this.group = new THREE.Group();
     this.group.visible = false;
@@ -195,27 +196,66 @@ export class FishingTournamentGame {
         uniform vec3 uDeepColor;
         uniform vec3 uFoamColor;
         uniform vec3 uSunDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float amp = 0.5;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 3; i++) {
+            v += amp * vnoise(p);
+            p = rot * p * 2.03 + vec2(1.7, 9.2);
+            amp *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           float dist = length(vWorldPos.xz);
           // Rich jade-turquoise inside the lagoon, deeper sapphire further out
-          float depthMix = smoothstep(5.0, 34.0, dist);
+          float depthMix = smoothstep(4.5, 36.0, dist);
           vec3 col = mix(uShallowColor, uDeepColor, depthMix);
 
-          // Animated caustic shimmer & ripples
-          float r1 = sin(vWorldPos.x * 0.9 + uTime * 2.0) * cos(vWorldPos.z * 0.85 - uTime * 1.7);
-          float r2 = sin((vWorldPos.x - vWorldPos.z) * 1.35 + uTime * 2.6);
-          float caustic = smoothstep(0.42, 0.95, r1 * 0.6 + r2 * 0.4);
-          col = mix(col, vec3(0.75, 0.98, 0.98), caustic * 0.22);
+          // Organic multi-octave water caustics (no Cartesian grid dots!)
+          vec2 uv1 = vWorldPos.xz * 0.24 + vec2(uTime * 0.14, -uTime * 0.11);
+          vec2 uv2 = vWorldPos.xz * 0.31 + vec2(-uTime * 0.12, uTime * 0.16);
+          float n1 = fbm(uv1);
+          float n2 = fbm(uv2 + vec2(n1 * 1.15));
+          float ridge = 1.0 - abs(n2 * 2.0 - 1.0);
+          float caustic = smoothstep(0.68, 0.96, ridge) * (1.0 - smoothstep(14.0, 48.0, dist) * 0.65);
+          col = mix(col, vec3(0.76, 0.98, 0.96), caustic * 0.28);
 
-          // Foam ring hugging the circular boardwalk & lagoon center ripples
-          float shoreFoam = exp(-pow(abs(dist - 14.0) * 1.4, 2.0)) * (0.45 + 0.35 * sin(uTime * 3.0 + atan(vWorldPos.z, vWorldPos.x) * 10.0));
-          col = mix(col, uFoamColor, clamp(shoreFoam * 0.65, 0.0, 0.75));
+          // Soft organic surface wave shading
+          float waveShade = fbm(vWorldPos.xz * 0.16 + vec2(uTime * 0.18, uTime * 0.09));
+          col += (waveShade - 0.5) * vec3(0.06, 0.10, 0.11);
 
-          // Golden sunset specular sparkle
-          float sparkle = pow(max(0.0, sin(vWorldPos.x * 2.7 + uTime * 3.2) * cos(vWorldPos.z * 2.3 - uTime * 2.5)), 10.0);
-          col += vec3(1.0, 0.93, 0.72) * sparkle * 0.55 * (1.0 - smoothstep(25.0, 75.0, dist));
+          // Foam ring hugging the circular boardwalk
+          float angle = atan(vWorldPos.z, vWorldPos.x);
+          float foamNoise = vnoise(vec2(angle * 7.0 + uTime * 0.4, dist * 1.2));
+          float shoreFoam = exp(-pow(abs(dist - 13.85) * 1.55, 2.0)) * (0.42 + 0.55 * foamNoise);
+          col = mix(col, uFoamColor, clamp(shoreFoam * 0.72, 0.0, 0.78));
 
-          gl_FragColor = vec4(col, 0.94);
+          // Subtle organic sunlight shimmer (noise-warped, never polka-dotted!)
+          float glintField = vnoise(vWorldPos.xz * 0.65 + vec2(uTime * 0.55, -uTime * 0.42))
+                           * vnoise(vWorldPos.xz * 0.95 - vec2(uTime * 0.38, uTime * 0.51));
+          float sparkle = smoothstep(0.66, 0.86, glintField);
+          col += vec3(1.0, 0.96, 0.82) * sparkle * 0.28 * (1.0 - smoothstep(22.0, 70.0, dist));
+
+          gl_FragColor = vec4(col, 0.93);
         }
       `
     });
@@ -495,32 +535,9 @@ export class FishingTournamentGame {
       }
     });
 
-    // 1H. Ambient Swimming Fish Shadows inside the Crystal Lagoon!
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x082f49, transparent: true, opacity: 0.42 });
-    for (let i = 0; i < 14; i++) {
-      const fg = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), shadowMat);
-      body.scale.set(0.55, 0.22, 1.6);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 5), shadowMat);
-      tail.rotation.x = Math.PI / 2;
-      tail.position.z = -0.58;
-      fg.add(body, tail);
-
-      const scale = 0.65 + (i % 4) * 0.35;
-      fg.scale.setScalar(scale);
-      const orbitR = 2.6 + (i % 6) * 1.45;
-      const orbitA = (i / 14) * Math.PI * 2;
-      fg.position.set(Math.cos(orbitA) * orbitR, -0.34, Math.sin(orbitA) * orbitR);
-      this.group.add(fg);
-
-      this.fishShadows.push({
-        group: fg,
-        tail,
-        orbitR,
-        angle: orbitA,
-        speed: (0.22 + (i % 5) * 0.08) * (i % 2 === 0 ? 1 : -1)
-      });
-    }
+    // 1H. Eco-Island Identical Organic Fish Silhouettes swimming in the Crystal Lagoon!
+    this.lakeFishPopulation = [];
+    this.initLagoonFishPopulation();
 
     // 1I. Circling White Seagulls overhead + Drifting Sakura Petals
     const gullMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -781,22 +798,174 @@ export class FishingTournamentGame {
         color: rc.color,
         avatarModel: rc.species,
         accessory: 'none',
-        isLocal: false
+        isSelf: false,
+        rotation: rc.rotY
       });
       char.group.position.set(rc.pos.x, rc.pos.y, rc.pos.z);
       char.group.rotation.y = rc.rotY;
       if (char.targetPos) char.targetPos.set(rc.pos.x, rc.pos.y, rc.pos.z);
-      char.targetRotation = rc.rotY;
+      char.targetRot = rc.rotY;
       char.setRodSkin(rc.rodSkin);
       char.setFishing(true);
       this.group.add(char.group);
 
+      // Rival floating bobber & dynamic curved fishing line in front of their pier
+      const dirX = Math.sin(rc.rotY);
+      const dirZ = Math.cos(rc.rotY);
+      const bobX = rc.pos.x + dirX * 3.8;
+      const bobZ = rc.pos.z + dirZ * 3.8;
+      const bobberGroup = new THREE.Group();
+      bobberGroup.position.set(bobX, -0.14, bobZ);
+      const topMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xff3333 })
+      );
+      const botMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 8, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+      const ringMesh = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.24, 16), ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      bobberGroup.add(topMesh, botMesh, ringMesh);
+      this.group.add(bobberGroup);
+
+      const lineSegs = 12;
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((lineSegs + 1) * 3), 3));
+      const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+      const lineMesh = new THREE.Line(lineGeo, lineMat);
+      lineMesh.frustumCulled = false;
+      this.group.add(lineMesh);
+
       this.rivals.push({
         ...rc,
+        isActiveBot: true,
         char,
+        bobberGroup,
+        bobberRing: ringMesh,
+        bobberBaseX: bobX,
+        bobberBaseZ: bobZ,
+        bobberX: bobX,
+        bobberZ: bobZ,
+        bobberDip: 0,
+        lineMesh,
+        lineSegs,
+        aiState: 'WAIT', // WAIT | NIBBLE | REEL | RECOVER | CAST
+        aiPhaseTimer: 0,
         catches: [],
-        nextCatchTimer: 10 + Math.random() * 10
+        nextCatchTimer: 9 + Math.random() * 10
       });
+    }
+  }
+
+  initLagoonFishPopulation() {
+    if (this.lakeFishPopulation && this.lakeFishPopulation.length > 0) return;
+    this.lakeFishPopulation = [];
+    const buildShadow = (fData) => {
+      if (this.world && typeof this.world.buildSingleFishShadowMesh === 'function') {
+        return this.world.buildSingleFishShadowMesh(fData);
+      }
+      const group = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+      const bodyMesh = new THREE.Mesh(new THREE.CircleGeometry(0.28, 14), mat);
+      bodyMesh.rotation.x = -Math.PI / 2;
+      bodyMesh.scale.set(1.5, 0.55, 1);
+      const tailGroup = new THREE.Group();
+      group.add(bodyMesh, tailGroup);
+      return { group, bodyMesh, tailGroup };
+    };
+
+    const lagoonFishList = [
+      { id: 'clownfish', name: 'Cá Hề', shadowScale: 0.58, modelType: 'streamlined', startAngle: 0.3, orbitRadius: 4.2 },
+      { id: 'goldfish', name: 'Cá Chép Vàng', shadowScale: 0.86, modelType: 'deep_bodied', startAngle: 1.0, orbitRadius: 5.4 },
+      { id: 'black_bass', name: 'Cá Vược Đen', shadowScale: 1.06, modelType: 'streamlined', startAngle: 1.7, orbitRadius: 6.4 },
+      { id: 'salmon', name: 'Cá Hồi Vàng', shadowScale: 1.28, modelType: 'streamlined', startAngle: 2.35, orbitRadius: 7.4 },
+      { id: 'ancient_sturgeon', name: 'Cá Tầm Cổ Đại', shadowScale: 1.52, modelType: 'ancient_giant', startAngle: 3.1, orbitRadius: 8.6 },
+      { id: 'koi_king', name: 'Cá Koi Hoàng Kim', shadowScale: 1.16, modelType: 'deep_bodied', startAngle: 3.8, orbitRadius: 4.8 },
+      { id: 'silver_carp', name: 'Cá Trắm Bạc', shadowScale: 0.94, modelType: 'streamlined', startAngle: 4.45, orbitRadius: 6.9 },
+      { id: 'blue_tang', name: 'Cá Đuôi Gai Xanh', shadowScale: 0.70, modelType: 'deep_bodied', startAngle: 5.15, orbitRadius: 3.9 },
+      { id: 'golden_carp', name: 'Cá Chép Ngũ Sắc', shadowScale: 1.10, modelType: 'streamlined', startAngle: 5.75, orbitRadius: 9.2 },
+      { id: 'giant_catfish', name: 'Cá Trê Khổng Lồ', shadowScale: 1.42, modelType: 'ancient_giant', startAngle: 0.7, orbitRadius: 9.8 }
+    ];
+
+    lagoonFishList.forEach((fData, idx) => {
+      const shadowObj = buildShadow(fData);
+      const group = shadowObj.group;
+      const orbitRadius = fData.orbitRadius;
+      const startAngle = fData.startAngle;
+      group.position.set(Math.cos(startAngle) * orbitRadius, -0.118, Math.sin(startAngle) * orbitRadius);
+      this.group.add(group);
+      this.lakeFishPopulation.push({
+        group,
+        bodyMesh: shadowObj.bodyMesh,
+        tailGroup: shadowObj.tailGroup,
+        fishData: fData,
+        state: 'FREE_SWIM',
+        orbitRadius,
+        orbitAngle: startAngle,
+        swimSpeed: (0.26 + (idx % 3) * 0.06) * (idx % 2 === 0 ? 1 : -1),
+        swimTime: Math.random() * 10,
+        targetLocalX: 0,
+        targetLocalZ: 0,
+        nibbleCount: 0,
+        nibbleTimer: 0
+      });
+    });
+  }
+
+  attractFishToBobber(targetWorldX, targetWorldZ, chosenLoot = null) {
+    this.initLagoonFishPopulation();
+    let bestFish = null;
+    let bestDist = Infinity;
+    for (const fish of this.lakeFishPopulation) {
+      if (fish.state !== 'FREE_SWIM') continue;
+      const d = Math.hypot(fish.group.position.x - targetWorldX, fish.group.position.z - targetWorldZ);
+      if (d >= 2.2 && d <= 12.5 && d < bestDist) {
+        bestDist = d;
+        bestFish = fish;
+      }
+    }
+    if (!bestFish) {
+      bestFish = this.lakeFishPopulation.find(f => f.state === 'FREE_SWIM') || this.lakeFishPopulation[0];
+    }
+    if (chosenLoot) {
+      bestFish.fishData = chosenLoot;
+      const scale = Math.min(2.05, Math.max(0.45, chosenLoot.shadowScale ? chosenLoot.shadowScale * 0.78 : 0.90));
+      bestFish.group.scale.setScalar(scale);
+    }
+    bestFish.state = 'APPROACHING_BAIT';
+    bestFish.approachSpeed = 0.85 + Math.random() * 0.22;
+    bestFish.targetLocalX = targetWorldX;
+    bestFish.targetLocalZ = targetWorldZ;
+    bestFish.targetX = targetWorldX;
+    bestFish.targetZ = targetWorldZ;
+    bestFish.nibbleCount = 0;
+    bestFish.nibbleTimer = 0;
+    bestFish.targetNibbles = 2 + Math.floor(Math.random() * 2);
+    bestFish.didFakeOut = false;
+    return bestFish;
+  }
+
+  updateLagoonFish(delta) {
+    for (const fish of (this.lakeFishPopulation || [])) {
+      fish.swimTime += delta;
+      const isFrenzy = (fish.state === 'FIGHTING' && window.game && window.game.fishMood === 'FRENZY');
+      const freq = isFrenzy ? 30 : (fish.state === 'FIGHTING' ? 14 : 8.5);
+      if (fish.tailGroup) {
+        fish.tailGroup.rotation.y = Math.sin(fish.swimTime * freq) * (isFrenzy ? 0.5 : 0.32);
+      }
+      if (fish.bodyMesh) {
+        fish.bodyMesh.rotation.y = Math.sin(fish.swimTime * freq - 0.75) * (isFrenzy ? 0.14 : 0.075);
+      }
+      if (fish.state === 'FREE_SWIM' || fish.state === 'FLED') {
+        if (fish.state === 'FLED') fish.state = 'FREE_SWIM';
+        fish.orbitAngle += fish.swimSpeed * delta * 0.24;
+        fish.group.position.x = Math.cos(fish.orbitAngle) * fish.orbitRadius;
+        fish.group.position.z = Math.sin(fish.orbitAngle) * fish.orbitRadius;
+        fish.group.position.y = -0.118 + Math.sin(fish.swimTime * 2.0) * 0.003;
+        fish.group.rotation.y = Math.atan2(-Math.cos(fish.orbitAngle), -Math.sin(fish.orbitAngle)) + (fish.swimSpeed < 0 ? Math.PI : 0);
+      }
     }
   }
 
@@ -914,11 +1083,27 @@ export class FishingTournamentGame {
     this.remoteHumanContestants = [];
 
     for (const r of this.rivals) {
+      if (!r.isActiveBot) {
+        if (r.char && r.char.group) r.char.group.visible = false;
+        if (r.bobberGroup) r.bobberGroup.visible = false;
+        if (r.lineMesh) r.lineMesh.visible = false;
+        continue;
+      }
       r.catches = [];
       r.isActiveBot = true;
       r.nextCatchTimer = 10 + Math.random() * 9;
+      r.aiState = 'WAIT';
+      r.bobberX = r.bobberBaseX;
+      r.bobberZ = r.bobberBaseZ;
+      r.bobberDip = 0;
+      if (r.bobberGroup) {
+        r.bobberGroup.visible = true;
+        r.bobberGroup.position.set(r.bobberX, -0.14, r.bobberZ);
+      }
+      if (r.lineMesh) r.lineMesh.visible = true;
       if (r.char) {
         r.char.group.visible = true;
+        r.char.setStruggling?.(false);
         r.char.setFishing(true);
       }
     }
@@ -951,9 +1136,13 @@ export class FishingTournamentGame {
           r.char.updateAppearance(r.color, 'none', r.name);
           r.char.setFishing(true);
         }
+        if (r.bobberGroup) r.bobberGroup.visible = true;
+        if (r.lineMesh) r.lineMesh.visible = true;
       } else {
         r.isActiveBot = false;
         if (r.char) r.char.group.visible = false;
+        if (r.bobberGroup) r.bobberGroup.visible = false;
+        if (r.lineMesh) r.lineMesh.visible = false;
       }
     });
   }
@@ -966,6 +1155,65 @@ export class FishingTournamentGame {
     this.emitHUD();
   }
 
+  syncRemoteAiCatch(botId, catches, latestFish = null) {
+    const r = this.rivals.find(x => x.id === botId);
+    if (!r) return;
+    if (Array.isArray(catches)) {
+      r.catches = catches;
+    } else if (latestFish) {
+      r.catches.push(latestFish);
+    }
+    if (latestFish) {
+      r.aiState = 'RECOVER';
+      r.aiPhaseTimer = 1.1;
+      r.bobberDip = 0;
+      if (r.char) {
+        r.char.setStruggling?.(false);
+        r.char.playJerkAnimation('land');
+        r.char.showBubble(`${latestFish.emoji || '🐟'} +${calculateFishPoints(latestFish).total}đ!`, true);
+      }
+      this.spawnSplash(r.bobberX, r.bobberZ, 16, 1.1);
+      if (typeof this.onRivalCatch === 'function') {
+        this.onRivalCatch(r, latestFish, calculateFishPoints(latestFish));
+      }
+    }
+    this.emitHUD();
+  }
+
+  applyAuthoritativeEnd(endedPlayers = [], endedAiCatches = {}) {
+    if (Array.isArray(endedPlayers)) {
+      for (const ep of endedPlayers) {
+        const peer = this.remoteHumanContestants.find(p => p.id === ep.id);
+        if (peer && Array.isArray(ep.catches)) {
+          peer.catches = ep.catches;
+        }
+      }
+    }
+    if (endedAiCatches && typeof endedAiCatches === 'object') {
+      for (const [botId, catches] of Object.entries(endedAiCatches)) {
+        const r = this.rivals.find(x => x.id === botId);
+        if (r && Array.isArray(catches)) {
+          r.catches = catches;
+        }
+      }
+    }
+    this.emitHUD();
+  }
+
+  handleRemotePlayerLeft(peerId, peerName = '') {
+    if (!peerId || !Array.isArray(this.remoteHumanContestants)) return;
+    const idx = this.remoteHumanContestants.findIndex(p => p.id === peerId);
+    if (idx === -1) return;
+    const peer = this.remoteHumanContestants[idx];
+    peer.leftMatch = true;
+    if (!Array.isArray(peer.catches) || peer.catches.length === 0) {
+      this.remoteHumanContestants.splice(idx, 1);
+    } else if (!String(peer.name || '').includes('(Đã thoát)')) {
+      peer.name = `${peer.name || peerName || 'Cần thủ'} (Đã thoát)`;
+    }
+    this.emitHUD();
+  }
+
   resetTournament(player, customDurationSec = null, matchConfig = null) {
     if (customDurationSec !== null && customDurationSec !== undefined) {
       this.setDurationSeconds(customDurationSec);
@@ -973,6 +1221,9 @@ export class FishingTournamentGame {
     this.phase = 'RUNNING';
     this.timeLeft = this.durationSec || TOURNAMENT_DURATION_SEC;
     this.playerCatches = [];
+    this.isAiAuthority = (matchConfig && typeof matchConfig.isAiAuthority === 'boolean')
+      ? matchConfig.isAiAuthority
+      : true;
 
     for (const r of this.rivals) {
       r.catches = [];
@@ -981,6 +1232,8 @@ export class FishingTournamentGame {
       r.nextCatchTimer = 8 + Math.random() * 9;
       if (r.char) {
         r.char.group.visible = true;
+        r.char.targetRot = r.rotY;
+        r.char.group.rotation.y = r.rotY;
         r.char.updateAppearance(r.color, 'none', r.name);
         r.char.setFishing(true);
       }
@@ -1129,14 +1382,8 @@ export class FishingTournamentGame {
       this.trophyMesh.rotation.y += dt * 0.9;
     }
 
-    // 4. Swimming Lagoon Fish Shadows
-    for (const f of this.fishShadows) {
-      f.angle += f.speed * dt;
-      f.group.position.x = Math.cos(f.angle) * f.orbitR;
-      f.group.position.z = Math.sin(f.angle) * f.orbitR;
-      f.group.rotation.y = -f.angle + (f.speed > 0 ? 0 : Math.PI);
-      f.tail.rotation.y = Math.sin(this.animTime * 8.0 + f.orbitR) * 0.35;
-    }
+    // 4. Swimming Lagoon Fish Shadows (exact Eco Island silhouettes)
+    this.updateLagoonFish(dt);
 
     // 5. Circling Seagulls & Drifting Sakura Petals
     for (const g of this.seagulls) {
@@ -1173,31 +1420,121 @@ export class FishingTournamentGame {
       }
     }
 
-    // 8. Rival Angler Animations + AI Bot Catch Simulation (human peers report catches via socket!)
+    // 8. Rival Angler Animations, Bobbers, Fishing Lines & Host-Authoritative AI Catch Simulation
+    const tipVec = new THREE.Vector3();
     for (const r of this.rivals) {
-      if (r.char && r.char.group.visible) r.char.update(dt);
-      if (this.phase === 'RUNNING' && r.isActiveBot !== false && !r.mappedPeerId) {
-        r.nextCatchTimer -= dt;
-        if (r.nextCatchTimer <= 0) {
-          // Rival catches a real fish from the same loot pool!
-          const loot = this.getLootFn ? this.getLootFn(false) : {
-            id: 'tilapia', name: 'Cá Rô Phi', emoji: '🐟', rarity: 'common', rarityLabel: 'Phổ biến', weightKg: 1.2
-          };
-          // Slightly scale rival pacing so the competition stays fun & fair
-          r.catches.push(loot);
-          r.nextCatchTimer = (12.5 + Math.random() * 10.5) / r.skill;
-          if (r.char) {
-            r.char.playJerkAnimation(true);
-            r.char.showBubble(`${loot.emoji} +${calculateFishPoints(loot).total}đ!`, true);
+      if (r.char && r.char.group.visible) {
+        r.char.targetRot = r.rotY;
+        r.char.update(dt);
+      }
+      const showGear = Boolean(r.char && r.char.group.visible && r.isActiveBot !== false);
+      if (!showGear) {
+        if (r.bobberGroup) r.bobberGroup.visible = false;
+        if (r.lineMesh) r.lineMesh.visible = false;
+        continue;
+      }
+
+      // Advance AI catch rolls ONLY on the authoritative client (Host / Solo);
+      // non-host clients receive exact catches via syncRemoteAiCatch so every player sees identical scores & +50pt bonus!
+      if (this.phase === 'RUNNING' && !r.mappedPeerId) {
+        if (this.isAiAuthority !== false) {
+          r.nextCatchTimer -= dt;
+          if (r.aiState === 'WAIT' && r.nextCatchTimer <= 4.2 && r.nextCatchTimer > 2.4) {
+            r.aiState = 'NIBBLE';
+            r.bobberDip = 0.16;
+            this.spawnSplash(r.bobberX, r.bobberZ, 7, 0.5);
+          } else if ((r.aiState === 'WAIT' || r.aiState === 'NIBBLE') && r.nextCatchTimer <= 2.4 && r.nextCatchTimer > 0) {
+            r.aiState = 'REEL';
+            r.char?.setStruggling?.(true, 'TIRED', false);
+            r.char?.setRodTension?.(0.65, true);
+            r.char?.showBubble('❗', true);
+            this.spawnSplash(r.bobberX, r.bobberZ, 12, 0.85);
+          } else if (r.nextCatchTimer <= 0) {
+            if (r.aiState === 'REEL' || r.aiState === 'WAIT' || r.aiState === 'NIBBLE') {
+              const loot = this.getLootFn ? this.getLootFn(false) : {
+                id: 'tilapia', name: 'Cá Rô Phi', emoji: '🐟', rarity: 'common', rarityLabel: 'Phổ biến', weightKg: 1.2
+              };
+              r.catches.push(loot);
+              r.aiState = 'RECOVER';
+              r.aiPhaseTimer = 1.1;
+              r.nextCatchTimer = (12.5 + Math.random() * 10.5) / r.skill;
+              r.bobberDip = 0;
+              if (r.char) {
+                r.char.setStruggling?.(false);
+                r.char.setRodTension?.(0, false);
+                r.char.playJerkAnimation('land');
+                r.char.showBubble(`${loot.emoji} +${calculateFishPoints(loot).total}đ!`, true);
+              }
+              this.spawnSplash(r.bobberX, r.bobberZ, 16, 1.1);
+              if (typeof this.onRivalCatch === 'function') {
+                this.onRivalCatch(r, loot, calculateFishPoints(loot));
+              }
+              if (typeof this.onAiCatchAuthority === 'function') {
+                this.onAiCatchAuthority(r, loot);
+              }
+              this.emitHUD();
+            }
           }
-          // Water splash in front of the rival's pier
-          const sx = r.pos.x + Math.sin(r.rotY) * 3.0;
-          const sz = r.pos.z + Math.cos(r.rotY) * 3.0;
-          this.spawnSplash(sx, sz, 12, 0.9);
-          if (typeof this.onRivalCatch === 'function') {
-            this.onRivalCatch(r, loot, calculateFishPoints(loot));
+        }
+        if (r.aiState === 'RECOVER') {
+          r.aiPhaseTimer -= dt;
+          if (r.aiPhaseTimer <= 0) {
+            r.aiState = 'CAST';
+            r.bobberX = r.bobberBaseX + (Math.random() - 0.5) * 0.9;
+            r.bobberZ = r.bobberBaseZ + (Math.random() - 0.5) * 0.9;
+            r.char?.playCastAnimation?.(
+              () => this.spawnSplash(r.bobberX, r.bobberZ, 10, 0.7),
+              () => { r.aiState = 'WAIT'; }
+            );
+            // Failsafe transition if animation callback timing differs
+            r.aiPhaseTimer = 0.65;
           }
-          this.emitHUD();
+        } else if (r.aiState === 'CAST') {
+          r.aiPhaseTimer -= dt;
+          if (r.aiPhaseTimer <= 0) r.aiState = 'WAIT';
+        }
+      } else {
+        r.aiState = 'WAIT';
+        r.char?.setStruggling?.(false);
+        r.char?.setRodTension?.(0, false);
+      }
+
+      // Animate Rival Bobber position & dip
+      if (r.bobberDip > 0) r.bobberDip = Math.max(0, r.bobberDip - dt * 0.45);
+      const isReeling = r.aiState === 'REEL';
+      const bobY = -0.14 + Math.sin(this.animTime * (isReeling ? 14 : 2.6) + r.pos.x) * (isReeling ? 0.05 : 0.018) - r.bobberDip;
+      const swayX = isReeling ? Math.sin(this.animTime * 4.2 + r.pos.z) * 0.35 : 0;
+      const swayZ = isReeling ? Math.cos(this.animTime * 3.7 + r.pos.x) * 0.35 : 0;
+      if (r.bobberGroup) {
+        r.bobberGroup.visible = (r.aiState !== 'RECOVER' && r.aiState !== 'CAST');
+        r.bobberGroup.position.set(r.bobberX + swayX, bobY, r.bobberZ + swayZ);
+        if (r.bobberRing) {
+          const rs = isReeling ? 1.8 + Math.sin(this.animTime * 10) * 0.5 : 1.0 + Math.sin(this.animTime * 3.2) * 0.25;
+          r.bobberRing.scale.setScalar(rs);
+        }
+      }
+
+      // Update Curved 3D Fishing Line from rival rod tip to bobber
+      if (r.lineMesh && r.char) {
+        const showLine = (r.aiState !== 'RECOVER' && r.aiState !== 'CAST');
+        r.lineMesh.visible = showLine;
+        if (showLine && r.bobberGroup) {
+          r.char.getRodTipWorldPosition(tipVec);
+          const bp = r.bobberGroup.position;
+          const posAttr = r.lineMesh.geometry.attributes.position;
+          const arr = posAttr.array;
+          const N = r.lineSegs || 12;
+          r.lineMesh.material.color.setHex(isReeling ? 0x38bdf8 : 0xffffff);
+          for (let i = 0; i <= N; i++) {
+            const p = i / N;
+            const lx = THREE.MathUtils.lerp(tipVec.x, bp.x, p);
+            const ly = THREE.MathUtils.lerp(tipVec.y, bp.y + 0.05, p) - (isReeling ? 0.01 : Math.sin(p * Math.PI) * 0.14);
+            const lz = THREE.MathUtils.lerp(tipVec.z, bp.z, p);
+            arr[i * 3 + 0] = lx;
+            arr[i * 3 + 1] = ly;
+            arr[i * 3 + 2] = lz;
+          }
+          posAttr.needsUpdate = true;
         }
       }
     }
@@ -1208,6 +1545,9 @@ export class FishingTournamentGame {
       this.timeLeft = Math.max(0, this.timeLeft - dt);
       const curSec = Math.ceil(this.timeLeft);
       if (curSec !== prevSec) {
+        if (curSec > 0 && curSec <= 5) {
+          window.cozyAudio?.playTickAlert?.();
+        }
         this.emitHUD();
       }
       if (this.timeLeft <= 0) {
