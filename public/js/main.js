@@ -2691,6 +2691,7 @@ class CozyGame {
 
     // Broadcast room switch to socket server BEFORE minigame lobby join/sync emits!
     if (syncSocket && this.socket) {
+      this.closeAllVoicePeers();
       this.socket.emit('switch-room', {
         space: roomName,
         roomCode: this.currentRoomCode || 'public'
@@ -3219,8 +3220,14 @@ class CozyGame {
     return this.voicePeers;
   }
 
+  getPendingVoiceIceMap() {
+    if (!this._pendingVoiceIce) this._pendingVoiceIce = new Map();
+    return this._pendingVoiceIce;
+  }
+
   closeVoicePeer(peerId) {
     const peers = this.getVoicePeersMap();
+    this.getPendingVoiceIceMap().delete(peerId);
     const entry = peers.get(peerId);
     if (!entry) return;
     try { entry.pc.close(); } catch (e) {}
@@ -3236,17 +3243,21 @@ class CozyGame {
     for (const peerId of Array.from(peers.keys())) {
       this.closeVoicePeer(peerId);
     }
+    this.getPendingVoiceIceMap().clear();
   }
 
   tuneOpusSDPForLowLatency(sdp) {
     if (!sdp || typeof sdp !== 'string') return sdp;
-    // Prefer low-latency 10ms Opus frames + in-band FEC for crisp real-time voice without jitter bloat
-    return sdp.replace(/a=fmtp:111 ([^\r\n]+)/g, (match, params) => {
+    // Detect Opus payload type dynamically across Chrome/Firefox/Edge (fallback 111) and prefer 10ms frames + FEC
+    const rtpmapMatch = sdp.match(/a=rtpmap:(\d+)\s+opus\/48000/i);
+    const opusPt = rtpmapMatch ? rtpmapMatch[1] : '111';
+    const fmtpRe = new RegExp(`a=fmtp:${opusPt} ([^\\r\\n]+)`, 'g');
+    return sdp.replace(fmtpRe, (match, params) => {
       let next = params;
       if (!/(?:^|;)minptime=/.test(next)) next += ';minptime=10';
       if (!/(?:^|;)ptime=/.test(next)) next += ';ptime=10';
       if (!/(?:^|;)useinbandfec=/.test(next)) next += ';useinbandfec=1';
-      return `a=fmtp:111 ${next}`;
+      return `a=fmtp:${opusPt} ${next}`;
     });
   }
 
@@ -3258,6 +3269,20 @@ class CozyGame {
           if ('playoutDelayHint' in recv) recv.playoutDelayHint = 0.02;
           if ('jitterBufferTarget' in recv) recv.jitterBufferTarget = 20;
         } catch (e) {}
+      }
+    }
+  }
+
+  async flushPendingVoiceIce(peerId, pc) {
+    const pendingMap = this.getPendingVoiceIceMap();
+    const list = pendingMap.get(peerId);
+    if (!list || list.length === 0 || !pc || !pc.remoteDescription) return;
+    pendingMap.delete(peerId);
+    for (const candidate of list) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        // Ignore stale ICE candidates
       }
     }
   }
@@ -3275,7 +3300,7 @@ class CozyGame {
           { urls: 'stun:stun2.l.google.com:19302' },
           { urls: 'stun:stun.cloudflare.com:3478' }
         ],
-        iceCandidatePoolSize: 4
+        iceCandidatePoolSize: 6
       });
 
       const audioEl = document.createElement('audio');
@@ -3307,21 +3332,43 @@ class CozyGame {
         }
       };
 
-      entry = { pc, audioEl, makingOffer: false };
+      entry = { pc, audioEl, makingOffer: false, audioSender: null };
       peers.set(peerId, entry);
     }
 
-    // Attach local mic tracks if Mic is ON and not already added
+    // Attach or hot-swap local mic track on existing RTCPeerConnection sender (avoids full ICE renegotiation on mute/unmute)
+    let needsOfferForNewTrack = false;
     if (this.mediaStream) {
-      const existingTracks = entry.pc.getSenders().map(s => s.track).filter(Boolean);
-      for (const track of this.mediaStream.getAudioTracks()) {
-        if (!existingTracks.includes(track)) {
-          entry.pc.addTrack(track, this.mediaStream);
+      const track = this.mediaStream.getAudioTracks()[0] || null;
+      if (track) {
+        const audioTransceiver = entry.pc.getTransceivers().find(
+          t => t.sender === entry.audioSender || t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio'
+        ) || null;
+        if (audioTransceiver) {
+          entry.audioSender = audioTransceiver.sender;
+          if (audioTransceiver.direction === 'recvonly' || audioTransceiver.direction === 'inactive') {
+            audioTransceiver.direction = 'sendrecv';
+            needsOfferForNewTrack = true;
+          }
+        } else if (!entry.audioSender) {
+          entry.audioSender = entry.pc.getSenders().find(s => !s.track || s.track.kind === 'audio') || null;
+        }
+        if (entry.audioSender) {
+          try {
+            await entry.audioSender.replaceTrack(track);
+          } catch (e) {
+            entry.audioSender = entry.pc.addTrack(track, this.mediaStream);
+            needsOfferForNewTrack = true;
+          }
+        } else {
+          entry.audioSender = entry.pc.addTrack(track, this.mediaStream);
+          needsOfferForNewTrack = true;
         }
       }
     }
 
-    if (shouldCreateOffer) {
+    const alreadyConnected = entry.pc.connectionState === 'connected' && entry.pc.signalingState === 'stable';
+    if ((shouldCreateOffer && !alreadyConnected) || (alreadyConnected && needsOfferForNewTrack)) {
       try {
         entry.makingOffer = true;
         const offer = await entry.pc.createOffer({ offerToReceiveAudio: true });
@@ -3351,6 +3398,7 @@ class CozyGame {
         try { await entry.pc.setLocalDescription({ type: 'rollback' }); } catch (e) {}
       }
       await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      await this.flushPendingVoiceIce(fromId, entry.pc);
       const answer = await entry.pc.createAnswer();
       answer.sdp = this.tuneOpusSDPForLowLatency(answer.sdp);
       await entry.pc.setLocalDescription(answer);
@@ -3368,6 +3416,7 @@ class CozyGame {
     if (!entry) return;
     try {
       await entry.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      await this.flushPendingVoiceIce(fromId, entry.pc);
       this.applyLowLatencyAudioHints(entry.pc);
     } catch (err) {
       console.warn('[WebRTC SetAnswer Error]', err);
@@ -3376,7 +3425,12 @@ class CozyGame {
 
   async handleWebRTCIce(fromId, candidate) {
     const entry = this.getVoicePeersMap().get(fromId);
-    if (!entry) return;
+    if (!entry || !entry.pc.remoteDescription) {
+      const pendingMap = this.getPendingVoiceIceMap();
+      if (!pendingMap.has(fromId)) pendingMap.set(fromId, []);
+      pendingMap.get(fromId).push(candidate);
+      return;
+    }
     try {
       await entry.pc.addIceCandidate(new RTCIceCandidate(candidate));
     } catch (err) {
@@ -3389,8 +3443,20 @@ class CozyGame {
     const label = document.getElementById('voice-btn-label');
 
     if (this.isMicOn) {
-      // Turn Off Mic & stop outbound audio stream cleanly
+      // Mute & release mic hardware via replaceTrack(null) while keeping warm WebRTC peer pipes alive
       this.isMicOn = false;
+      for (const entry of this.getVoicePeersMap().values()) {
+        if (entry?.audioSender) {
+          try { await entry.audioSender.replaceTrack(null); } catch (e) {}
+        }
+        if (entry?.pc) {
+          for (const sender of entry.pc.getSenders()) {
+            if (sender.track && sender.track.kind === 'audio') {
+              try { await sender.replaceTrack(null); } catch (e) {}
+            }
+          }
+        }
+      }
       if (this.mediaStream) {
         this.mediaStream.getTracks().forEach((track) => track.stop());
         this.mediaStream = null;
@@ -3399,7 +3465,6 @@ class CozyGame {
         this.audioContext.close().catch(() => {});
         this.audioContext = null;
       }
-      this.closeAllVoicePeers();
       this.isSpeakingLocally = false;
       if (this.myPlayer) this.myPlayer.setSpeaking(false);
       if (this.socket) {

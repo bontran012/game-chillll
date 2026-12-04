@@ -3477,8 +3477,8 @@ io.on('connection', (socket) => {
   socket.on('webrtc-voice-leave', () => {
     const p = players[socket.id];
     if (!p) return;
+    // Keep warm WebRTC peer pipes intact so peers continue listening & unmuting needs zero ICE handshake
     p.micActive = false;
-    socket.to(p.room).emit('webrtc-peer-left', { id: socket.id });
   });
 
   // Shared Smart TV Watch Together Video Sync (Exclusive Single-Controller Lock; no mid-control cut-in)
