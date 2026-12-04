@@ -142,6 +142,8 @@ function mapSupabaseRowToUser(row, fallback = {}) {
 }
 
 function formatUserPayload(u, { includeToken = false } = {}) {
+  const admin = getAdminCredentials();
+  const isAdminUser = u.username === admin.username || u.role === 'admin' || Boolean(u.isAdmin);
   const gender = u.gender || 'female';
   const outfit = u.outfitType || u.species || u.avatarModel || (gender === 'female' ? 'female_uniform' : 'student_uniform');
   const rooms = u.rooms || { island: null, study: null };
@@ -150,6 +152,8 @@ function formatUserPayload(u, { includeToken = false } = {}) {
     displayName: u.displayName || u.username,
     color: u.color || '#2b5c8f',
     accessory: u.accessory || 'none',
+    role: isAdminUser ? 'admin' : 'user',
+    isAdmin: isAdminUser,
     gender,
     species: u.species || outfit,
     lastRoom: u.lastRoom || (rooms.study || rooms.island || null),
@@ -176,6 +180,57 @@ function formatUserPayload(u, { includeToken = false } = {}) {
   };
   if (includeToken) payload.authToken = issueAuthToken(u.username);
   return payload;
+}
+
+function buildFallbackAdminPayload(admin, { includeToken = false } = {}) {
+  return formatUserPayload({
+    username: admin.username,
+    displayName: admin.displayName,
+    color: admin.color,
+    accessory: admin.accessory,
+    species: 'wizard',
+    outfitType: 'wizard',
+    avatarModel: 'wizard',
+    role: 'admin',
+    isAdmin: true,
+    lastRoom: null,
+    lastSpace: 'study',
+    rooms: getUserRooms(admin.username),
+    fishCount: 999,
+    quizScore: 999
+  }, { includeToken });
+}
+
+async function fetchUserRecord(cleanUsername) {
+  let user = null;
+  if (supabaseEnabled && supabase) {
+    try {
+      const res = await withTimeout(
+        supabase
+          .from('users')
+          .select('*')
+          .eq('username', cleanUsername)
+          .maybeSingle(),
+        2500
+      );
+      if (res && !res.error && res.data) {
+        const cached = localUsers[cleanUsername] || {};
+        user = mapSupabaseRowToUser(res.data, {
+          ...cached,
+          rooms: res.data.rooms || cached.rooms || getUserRooms(cleanUsername)
+        });
+      }
+    } catch (e) {
+      // Fast fallback to local cache
+    }
+  }
+  if (!user && localUsers[cleanUsername]) {
+    user = {
+      ...localUsers[cleanUsername],
+      rooms: localUsers[cleanUsername].rooms || getUserRooms(cleanUsername)
+    };
+  }
+  return user;
 }
 
 function loadLocalDatabase() {
@@ -514,78 +569,41 @@ export async function loginUser({ username, password }) {
     throw new Error('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu');
   }
 
-  // Check Admin Master Credentials
+  // Check Admin Master Credentials (preserve real DB profile if admin username also has saved account)
   const admin = getAdminCredentials();
+  let user = await fetchUserRecord(cleanUsername);
+
   if (cleanUsername === admin.username) {
-    if (admin.password && password === admin.password) {
-      return {
-        username: admin.username,
-        displayName: admin.displayName,
-        color: admin.color,
-        accessory: admin.accessory,
-        role: 'admin',
-        isAdmin: true,
-        lastRoom: null,
-        rooms: getUserRooms(admin.username),
-        fishCount: 999,
-        quizScore: 999,
-        authToken: issueAuthToken(admin.username)
-      };
-    } else {
+    if (!admin.password || password !== admin.password) {
       throw new Error('Tài khoản hoặc mật khẩu không chính xác');
     }
-  }
+    if (!user) {
+      return buildFallbackAdminPayload(admin, { includeToken: true });
+    }
+  } else {
+    if (!user) {
+      throw new Error('Tài khoản hoặc mật khẩu không chính xác');
+    }
+    if (!user.salt || !user.passwordHash) {
+      throw new Error('Dữ liệu xác thực đang đồng bộ từ máy chủ, vui lòng thử lại sau giây lát');
+    }
 
-  let user = null;
+    const pwCheck = verifyPassword(password, user.salt, user.passwordHash);
+    if (!pwCheck.valid) {
+      throw new Error('Tài khoản hoặc mật khẩu không chính xác');
+    }
 
-  // 1. Try fetching from Supabase with fast timeout
-  if (supabaseEnabled && supabase) {
-    try {
-      const res = await withTimeout(
+    // Seamlessly upgrade legacy 1000-iteration hash to 100k iterations on login
+    if (pwCheck.needsUpgrade) {
+      user.passwordHash = hashPassword(password, user.salt, PBKDF2_ITERATIONS);
+      if (supabaseEnabled && supabase) {
         supabase
           .from('users')
-          .select('*')
+          .update({ password_hash: user.passwordHash })
           .eq('username', cleanUsername)
-          .maybeSingle(),
-        2500
-      );
-
-      if (res && !res.error && res.data) {
-        const cached = localUsers[cleanUsername] || {};
-        user = mapSupabaseRowToUser(res.data, cached);
+          .then(() => {})
+          .catch(() => {});
       }
-    } catch (sbErr) {
-      console.warn('[Supabase] Đọc cloud chậm/lỗi, dùng fallback local cache:', sbErr.message);
-    }
-  }
-
-  // Fallback to local cache if not found on cloud
-  if (!user) {
-    user = localUsers[cleanUsername];
-  }
-
-  if (!user) {
-    throw new Error('Tài khoản hoặc mật khẩu không chính xác');
-  }
-  if (!user.salt || !user.passwordHash) {
-    throw new Error('Dữ liệu xác thực đang đồng bộ từ máy chủ, vui lòng thử lại sau giây lát');
-  }
-
-  const pwCheck = verifyPassword(password, user.salt, user.passwordHash);
-  if (!pwCheck.valid) {
-    throw new Error('Tài khoản hoặc mật khẩu không chính xác');
-  }
-
-  // Seamlessly upgrade legacy 1000-iteration hash to 100k iterations on login
-  if (pwCheck.needsUpgrade) {
-    user.passwordHash = hashPassword(password, user.salt, PBKDF2_ITERATIONS);
-    if (supabaseEnabled && supabase) {
-      supabase
-        .from('users')
-        .update({ password_hash: user.passwordHash })
-        .eq('username', cleanUsername)
-        .then(() => {})
-        .catch(() => {});
     }
   }
 
@@ -1073,54 +1091,15 @@ export async function getUserByUsername(username) {
   const cleanUsername = (username || '').trim().toLowerCase();
   if (!cleanUsername) return null;
 
+  const user = await fetchUserRecord(cleanUsername);
+  if (user) {
+    localUsers[cleanUsername] = user;
+    return formatUserPayload(user);
+  }
+
   const admin = getAdminCredentials();
   if (cleanUsername === admin.username) {
-    return {
-      username: admin.username,
-      displayName: admin.displayName,
-      color: admin.color,
-      accessory: admin.accessory,
-      role: 'admin',
-      isAdmin: true,
-      lastRoom: 'chill-hub',
-      lastSpace: 'study',
-      rooms: getUserRooms(admin.username),
-      fishCount: 999,
-      quizScore: 999
-    };
+    return buildFallbackAdminPayload(admin, { includeToken: false });
   }
-
-  // 1. Try Supabase with fast timeout (use '*' so core 12-col and extended schemas both succeed)
-  if (supabaseEnabled && supabase) {
-    try {
-      const res = await withTimeout(
-        supabase
-          .from('users')
-          .select('*')
-          .eq('username', cleanUsername)
-          .maybeSingle(),
-        2500
-      );
-
-      if (res && !res.error && res.data) {
-        const existingLocal = localUsers[cleanUsername] || {};
-        const merged = mapSupabaseRowToUser(res.data, {
-          ...existingLocal,
-          rooms: res.data.rooms || existingLocal.rooms || getUserRooms(cleanUsername)
-        });
-        localUsers[cleanUsername] = merged;
-        return formatUserPayload(merged);
-      }
-    } catch (e) {
-      // Fast fallback to local cache
-    }
-  }
-
-  // 2. Fallback to local
-  const local = localUsers[cleanUsername];
-  if (!local) return null;
-  return formatUserPayload({
-    ...local,
-    rooms: local.rooms || getUserRooms(cleanUsername)
-  });
+  return null;
 }

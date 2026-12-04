@@ -6919,19 +6919,24 @@ class CozyGame {
         const data = await res.json();
         if (data.success) {
           if (adminStatOnline) adminStatOnline.textContent = data.onlineCount || 1;
-          if (adminStatRiddles) adminStatRiddles.textContent = `${data.totalRiddles || 34}+`;
+          if (adminStatRiddles) adminStatRiddles.textContent = `${data.totalRiddles || 110}`;
           if (adminKeyStatus) {
             adminKeyStatus.style.display = 'block';
             adminKeyStatus.textContent = data.hasGeminiKey
               ? '✅ Gemini AI API Key đang được kích hoạt trên máy chủ!'
-              : '⚡ Đang chạy kho hơn 34 câu đố dân gian & đố mẹo mặc định.';
+              : '⚡ Đang chạy kho 110 câu đố dân gian & đố mẹo đã kiểm duyệt.';
           }
+        } else if (adminKeyStatus) {
+          adminKeyStatus.style.display = 'block';
+          adminKeyStatus.textContent = `⚠️ ${data.message || 'Không có quyền truy cập quản trị.'}`;
         }
       } catch (e) {}
     };
 
     if (adminHudBtn && adminModal) {
       adminHudBtn.addEventListener('click', () => {
+        const userMenuDropdown = document.getElementById('user-menu-dropdown');
+        if (userMenuDropdown) userMenuDropdown.style.display = 'none';
         adminModal.style.display = 'flex';
         loadAdminStats();
       });
