@@ -21,6 +21,7 @@ ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS study_time integer DEFAULT 0,
   ADD COLUMN IF NOT EXISTS active_rod_skin text DEFAULT 'bamboo',
   ADD COLUMN IF NOT EXISTS fish_inventory jsonb DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS fish_records jsonb DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS study_points integer DEFAULT 0,
   ADD COLUMN IF NOT EXISTS study_tomatoes integer DEFAULT 0,
   ADD COLUMN IF NOT EXISTS study_streak integer DEFAULT 1,

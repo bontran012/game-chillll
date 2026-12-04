@@ -1302,12 +1302,13 @@ function prepareShuffledRiddle(riddle) {
 }
 
 // Track recently served riddle IDs per category so users don't get repeats back-to-back
+const ALLOWED_RIDDLE_CATS = new Set(['all', 'dan_gian', 'do_meo', 'toan_hoc', 'tri_thuc']);
 const recentByCat = new Map();
 
 // Get random verified riddle from bank with shuffled A/B/C/D options and anti-repeat memory
 export function getRandomRiddle(category = 'all') {
   let pool = RIDDLE_BANK;
-  const key = category || 'all';
+  const key = ALLOWED_RIDDLE_CATS.has(category) ? category : 'all';
   if (key !== 'all') {
     const filtered = RIDDLE_BANK.filter(r => r.catKey === key);
     if (filtered.length > 0) pool = filtered;
@@ -1329,25 +1330,68 @@ export function getRandomRiddle(category = 'all') {
   return prepareShuffledRiddle(picked);
 }
 
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWholePhrase(haystack, needle) {
+  if (!haystack || !needle) return false;
+  return new RegExp(`(?:^|\\s)${escapeRegExp(needle)}(?:\\s|$)`).test(haystack);
+}
+
 // Smart local evaluation of student's riddle answer
-export function checkRiddleAnswer(riddle, userAnswer) {
+export function checkRiddleAnswer(riddle, userAnswer, { allowLetterChoice = true } = {}) {
   if (!riddle || !userAnswer) return { isCorrect: false };
   const cleanUser = normalizeVietnamese(userAnswer);
+  if (!cleanUser) return { isCorrect: false };
 
+  // 1. Explicitly check exact match against the riddle's own options first
+  if (Array.isArray(riddle.options)) {
+    for (let i = 0; i < riddle.options.length; i++) {
+      const cleanOpt = normalizeVietnamese(String(riddle.options[i] || '').replace(/^[A-D]\.\s*/i, ''));
+      if (!cleanOpt) continue;
+      if (cleanUser === cleanOpt) {
+        return i === riddle.answer
+          ? { isCorrect: true, matched: riddle.options[i] }
+          : { isCorrect: false };
+      }
+    }
+  }
+
+  // 2. Match against acceptedAnswers using exact / whole-word boundaries (no loose 2-char substring matches)
+  const userNums = cleanUser.match(/\d+/g) || [];
   for (const acc of (riddle.acceptedAnswers || [])) {
     const cleanAcc = normalizeVietnamese(acc);
     if (!cleanAcc) continue;
-    const minSubLen = Math.max(2, Math.floor(cleanAcc.length * 0.5));
-    if (cleanUser === cleanAcc || cleanUser.includes(cleanAcc) || (cleanUser.length >= minSubLen && cleanAcc.includes(cleanUser))) {
+    if (cleanUser === cleanAcc) {
+      return { isCorrect: true, matched: acc };
+    }
+    const isNumericOnly = /^[\d\s]+$/.test(cleanAcc);
+    if (isNumericOnly) {
+      const accNums = cleanAcc.match(/\d+/g) || [];
+      if (accNums.length > 0 && userNums.length === accNums.length && accNums.every((n, idx) => n === userNums[idx])) {
+        return { isCorrect: true, matched: acc };
+      }
+      continue;
+    }
+    // Whole-word phrase match (min length 2 for acronyms like "ai", "csu" with strict word boundaries)
+    if (cleanAcc.length >= 2 && hasWholePhrase(cleanUser, cleanAcc)) {
+      return { isCorrect: true, matched: acc };
+    }
+    // Reverse whole-word match only when user typed a substantial portion (>=75% and >=4 chars)
+    if (cleanUser.length >= 4 && cleanUser.length >= Math.ceil(cleanAcc.length * 0.75) && hasWholePhrase(cleanAcc, cleanUser)) {
       return { isCorrect: true, matched: acc };
     }
   }
 
-  const letterMatch = cleanUser.match(/\b([abcd])\b/);
-  if (letterMatch) {
-    const selectedIdx = letterMatch[1].charCodeAt(0) - 97;
-    if (selectedIdx === riddle.answer) {
-      return { isCorrect: true, matched: `Phương án ${letterMatch[1].toUpperCase()}` };
+  // 3. Strict A/B/C/D choice matching only (avoid matching Vietnamese words like "à", "á", "ạ")
+  if (allowLetterChoice) {
+    const letterMatch = cleanUser.match(/^(?:(?:dap an|phuong an|chon|cau)\s+)?([abcd])$/);
+    if (letterMatch) {
+      const selectedIdx = letterMatch[1].charCodeAt(0) - 97;
+      if (selectedIdx === riddle.answer) {
+        return { isCorrect: true, matched: `Phương án ${letterMatch[1].toUpperCase()}` };
+      }
     }
   }
 

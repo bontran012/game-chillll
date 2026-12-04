@@ -5,17 +5,39 @@ import { Server } from 'socket.io';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import os from 'os';
-import { registerUser, loginUser, updateUserProfile, getUserByUsername, getAdminCredentials, recordStudyTime, getStudyLeaderboard, getUserRooms, createUserRoom, getUserDefaultRoom, getRoomOwnerUsername, verifyAuthToken } from './db.js';
+import { registerUser, loginUser, updateUserProfile, getUserByUsername, getAdminCredentials, verifyAdminPassword, recordStudyTime, getStudyLeaderboard, getUserRooms, createUserRoom, getRoomOwnerUsername, verifyAuthToken } from './db.js';
 import { RIDDLE_BANK, getRandomRiddle, checkRiddleAnswer } from './riddles.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+if (process.env.RENDER || process.env.TRUST_PROXY === '1') {
+  app.set('trust proxy', 1);
+}
 const server = http.createServer(app);
+const allowedOrigin = (process.env.ALLOWED_ORIGIN || '').trim();
+const PRIVATE_IPV4_RE = /^(?:10\.(?:\d{1,3}\.){2}\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/;
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true);
+      if (allowedOrigin && origin === allowedOrigin) return cb(null, true);
+      try {
+        const parsed = new URL(origin);
+        const host = parsed.hostname.toLowerCase();
+        if (
+          (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+          (host === 'localhost' || host === '127.0.0.1' || PRIVATE_IPV4_RE.test(host))
+        ) {
+          return cb(null, true);
+        }
+        if (parsed.protocol === 'https:' && /^game-chill[a-z0-9-]*\.onrender\.com$/i.test(host)) {
+          return cb(null, true);
+        }
+      } catch {}
+      return cb(new Error('Origin not allowed by CORS'));
+    }
   },
   transports: ['websocket', 'polling'],
   perMessageDeflate: false, // Zero compression latency on tiny real-time movement packets!
@@ -26,48 +48,35 @@ const io = new Server(server, {
 let currentPort = parseInt(process.env.PORT, 10) || 3000;
 
 // Body parser
-app.use(express.json());
+app.use(express.json({ limit: '512kb' }));
 
 // Serve static frontend files
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
 
 // ==========================================
-// AUTH & USER DATABASE API ROUTES
+// HELPERS & RATE LIMITING (Registered BEFORE routes!)
 // ==========================================
-
-// Register
-app.post('/api/register', async (req, res) => {
-  try {
-    const {
-      username, password, displayName, color, accessory, species,
-      gender, hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor
-    } = req.body;
-    const user = await registerUser({
-      username, password, displayName, color, accessory, species,
-      gender, hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor
-    });
-    res.json({ success: true, user });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
-});
-
-// Login
-app.post('/api/login', async (req, res) => {
-  try {
-    const { username, password } = req.body;
-    const user = await loginUser({ username, password });
-    res.json({ success: true, user });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
-});
 
 function extractAuthToken(req) {
   const header = req.headers?.authorization || '';
   if (header.startsWith('Bearer ')) return header.slice(7).trim();
-  return req.body?.authToken || req.query?.authToken || req.headers?.['x-auth-token'] || '';
+  return req.body?.authToken || req.headers?.['x-auth-token'] || '';
+}
+
+function safeStr(val, maxLen = 120) {
+  return (typeof val === 'string') ? val.trim().slice(0, maxLen) : '';
+}
+
+function safeOptStr(val, maxLen = 64) {
+  if (val === undefined || val === null) return undefined;
+  return (typeof val === 'string') ? val.trim().slice(0, maxLen) : undefined;
+}
+
+function sanitizePlayerPublic(pl) {
+  if (!pl) return null;
+  const { clientId: _omit, ...pub } = pl;
+  return pub;
 }
 
 function escapeHtmlServer(str) {
@@ -87,22 +96,23 @@ function clampFiniteInt(val, min, max) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
-// Simple per-IP sliding-window rate limiter (pruned opportunistically)
-const rateBuckets = new Map();
+// Per-limiter sliding-window rate limiter using full route path (baseUrl + path)
 function createRateLimiter(windowMs, maxRequests) {
+  const buckets = new Map();
   return (req, res, next) => {
     const now = Date.now();
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-    const key = `${req.path}:${ip}`;
-    if (rateBuckets.size > 2000) {
-      for (const [k, entry] of rateBuckets.entries()) {
-        if (now - entry.start > windowMs) rateBuckets.delete(k);
+    const routeKey = `${req.baseUrl || ''}${req.path || ''}`;
+    const key = `${routeKey}:${ip}`;
+    if (buckets.size > 2000) {
+      for (const [k, entry] of buckets.entries()) {
+        if (now - entry.start > windowMs) buckets.delete(k);
       }
     }
-    let entry = rateBuckets.get(key);
+    let entry = buckets.get(key);
     if (!entry || now - entry.start > windowMs) {
       entry = { start: now, count: 1 };
-      rateBuckets.set(key, entry);
+      buckets.set(key, entry);
       return next();
     }
     entry.count++;
@@ -114,12 +124,59 @@ function createRateLimiter(windowMs, maxRequests) {
 }
 
 const authRateLimiter = createRateLimiter(60 * 1000, 20);
-const aiRateLimiter = createRateLimiter(60 * 1000, 30);
+const aiRateLimiter = createRateLimiter(60 * 1000, 20);
+const adminRateLimiter = createRateLimiter(60 * 1000, 15);
 app.use('/api/login', authRateLimiter);
 app.use('/api/register', authRateLimiter);
 app.use('/api/ai-mentor', aiRateLimiter);
 app.use('/api/ai-advisor', aiRateLimiter);
 app.use('/api/ai-flashcards', aiRateLimiter);
+app.use('/api/admin', adminRateLimiter);
+app.use('/api/ai-config', adminRateLimiter);
+
+// ==========================================
+// AUTH & USER DATABASE API ROUTES
+// ==========================================
+
+// Register
+app.post('/api/register', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const user = await registerUser({
+      username: safeStr(body.username, 32),
+      password: typeof body.password === 'string' ? body.password : '',
+      displayName: safeOptStr(body.displayName, 24),
+      color: safeOptStr(body.color, 24),
+      accessory: safeOptStr(body.accessory, 32),
+      species: safeOptStr(body.species, 32),
+      gender: safeOptStr(body.gender, 16),
+      hairStyle: safeOptStr(body.hairStyle, 32),
+      hairColor: safeOptStr(body.hairColor, 24),
+      outfitType: safeOptStr(body.outfitType, 32),
+      avatarModel: safeOptStr(body.avatarModel, 32),
+      outfitColor: safeOptStr(body.outfitColor, 24),
+      pantsColor: safeOptStr(body.pantsColor, 24),
+      skinColor: safeOptStr(body.skinColor, 24)
+    });
+    res.json({ success: true, user });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Login
+app.post('/api/login', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const user = await loginUser({
+      username: safeStr(body.username, 32),
+      password: typeof body.password === 'string' ? body.password : ''
+    });
+    res.json({ success: true, user });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
 
 // Update Profile Customization & Persistent Game Data
 app.post('/api/update-profile', async (req, res) => {
@@ -174,23 +231,60 @@ app.post('/api/update-profile', async (req, res) => {
     if (rawFishRecords && typeof rawFishRecords === 'object' && !Array.isArray(rawFishRecords)) {
       safeFishRecords = {};
       for (const [k, v] of Object.entries(rawFishRecords).slice(0, 64)) {
-        const num = Number(v);
-        if (typeof k === 'string' && k.length <= 40 && Number.isFinite(num) && num > 0 && num <= 500) {
-          safeFishRecords[k] = Number(num.toFixed(2));
+        if (typeof k !== 'string' || k.length > 40) continue;
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          const mw = Number(v.maxWeight ?? v.maxWeightKg);
+          const cnt = clampFiniteInt(v.count, 0, 99999);
+          if (Number.isFinite(mw) && mw > 0 && mw <= 500) {
+            safeFishRecords[k] = { maxWeight: Number(mw.toFixed(2)), ...(cnt !== undefined ? { count: cnt } : {}) };
+          }
+        } else {
+          const num = Number(v);
+          if (Number.isFinite(num) && num > 0 && num <= 500) {
+            safeFishRecords[k] = Number(num.toFixed(2));
+          }
         }
       }
     }
     const safeStudyUnlocked = Array.isArray(studyUnlocked)
       ? Array.from(new Set(studyUnlocked.filter(x => typeof x === 'string' && x.length <= 32))).slice(0, 32)
       : undefined;
-    const safeCustomDecks = Array.isArray(customDecks) ? customDecks.slice(0, 30) : undefined;
+    const safeCustomDecks = Array.isArray(customDecks)
+      ? customDecks.slice(0, 20).map((d) => ({
+          id: safeStr(String(d?.id || ''), 48).replace(/[^a-zA-Z0-9_-]/g, ''),
+          name: safeStr(d?.name || 'Bộ thẻ', 48) || 'Bộ thẻ',
+          cards: Array.isArray(d?.cards)
+            ? d.cards.slice(0, 60).map((c) => ({
+                q: safeStr(c?.q || '', 250),
+                a: safeStr(c?.a || '', 450),
+                ipa: safeStr(c?.ipa || '', 80),
+                badge: safeStr(c?.badge || '', 40),
+                author: safeStr(c?.author || '', 40)
+              })).filter((c) => c.q || c.a)
+            : []
+        })).filter((d) => d.id)
+      : undefined;
+    // Note: `rooms` ownership is managed exclusively via /api/user-rooms/create (createUserRoom)
     const user = await updateUserProfile(username, {
-      displayName, color, accessory, gender, species, lastRoom, lastSpace,
-      hairStyle, hairColor, outfitType, avatarModel, outfitColor, pantsColor, skinColor, rooms,
+      displayName: safeOptStr(displayName, 24),
+      color: safeOptStr(color, 24),
+      accessory: safeOptStr(accessory, 32),
+      gender: safeOptStr(gender, 16),
+      species: safeOptStr(species, 32),
+      lastRoom: safeOptStr(lastRoom, 64),
+      lastSpace: safeOptStr(lastSpace, 24),
+      hairStyle: safeOptStr(hairStyle, 32),
+      hairColor: safeOptStr(hairColor, 24),
+      outfitType: safeOptStr(outfitType, 32),
+      avatarModel: safeOptStr(avatarModel, 32),
+      outfitColor: safeOptStr(outfitColor, 24),
+      pantsColor: safeOptStr(pantsColor, 24),
+      skinColor: safeOptStr(skinColor, 24),
       fishCount: safeFishCount, quizScore: safeQuizScore, activeRodSkin: safeRodSkin,
       fishInventory: safeFishInventory, fishRecords: safeFishRecords,
       studyPoints: safeStudyPoints, studyTomatoes: safeStudyTomatoes, studyStreak: safeStudyStreak,
-      studyLastDate, studyUnlocked: safeStudyUnlocked, customDecks: safeCustomDecks
+      studyLastDate: safeOptStr(studyLastDate, 24),
+      studyUnlocked: safeStudyUnlocked, customDecks: safeCustomDecks
     });
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng' });
@@ -250,7 +344,7 @@ app.get('/api/me/:username', async (req, res) => {
 function isAuthorizedAdmin(req) {
   const admin = getAdminCredentials();
   const secret = req.body?.secret;
-  if (secret && secret === admin.password) return true;
+  if (secret && verifyAdminPassword(secret)) return true;
   const token = extractAuthToken(req);
   return verifyAuthToken(admin.username, token);
 }
@@ -262,7 +356,7 @@ app.post('/api/admin/stats', (req, res) => {
   res.json({
     success: true,
     onlineCount: Object.keys(players).length,
-    hasGeminiKey: Boolean(customGeminiKey),
+    hasGeminiKey: Boolean(getActiveGeminiKey()),
     totalRiddles: RIDDLE_BANK.length,
     activeRooms: Object.keys(roomTVState)
   });
@@ -291,9 +385,9 @@ function handleUpdateAdminAiKey(req, res) {
   const { apiKey } = req.body || {};
   if (typeof apiKey === 'string') {
     customGeminiKey = apiKey.trim();
+    customGeminiKeyDisabled = customGeminiKey === '';
   }
-  const activeKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-  res.json({ success: true, hasKey: Boolean(activeKey) });
+  res.json({ success: true, hasKey: Boolean(getActiveGeminiKey()) });
 }
 
 app.post('/api/admin/ai-key', handleUpdateAdminAiKey);
@@ -302,6 +396,11 @@ app.post('/api/admin/ai-key', handleUpdateAdminAiKey);
 // AI STUDY MENTOR & DYNAMIC RIDDLE GENERATOR
 // ==========================================
 let customGeminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+let customGeminiKeyDisabled = false;
+function getActiveGeminiKey() {
+  if (customGeminiKeyDisabled) return '';
+  return (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+}
 
 // Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
 const activeRiddles = new Map();
@@ -310,7 +409,7 @@ let lastUsedGeminiModel = 'gemini-3-flash-preview';
 
 // Helper to call Google Gemini API with Gemini 3.x priority and multi-model fallback
 async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
-  const apiKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const apiKey = getActiveGeminiKey();
   if (!apiKey) return null;
 
   let contents;
@@ -344,17 +443,20 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
-
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal
-      });
-      clearTimeout(timeout);
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
 
       if (!res.ok) {
         console.warn(`[Gemini API ${model} Status]`, res.status);
@@ -510,9 +612,8 @@ async function generateAIRiddle(category = 'all') {
 
 // API to check or set Gemini API Key dynamically
 app.get('/api/ai-config', (req, res) => {
-  const activeKey = (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   res.json({
-    hasKey: Boolean(activeKey),
+    hasKey: Boolean(getActiveGeminiKey()),
     model: lastUsedGeminiModel || 'gemini-3-flash-preview',
     totalRiddles: RIDDLE_BANK.length
   });
@@ -526,7 +627,7 @@ app.post('/api/ai-config', handleUpdateAdminAiKey);
 app.post('/api/ai-advisor', async (req, res) => {
   try {
     const { message, history = [], username = 'guest' } = req.body;
-    const rawMsg = (message || '').trim();
+    const rawMsg = safeStr(message, 1000);
     if (!rawMsg) {
       return res.status(400).json({ success: false, message: 'Nội dung tin nhắn không được để trống' });
     }
@@ -536,10 +637,10 @@ app.post('/api/ai-advisor', async (req, res) => {
     if (Array.isArray(history) && history.length > 0) {
       const recentTurns = history.slice(-8);
       for (const turn of recentTurns) {
-        if (turn && turn.text && (turn.role === 'user' || turn.role === 'model')) {
+        if (turn && typeof turn.text === 'string' && turn.text.trim() && (turn.role === 'user' || turn.role === 'model')) {
           formattedContents.push({
             role: turn.role,
-            parts: [{ text: turn.text }]
+            parts: [{ text: turn.text.trim().slice(0, 800) }]
           });
         }
       }
@@ -576,13 +677,16 @@ app.post('/api/ai-advisor', async (req, res) => {
 // ==========================================
 app.post('/api/ai-flashcards', async (req, res) => {
   try {
-    const { words = [], langMode = 'en-vi' } = req.body;
+    const { words = [], langMode = 'en-vi' } = req.body || {};
+    const ALLOWED_LANG_MODES = new Set(['en-vi', 'vi-en', 'en-en', 'jp-vi', 'kr-vi', 'cn-vi']);
+    const safeLangMode = ALLOWED_LANG_MODES.has(String(langMode)) ? String(langMode) : 'en-vi';
     if (!Array.isArray(words) || words.length === 0) {
       return res.status(400).json({ success: false, message: 'Danh sách từ vựng không được để trống' });
     }
 
     const cleanWords = words
-      .map(w => String(w).trim())
+      .slice(0, 30)
+      .map(w => String(w).trim().slice(0, 64))
       .filter(w => w.length > 0);
 
     if (cleanWords.length === 0) {
@@ -604,20 +708,20 @@ app.post('/api/ai-flashcards', async (req, res) => {
     const buildFallbackCards = (list) => list.map(w => {
       const lower = w.toLowerCase().replace(/[^a-z0-9]/g, '');
       const match = dictionary[lower];
-      const safeWord = escapeHtmlServer(w);
+      const rawWord = String(w || '');
       if (match) {
         return {
-          q: `${safeWord} (${escapeHtmlServer(match.pos)})`,
-          ipa: escapeHtmlServer(match.ipa),
-          a: `${escapeHtmlServer(match.meaning)}<br><em>Ví dụ: ${escapeHtmlServer(match.ex)}<br>${escapeHtmlServer(match.exVi)}</em>`,
+          q: `${rawWord} (${match.pos})`,
+          ipa: match.ipa,
+          a: `${match.meaning}<br><em>Ví dụ: ${match.ex}<br>${match.exVi}</em>`,
           badge: '✨ TỪ VỰNG THÔNG DỤNG',
           author: 'Từ Điển Tích Hợp'
         };
       }
       return {
-        q: `${safeWord} (từ vựng)`,
+        q: `${rawWord} (từ vựng)`,
         ipa: '',
-        a: `Thuật ngữ / từ vựng cần ghi nhớ trong bài học.<br><em>Ví dụ: Remember to practice ${safeWord} in daily conversations.</em>`,
+        a: `Thuật ngữ / từ vựng cần ghi nhớ trong bài học.<br><em>Ví dụ: Remember to practice ${escapeHtmlServer(rawWord)} in daily conversations.</em>`,
         badge: '✨ TỪ VỰNG TỰ TẠO',
         author: 'Bộ Thẻ Phòng Học'
       };
@@ -637,7 +741,7 @@ app.post('/api/ai-flashcards', async (req, res) => {
       }
       const wordListStr = chunk.join(', ');
       const prompt = `You are an expert language teacher. Transform this vocabulary list into rich flashcards: [${wordListStr}].
-Target mode is "${langMode}" (default English to Vietnamese).
+Target mode is "${safeLangMode}" (default English to Vietnamese).
 Output ONLY a JSON array with no extra markdown formatting, matching this exact schema:
 [
   {
@@ -667,9 +771,9 @@ Output ONLY a JSON array with no extra markdown formatting, matching this exact 
           if (Array.isArray(parsed) && parsed.length > 0) {
             return {
               cards: parsed.map(item => ({
-                q: `${escapeHtmlServer(item.word)} (${escapeHtmlServer(item.pos || 'từ vựng')})`,
-                ipa: escapeHtmlServer(item.ipa || ''),
-                a: `${escapeHtmlServer(item.meaning)}<br><em>Ví dụ: ${escapeHtmlServer(item.example)}<br>${escapeHtmlServer(item.example_vi || '')}</em>`,
+                q: `${String(item.word || '')} (${String(item.pos || 'từ vựng')})`,
+                ipa: String(item.ipa || ''),
+                a: `${escapeHtmlServer(String(item.meaning || ''))}<br><em>Ví dụ: ${escapeHtmlServer(String(item.example || ''))}<br>${escapeHtmlServer(String(item.example_vi || ''))}</em>`,
                 badge: '✨ GOOGLE GEMINI AI',
                 author: 'Google AI'
               })),
@@ -714,18 +818,24 @@ app.post('/api/ai-mentor', async (req, res) => {
       }
     }
 
-    // Prune stale active riddles older than 30 minutes
+    // Prune stale active riddles older than 30 minutes & cap map size
     const now = Date.now();
     for (const [k, s] of activeRiddles.entries()) {
       if (!s || now - (s.startTime || 0) > 30 * 60 * 1000) {
         activeRiddles.delete(k);
       }
     }
+    if (activeRiddles.size > 500) {
+      for (const k of activeRiddles.keys()) {
+        activeRiddles.delete(k);
+        if (activeRiddles.size <= 400) break;
+      }
+    }
 
     // 1. Multiple-choice Quiz request
     if (type === 'quiz') {
       const quiz = await generateAIRiddle(category);
-      return res.json({ success: true, quiz, hasAI: Boolean(customGeminiKey) });
+      return res.json({ success: true, quiz, hasAI: Boolean(getActiveGeminiKey()) });
     }
 
     // 2. Chat communication with Thầy Cú Mèo
@@ -768,22 +878,28 @@ app.post('/api/ai-mentor', async (req, res) => {
         });
       }
 
+      const getDisplayAnswer = (r) => {
+        const opt = r?.options?.[r?.answer];
+        if (typeof opt === 'string' && opt.trim()) return opt.replace(/^[A-D]\.\s*/i, '').trim();
+        return r?.acceptedAnswers?.[0] || 'Đáp án bất ngờ';
+      };
+
       // Check if student gives up
       if (userText.includes('chịu') || userText.includes('bỏ cuộc') || userText.includes('thôi thầy') || userText.includes('đáp án là gì')) {
         activeRiddles.delete(userKey);
-        const ansText = curRiddle.acceptedAnswers?.[0] || curRiddle.options?.[curRiddle.answer] || 'Đáp án bất ngờ';
+        const ansText = getDisplayAnswer(curRiddle);
         return res.json({
           success: true,
           reply: `🦉 He he, không sao cả! Câu đố này mẹo ghê lắm, đáp án đúng là: **${ansText}**!\n\n💡 *${curRiddle.explanation}*\n\nĐừng nản nhé, cứ nhắn *"Thầy đố tiếp đi"* để thử sức câu khác nha! 🌿`
         });
       }
 
-      // Evaluate student's riddle answer
-      const evalResult = checkRiddleAnswer(curRiddle, rawMsg);
+      // Evaluate student's riddle answer (disable A/B/C/D letter matching in free-text chat since options aren't shown)
+      const evalResult = checkRiddleAnswer(curRiddle, rawMsg, { allowLetterChoice: false });
 
       if (evalResult.isCorrect) {
         activeRiddles.delete(userKey);
-        const ansText = curRiddle.acceptedAnswers?.[0] || evalResult.matched || 'Đáp án chính xác';
+        const ansText = getDisplayAnswer(curRiddle);
         const reply = `🎉 **CHÍNH XÁC!** Trò giỏi quá, đỉnh chóp luôn! 🌟\n\nĐáp án chính là: **${ansText}**!\n💡 *${curRiddle.explanation}*\n\nThầy thưởng nóng cho trò **+15 Điểm Trí Tuệ** ⭐! Muốn giải đố tiếp thì cứ bảo Thầy nhé! 🦉`;
         return res.json({ success: true, reply, isCorrect: true, wisdomAward: 15 });
       } else {
@@ -796,7 +912,7 @@ app.post('/api/ai-mentor', async (req, res) => {
           });
         } else {
           activeRiddles.delete(userKey);
-          const ansText = curRiddle.acceptedAnswers?.[0] || curRiddle.options?.[curRiddle.answer] || '';
+          const ansText = getDisplayAnswer(curRiddle);
           return res.json({
             success: true,
             reply: `🦉 Tiếc quá, vẫn chưa đúng rồi! Đáp án đúng chính là: **${ansText}**!\n\n💡 *${curRiddle.explanation}*\n\nThất bại là mẹ thành công, cứ bảo *"Thầy đố tiếp đi"* để gỡ điểm nhé! 🌿`,
@@ -807,7 +923,7 @@ app.post('/api/ai-mentor', async (req, res) => {
     }
 
     // C. General conversation with Thầy Cú Mèo
-    if (customGeminiKey) {
+    if (getActiveGeminiKey()) {
       const aiReply = await callGeminiAPI(
         `Sinh viên nói: "${rawMsg}". Hãy trả lời với tư cách Thầy Cú Mèo Tri Thức - một người thầy thông thái, ấm áp, hóm hỉnh. Nếu sinh viên hỏi về học tập, deadline, thi cử, hãy khuyên nhủ ân cần và dí dỏm (dưới 120 từ). Dùng emoji phù hợp.`,
         "Bạn là Thầy Cú Mèo Tri Thức, trợ lý AI học đường của trường Đại học Duy Tân và Cozy Campus 3D."
@@ -886,8 +1002,8 @@ const roomLibraryMood = {}; // room -> 'sunset' | 'rain' | 'snow' | 'morning'
 // ==========================================
 // ROOM HOST MANAGER (Chủ phòng theo roomCode)
 // ==========================================
-const roomHosts = {}; // roomCode -> { hostSocketId, hostName, ownerUsername }
-const roomCreators = {}; // roomCode -> { username, clientId, name }
+const roomHosts = Object.create(null); // roomCode -> { hostSocketId, hostName, ownerUsername }
+const roomCreators = Object.create(null); // roomCode -> { username, clientId, name }
 
 function cleanupEmptyRoomState(room, roomCode) {
   if (room) {
@@ -911,6 +1027,25 @@ function cleanupEmptyRoomState(room, roomCode) {
     if (!stillInCode) {
       delete roomHosts[rc];
       delete roomCreators[rc];
+      // Sweep orphaned minigame lobbies & timers for this empty roomCode
+      for (const [id, lb] of Object.entries(roomBombLobbies)) {
+        if (lb && lb.roomCode === rc) delete roomBombLobbies[id];
+      }
+      for (const [id, lb] of Object.entries(roomRaftLobbies)) {
+        if (lb && lb.roomCode === rc) delete roomRaftLobbies[id];
+      }
+      for (const [id, lb] of Object.entries(roomFTLobbies)) {
+        if (lb && lb.roomCode === rc) {
+          if (lb.matchTimer) { clearTimeout(lb.matchTimer); lb.matchTimer = null; }
+          delete roomFTLobbies[id];
+        }
+      }
+      for (const [id, lb] of Object.entries(roomPartyLobbies)) {
+        if (lb && lb.roomCode === rc) {
+          clearPartyTourneyTimers(lb);
+          delete roomPartyLobbies[id];
+        }
+      }
     }
   }
 }
@@ -979,7 +1114,7 @@ function isRoomHost(socketId) {
   const p = players[socketId];
   if (!p) return false;
   const info = ensureRoomHost(p.roomCode);
-  if (!info) return true;
+  if (!info) return false;
   return info.hostSocketId === socketId;
 }
 
@@ -1080,6 +1215,8 @@ function listBombLobbiesInRoom(roomCode) {
           maxPlayers: l.matchSize,
           hostName: hostInfo.gameHostName || 'Chủ phòng'
         });
+      } else {
+        delete roomBombLobbies[id];
       }
     }
   }
@@ -1296,8 +1433,18 @@ function resizeBombLobbyMatchSize(lobby, newSize) {
   if (!lobby || ![2, 4, 8].includes(newSize)) return;
   lobby.matchSize = newSize;
   lobby.joinOrder = (lobby.joinOrder || []).filter(id => Boolean(lobby.players[id]));
+  const hostId = getBombGameHost(lobby)?.gameHostId || null;
   while (Object.keys(lobby.players).length > lobby.matchSize) {
-    const overflowId = lobby.joinOrder.pop();
+    // Evict latest-joined non-host player so the host is never pushed into waitQueue
+    let evictIdx = -1;
+    for (let i = lobby.joinOrder.length - 1; i >= 0; i--) {
+      if (lobby.joinOrder[i] !== hostId && lobby.players[lobby.joinOrder[i]]) {
+        evictIdx = i;
+        break;
+      }
+    }
+    if (evictIdx === -1) break;
+    const [overflowId] = lobby.joinOrder.splice(evictIdx, 1);
     if (!overflowId || !lobby.players[overflowId]) break;
     const removed = lobby.players[overflowId];
     delete lobby.players[overflowId];
@@ -1376,12 +1523,23 @@ function removePlayerFromBombLobbies(socketId, onlyOtherThanId = null) {
     if (lobby.activeMatchIds && lobby.activeMatchIds.includes(socketId)) {
       lobby.activeMatchIds = lobby.activeMatchIds.filter(pid => pid !== socketId);
       if (lobby.activeMatchIds.length > 0) {
+        if (lobby.matchHostId === socketId) {
+          lobby.matchHostId = lobby.activeMatchIds[0];
+        }
         lobby.activeMatchIds.forEach((pid) => {
-          if (players[pid]) io.to(pid).emit('bomb-player-left', { id: socketId, name: leaverName || 'Người chơi', team: leaverTeam });
+          if (players[pid]) {
+            io.to(pid).emit('bomb-player-left', {
+              id: socketId,
+              name: leaverName || 'Người chơi',
+              team: leaverTeam,
+              newMatchHostId: lobby.matchHostId || null
+            });
+          }
         });
       }
       if (lobby.status === 'RUNNING' && lobby.activeMatchIds.length === 0) {
         lobby.status = 'WAITING';
+        lobby.matchHostId = null;
         const hostInfo = getBombGameHost(lobby);
         resetNonHostReady(lobby.players, hostInfo.gameHostId);
         promoteBombWaitQueue(lobby);
@@ -1401,7 +1559,7 @@ function removePlayerFromBombLobbies(socketId, onlyOtherThanId = null) {
 
 // Room and Space Configuration Helper (Default rooms eliminated, all rooms are private & owned)
 function parseRoomConfig(data = {}, username = null) {
-  let roomCode = (data.roomCode || data.room || '').trim().toLowerCase();
+  let roomCode = (data.roomCode || data.room || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
   let space = (data.space || 'study').trim().toLowerCase();
 
   // Strip out any legacy 'chill-hub' or 'public' references
@@ -1412,15 +1570,18 @@ function parseRoomConfig(data = {}, username = null) {
     roomCode = '';
   }
 
-  // Ensure valid 3D space
-  if (space !== 'island' && space !== 'study' && space !== 'lounge' && space !== 'raft_race' && space !== 'ski_race' && space !== 'tower_parkour' && space !== 'fishing_tournament' && space !== 'bomb_arena' && space !== 'party_random') {
+  // Ensure valid 3D space (retire legacy 'lounge' cleanly to 'island')
+  if (space === 'lounge') {
+    space = 'island';
+  }
+  if (space !== 'island' && space !== 'study' && space !== 'raft_race' && space !== 'ski_race' && space !== 'tower_parkour' && space !== 'fishing_tournament' && space !== 'bomb_arena' && space !== 'party_random') {
     space = 'study';
   }
 
   // Mandatory room creation/lookup: No default public rooms allowed!
   if (!roomCode) {
     const u = username || data.username;
-    const isPersonalSpace = ['island', 'study', 'lounge'].includes(space);
+    const isPersonalSpace = ['island', 'study'].includes(space);
     if (u) {
       const userRooms = getUserRooms(u);
       if (isPersonalSpace) {
@@ -1511,7 +1672,7 @@ async function commitStudyFocusSeconds(p, rawSeconds) {
   p._lastFocusEndedMs = null;
   if (addSec <= 0) return null;
 
-  const key = (p.username || `guest:${p.name}`).toLowerCase();
+  const key = (p.username || `guest:${p.clientId || p.id}`).toLowerCase();
   const prev = sessionStudyTracker.get(key) || {
     username: p.username || key,
     displayName: p.name || 'Bạn nhỏ',
@@ -1528,9 +1689,16 @@ async function commitStudyFocusSeconds(p, rawSeconds) {
 
   const fullMinsNow = Math.floor(prev.totalSeconds / 60);
   const deltaPersistMins = fullMinsNow - prev.persistedMinutes;
+  const prevPersisted = prev.persistedMinutes;
   if (p.username && deltaPersistMins > 0) {
-    await recordStudyTime(p.username, deltaPersistMins);
+    // Update persistedMinutes synchronously BEFORE awaiting DB write to prevent concurrent double-persistence
     prev.persistedMinutes = fullMinsNow;
+    sessionStudyTracker.set(key, prev);
+    try {
+      await recordStudyTime(p.username, deltaPersistMins);
+    } catch {
+      prev.persistedMinutes = prevPersisted;
+    }
   }
   sessionStudyTracker.set(key, prev);
   if (sessionStudyTracker.size > 400) {
@@ -1730,6 +1898,8 @@ function listRaftLobbiesInRoom(room) {
           maxPlayers: l.mode === 'duo' ? 8 : 4,
           hostName: hostInfo.gameHostName || 'Chủ phòng'
         });
+      } else {
+        delete roomRaftLobbies[id];
       }
     }
   }
@@ -1856,6 +2026,29 @@ function emitToRaftActive(lobbyId, senderId, event, payload) {
   }
 }
 
+function assignFreeRaftSlot(lobby, socketId, playerName) {
+  if (!lobby || !socketId) return;
+  if (!lobby.slots) lobby.slots = {};
+  const alreadyHas = Object.values(lobby.slots).some(s => s && s.socketId === socketId);
+  if (alreadyHas) return;
+  const teams = ['red', 'blue', 'yellow', 'green'];
+  const roles = lobby.mode === 'duo' ? ['left', 'right'] : ['solo'];
+  for (const team of teams) {
+    for (const role of roles) {
+      const slotKey = `${team}:${role}`;
+      if (!lobby.slots[slotKey]) {
+        lobby.slots[slotKey] = {
+          socketId,
+          name: playerName || 'Người chơi',
+          team,
+          role
+        };
+        return;
+      }
+    }
+  }
+}
+
 function promoteRaftWaitQueue(lobby) {
   if (!lobby || lobby.status !== 'WAITING') return;
   pruneRaftLobby(lobby);
@@ -1865,9 +2058,7 @@ function promoteRaftWaitQueue(lobby) {
     if (!next || lobby.participants[next.id]) continue;
     lobby.participants[next.id] = { id: next.id, name: next.name, ready: false };
     if (!lobby.joinOrder.includes(next.id)) lobby.joinOrder.push(next.id);
-    if (typeof assignFreeRaftSlot === 'function') {
-      assignFreeRaftSlot(lobby, next.id, next.name);
-    }
+    assignFreeRaftSlot(lobby, next.id, next.name);
   }
 }
 
@@ -1902,6 +2093,12 @@ function releaseRaftSlotIfHolder(socketId, room, onlyOtherThanId = null) {
     }
     if (lobby.activeRaceIds && lobby.activeRaceIds.includes(socketId)) {
       lobby.activeRaceIds = lobby.activeRaceIds.filter(pid => pid !== socketId);
+      if (Array.isArray(lobby.finishedRaceIds)) {
+        lobby.finishedRaceIds = lobby.finishedRaceIds.filter(pid => pid !== socketId);
+      }
+      if (lobby.activeRaceIds.length > 0 && lobby.raceHostId === socketId) {
+        lobby.raceHostId = lobby.activeRaceIds[0];
+      }
       if (lobby.activeRaceIds.length > 0) {
         lobby.activeRaceIds.forEach((pid) => {
           if (players[pid]) {
@@ -1909,11 +2106,21 @@ function releaseRaftSlotIfHolder(socketId, room, onlyOtherThanId = null) {
               socketId,
               name: leaverName,
               team: leaverSlot?.team || null,
-              role: leaverSlot?.role || null
+              role: leaverSlot?.role || null,
+              newRaceHostId: lobby.raceHostId || null
             });
           }
         });
-      } else if (lobby.status === 'RUNNING') {
+      }
+      const allRemainingFinished = lobby.activeRaceIds.length === 0 ||
+        (Array.isArray(lobby.finishedRaceIds) && lobby.activeRaceIds.every(pid => lobby.finishedRaceIds.includes(pid)));
+      if (lobby.status === 'RUNNING' && allRemainingFinished) {
+        lobby.activeRaceIds.forEach((pid) => {
+          if (players[pid] && players[pid].raftMatchId === lobby.id) players[pid].raftMatchId = null;
+        });
+        lobby.activeRaceIds = [];
+        lobby.finishedRaceIds = [];
+        lobby.raceHostId = null;
         lobby.status = 'WAITING';
         const hostInfo = resolveGameLobbyHost(lobby.roomCode, lobby.participants, lobby.joinOrder);
         resetNonHostReady(lobby.participants, hostInfo.gameHostId);
@@ -2059,6 +2266,8 @@ function listFTLobbiesInRoom(roomCode) {
           maxPlayers: MAX_FT_PLAYERS,
           hostName: hostInfo.gameHostName || 'Chủ phòng'
         });
+      } else {
+        delete roomFTLobbies[id];
       }
     }
   }
@@ -2260,8 +2469,17 @@ function removePlayerFromFTLobbies(socketId, onlyOtherThanId = null) {
     if (lobby.activeMatchIds && lobby.activeMatchIds.includes(socketId)) {
       lobby.activeMatchIds = lobby.activeMatchIds.filter(pid => pid !== socketId);
       if (lobby.activeMatchIds.length > 0) {
+        if (lobby.matchHostId === socketId) {
+          lobby.matchHostId = lobby.activeMatchIds[0];
+        }
         lobby.activeMatchIds.forEach((pid) => {
-          if (players[pid]) io.to(pid).emit('ft-player-left', { id: socketId, name: leaverName || 'Cần thủ' });
+          if (players[pid]) {
+            io.to(pid).emit('ft-player-left', {
+              id: socketId,
+              name: leaverName || 'Cần thủ',
+              newMatchHostId: lobby.matchHostId || null
+            });
+          }
         });
       } else if (lobby.status === 'RUNNING') {
         endFTMatch(lobby);
@@ -2361,6 +2579,13 @@ function prunePartyLobby(lobby) {
     const pl = players[id];
     return pl && pl.roomCode === rc && pl.space === 'party_random' && pl.partyMatchId === lobby.id;
   });
+  if (lobby.status === 'RUNNING' && lobby.activeMatchIds.length === 0) {
+    clearPartyTourneyTimers(lobby);
+    lobby.tourney = null;
+    lobby.status = 'WAITING';
+    const hostInfo = resolveGameLobbyHost(rc, lobby.players, lobby.joinOrder);
+    resetNonHostReady(lobby.players, hostInfo.gameHostId);
+  }
 }
 
 function createPartyLobby(roomCode) {
@@ -2614,6 +2839,7 @@ function startPartyStage(lobby, stageIndex) {
       }
     });
     t.teamToContestant = teamToContestant;
+    lobby.slots = slots;
     extraPayload.slots = slots;
     extraPayload.activeTeamIds = riverIds.length >= 2 ? riverIds : ['red', 'blue', 'yellow', 'green'];
     extraPayload.humanTeams = humans.map(h => {
@@ -2691,13 +2917,15 @@ function resolvePartyStage(lobby) {
       let finishTime = 9999;
       let progress = 0;
       if (sub) {
-        finished = Boolean(sub.finished);
-        finishTime = Number(sub.finishTime) || 9999;
-        progress = Number(sub.progress) || (finished ? 1 : 0);
+        finished = Boolean(sub.finished) && !sub.dnf;
+        const ft = Number(sub.finishTime);
+        finishTime = (finished && Number.isFinite(ft) && ft > 0) ? ft : 9999;
+        progress = Number.isFinite(Number(sub.progress)) ? Math.max(0, Math.min(1, Number(sub.progress))) : (finished ? 1 : 0);
       } else if (c.isAi && snap) {
         finished = Boolean(snap.finished);
-        finishTime = Number(snap.finishTime) || (68 + Math.random() * 24);
-        progress = Number(snap.progress) || (finished ? 1 : 0.72 + Math.random() * 0.25);
+        const ft = Number(snap.finishTime);
+        finishTime = (finished && Number.isFinite(ft) && ft > 0) ? ft : (68 + Math.random() * 24);
+        progress = Number.isFinite(Number(snap.progress)) ? Math.max(0, Math.min(1, Number(snap.progress))) : (finished ? 1 : 0.72 + Math.random() * 0.25);
       } else if (c.isAi) {
         finished = true;
         finishTime = Number((72 + Math.random() * 26).toFixed(2));
@@ -2760,20 +2988,26 @@ function resolvePartyStage(lobby) {
     const durMin = Math.max(1, (spec.durationSec || 180) / 60);
     const computeFishPts = (f) => {
       if (!f) return 18;
-      if (Number(f.points) > 0) return Number(f.points);
+      const rawPts = Number(f.points);
+      if (Number.isFinite(rawPts) && rawPts > 0) return Math.min(500, Math.round(rawPts));
       const rarityBase = { common: 18, uncommon: 34, rare: 62, epic: 105, legendary: 180 };
       const base = rarityBase[f.rarity] || 20;
-      const kgBonus = Math.round((Number(f.weightKg) || 0.5) * 4);
+      const w = Number.isFinite(Number(f.weightKg)) ? Math.max(0, Math.min(500, Number(f.weightKg))) : 0.5;
+      const kgBonus = Math.round(w * 4);
       return base + kgBonus;
     };
-    const scoreCatches = (arr) => (arr || []).reduce((acc, f) => acc + computeFishPts(f), 0);
+    const scoreCatches = (arr) => (arr || []).slice(0, 120).reduce((acc, f) => acc + computeFishPts(f), 0);
     activeContestants.forEach((c) => {
       const sub = t.submissions[c.id];
+      const isDnf = Boolean(!c.isAi && sub?.dnf);
       let score = 0;
       let fishCount = 0;
-      if (!c.isAi) {
-        score = Number(sub?.score) || 0;
-        fishCount = Number(sub?.fishCount) || 0;
+      if (isDnf) {
+        score = 0;
+        fishCount = 0;
+      } else if (!c.isAi) {
+        score = Math.max(0, Math.min(60000, Number(sub?.score) || 0));
+        fishCount = Math.max(0, Math.min(120, Number(sub?.fishCount) || 0));
         if (score === 0 && Array.isArray(t.ftCatches[c.id]) && t.ftCatches[c.id].length > 0) {
           fishCount = t.ftCatches[c.id].length;
           score = scoreCatches(t.ftCatches[c.id]);
@@ -2787,14 +3021,15 @@ function resolvePartyStage(lobby) {
       }
       rows.push({
         contestant: c,
-        finished: true,
-        dnf: false,
+        finished: !isDnf,
+        dnf: isDnf,
         score,
         fishCount,
-        metricText: `${score} điểm (${fishCount} cá)`
+        metricText: isDnf ? 'DNF (Rời trận)' : `${score} điểm (${fishCount} cá)`
       });
     });
     rows.sort((a, b) => {
+      if (a.dnf !== b.dnf) return a.dnf ? 1 : -1;
       if (b.score !== a.score) return b.score - a.score;
       return b.fishCount - a.fishCount;
     });
@@ -2808,35 +3043,57 @@ function resolvePartyStage(lobby) {
       });
     }
     activeContestants.forEach((c) => {
-      const snap = snapById[c.id] || snapByName[c.name] || t.submissions[c.id] || null;
-      const alive = Boolean(snap?.alive);
-      const kills = Number(snap?.kills) || 0;
-      const survivedSec = Number(snap?.survivedSec) || (c.isAi ? Math.round(25 + Math.random() * 85) : 0);
-      const placementRank = Number(snap?.placementRank) || 0;
+      const sub = t.submissions[c.id];
+      const isDnf = Boolean(!c.isAi && sub?.dnf);
+      const snap = snapById[c.id] || snapByName[c.name] || sub || null;
+      const alive = !isDnf && Boolean(snap?.alive);
+      const kills = isDnf ? 0 : Math.max(0, Math.min(50, Number(snap?.kills) || 0));
+      const survivedSec = isDnf ? 0 : Math.max(0, Math.min(600, Number(snap?.survivedSec) || (c.isAi ? Math.round(25 + Math.random() * 85) : 0)));
+      const placementRank = isDnf ? 999 : (Number(snap?.placementRank) || 0);
       rows.push({
         contestant: c,
-        finished: true,
-        dnf: false,
+        finished: !isDnf,
+        dnf: isDnf,
         alive,
         kills,
         survivedSec,
         placementRank,
-        metricText: alive ? `🏆 Sống sót • ${kills} KO` : `💥 ${kills} KO • ${Math.round(survivedSec)}s`
+        metricText: isDnf ? 'DNF (Rời trận)' : (alive ? `🏆 Sống sót • ${kills} KO` : `💥 ${kills} KO • ${Math.round(survivedSec)}s`)
       });
     });
+    // Transitive sort comparator for Bomb Arena
     rows.sort((a, b) => {
+      if (a.dnf !== b.dnf) return a.dnf ? 1 : -1;
       if (a.alive !== b.alive) return a.alive ? -1 : 1;
-      if (a.placementRank > 0 && b.placementRank > 0 && a.placementRank !== b.placementRank) {
-        return a.placementRank - b.placementRank;
-      }
+      const aRank = a.placementRank > 0 ? a.placementRank : 9999;
+      const bRank = b.placementRank > 0 ? b.placementRank : 9999;
+      if (aRank !== bRank) return aRank - bRank;
       if (b.survivedSec !== a.survivedSec) return b.survivedSec - a.survivedSec;
       return b.kills - a.kills;
     });
   }
 
   const totalN = rows.length;
+  const isTiedRow = (prev, curr) => {
+    if (!prev || !curr || prev.finished !== curr.finished || prev.dnf !== curr.dnf) return false;
+    if (spec.gameType === 'raft_race' || spec.gameType === 'ski_race') {
+      return prev.finished ? Math.abs(prev.finishTime - curr.finishTime) < 0.01 : Math.abs(prev.progress - curr.progress) < 0.001;
+    }
+    if (spec.gameType === 'tower_parkour') {
+      return prev.finished ? Math.abs(prev.finishTime - curr.finishTime) < 0.01 : (prev.altitude === curr.altitude && prev.stars === curr.stars);
+    }
+    if (spec.gameType === 'fishing_tournament') {
+      return prev.score === curr.score && prev.fishCount === curr.fishCount;
+    }
+    if (spec.gameType === 'bomb_arena') {
+      return prev.alive === curr.alive && prev.placementRank === curr.placementRank && prev.survivedSec === curr.survivedSec && prev.kills === curr.kills;
+    }
+    return false;
+  };
+  let prevRank = 1;
   const stageStandings = rows.map((r, idx) => {
-    const rank = idx + 1;
+    const rank = (idx > 0 && isTiedRow(rows[idx - 1], r)) ? prevRank : (idx + 1);
+    prevRank = rank;
     const pts = computePartyStagePoints(rank, totalN, r.finished);
     r.contestant.totalPoints += pts;
     if (rank === 1 && r.finished) r.contestant.wins += 1;
@@ -2875,12 +3132,15 @@ function resolvePartyStage(lobby) {
   t.stageHistory[stageIdx] = stageStandings;
   const isFinal = stageIdx >= t.queue.length - 1;
   t.phase = isFinal ? 'FINAL_RESULTS' : 'STAGE_RESULTS';
+  lobby.slots = null;
 
   const recipients = new Set([...Object.keys(lobby.players), ...(lobby.activeMatchIds || [])]);
-  lobby.activeMatchIds.forEach((pid) => {
-    if (players[pid] && players[pid].partyMatchId === lobby.id) players[pid].partyMatchId = null;
-  });
   if (isFinal) {
+    // Only clear partyMatchId when the entire 3-stage tournament finishes!
+    // Clearing it after Stage 1/2 caused prunePartyLobby() to wipe lobby.tourney = null.
+    lobby.activeMatchIds.forEach((pid) => {
+      if (players[pid] && players[pid].partyMatchId === lobby.id) players[pid].partyMatchId = null;
+    });
     lobby.status = 'WAITING';
     lobby.activeMatchIds = [];
     const hostInfo = getPartyGameHost(lobby);
@@ -2933,8 +3193,11 @@ function removePlayerFromPartyLobbies(socketId, onlyOtherThanId = null) {
       lobby.activeMatchIds = lobby.activeMatchIds.filter(pid => pid !== socketId);
       if (lobby.tourney) {
         const c = lobby.tourney.contestants.find(x => x.id === socketId);
-        if (c && lobby.tourney.phase === 'PLAYING' && !lobby.tourney.submissions[socketId]) {
-          lobby.tourney.submissions[socketId] = { finished: false, dnf: true, progress: 0, altitude: 0, score: 0, survivedSec: 0 };
+        if (c) {
+          c.active = false;
+          if (lobby.tourney.phase === 'PLAYING' && !lobby.tourney.submissions[socketId]) {
+            lobby.tourney.submissions[socketId] = { finished: false, dnf: true, progress: 0, altitude: 0, score: 0, survivedSec: 0 };
+          }
         }
       }
       if (lobby.activeMatchIds.length === 0) {
@@ -2972,27 +3235,85 @@ function removePlayerFromPartyLobbies(socketId, onlyOtherThanId = null) {
 
 io.on('connection', (socket) => {
   let currentRoom = null;
+  const rawSocketOn = socket.on.bind(socket);
+  socket.on = (ev, fn) => rawSocketOn(ev, (...args) => {
+    try {
+      if (args.length >= 1 && typeof args[0] !== 'function' && ev !== 'ping-check') {
+        if (!args[0] || typeof args[0] !== 'object' || Array.isArray(args[0])) {
+          args[0] = {};
+        }
+      }
+      const res = fn(...args);
+      if (res && typeof res.catch === 'function') {
+        res.catch((err) => {
+          console.warn(`[SocketGuard] Lỗi async sự kiện [${ev}]:`, err?.message || err);
+        });
+      }
+      return res;
+    } catch (err) {
+      console.warn(`[SocketGuard] Lỗi xử lý sự kiện [${ev}]:`, err?.message || err);
+    }
+  });
 
   socket.on('join', (data = {}) => {
-    const verifiedUsername = (data.username && verifyAuthToken(data.username, data.authToken))
+    const verifiedUsername = (typeof data.username === 'string' && verifyAuthToken(data.username, data.authToken))
       ? data.username.trim().toLowerCase()
       : null;
     const roomConfig = parseRoomConfig(data, verifiedUsername);
     const room = roomConfig.channel;
+
+    // Cleanly vacate prior room if the same socket re-emits 'join' (prevents ghost avatars & dual-room subscriptions)
+    if (players[socket.id]) {
+      const prevPlayer = players[socket.id];
+      const prevRoom = prevPlayer.room;
+      const prevRoomCode = prevPlayer.roomCode;
+      if (prevPlayer.space === 'study' && prevPlayer.focusStartMs) {
+        const elapsedSec = Math.floor((Date.now() - prevPlayer.focusStartMs) / 1000);
+        if (elapsedSec > 0) commitStudyFocusSeconds(prevPlayer, elapsedSec).catch(() => {});
+        prevPlayer.focusStartMs = null;
+      }
+      releaseTVControlIfHolder(socket.id, prevRoom);
+      releaseRaftSlotIfHolder(socket.id, prevRoom);
+      removePlayerFromBombLobbies(socket.id);
+      removePlayerFromFTLobbies(socket.id);
+      removePlayerFromPartyLobbies(socket.id);
+      if (prevRoom && prevRoom !== room) {
+        socket.leave(prevRoom);
+        socket.to(prevRoom).emit('webrtc-peer-left', { id: socket.id });
+        socket.to(prevRoom).emit('player-left', { id: socket.id, name: prevPlayer.name });
+      }
+      delete players[socket.id];
+      if (prevRoom && prevRoom !== room) {
+        cleanupEmptyRoomState(prevRoom, prevRoomCode !== roomConfig.roomCode ? prevRoomCode : null);
+      }
+      if (prevRoomCode && prevRoomCode !== roomConfig.roomCode) {
+        broadcastRoomHost(prevRoomCode);
+        broadcastIslandPresenceToLobbies(prevRoomCode);
+      }
+    }
+
     currentRoom = room;
     socket.join(room);
 
     // Prevent duplicate characters:
-    // If a socket with the same verified username or same clientId already exists, remove it immediately!
+    // - Verified users evict older sessions of the same verified account.
+    // - Guest clientId only evicts another unauthenticated guest (prevents cross-user kick/hijack).
     for (const oldId in players) {
       if (oldId !== socket.id) {
         const isSameUser = verifiedUsername && players[oldId].username === verifiedUsername;
-        const isSameClient = data.clientId && players[oldId].clientId === data.clientId;
-        if (isSameUser || isSameClient) {
+        const isSameGuestClient = !verifiedUsername && !players[oldId].username &&
+          typeof data.clientId === 'string' && data.clientId && players[oldId].clientId === data.clientId;
+        if (isSameUser || isSameGuestClient) {
           console.log(`[!] Xoá phiên cũ ${oldId} của người chơi "${players[oldId].name}"`);
-          const oldRoom = players[oldId].room;
-          const oldRoomCode = players[oldId].roomCode;
-          const oldName = players[oldId].name;
+          const oldP = players[oldId];
+          const oldRoom = oldP.room;
+          const oldRoomCode = oldP.roomCode;
+          const oldName = oldP.name;
+          if (oldP.space === 'study' && oldP.focusStartMs) {
+            const elapsedSec = Math.floor((Date.now() - oldP.focusStartMs) / 1000);
+            if (elapsedSec > 0) commitStudyFocusSeconds(oldP, elapsedSec).catch(() => {});
+            oldP.focusStartMs = null;
+          }
           releaseTVControlIfHolder(oldId, oldRoom);
           releaseRaftSlotIfHolder(oldId, oldRoom);
           removePlayerFromBombLobbies(oldId);
@@ -3002,11 +3323,15 @@ io.on('connection', (socket) => {
           if (oldSock) {
             oldSock.leave(oldRoom);
             oldSock.emit('session-replaced', { message: 'Tài khoản của bạn đã đăng nhập ở thiết bị/tab khác.' });
+            setTimeout(() => { try { oldSock.disconnect(true); } catch {} }, 120);
           }
-          socket.to(oldRoom).emit('player-left', { id: oldId, name: oldName });
+          io.to(oldRoom).emit('webrtc-peer-left', { id: oldId });
+          io.to(oldRoom).emit('player-left', { id: oldId, name: oldName });
           delete players[oldId];
+          cleanupEmptyRoomState(oldRoom, oldRoomCode !== roomConfig.roomCode ? oldRoomCode : null);
           if (oldRoomCode && oldRoomCode !== roomConfig.roomCode) {
             broadcastRoomHost(oldRoomCode);
+            broadcastIslandPresenceToLobbies(oldRoomCode);
           }
         }
       }
@@ -3033,9 +3358,9 @@ io.on('connection', (socket) => {
     const isFemale = data.gender === 'female';
     players[socket.id] = {
       id: socket.id,
-      clientId: data.clientId || null,
+      clientId: (typeof data.clientId === 'string' && data.clientId.length <= 80) ? data.clientId : null,
       username: verifiedUsername,
-      name: (data.name || 'Bạn nhỏ').substring(0, 16),
+      name: safeStr(data.name, 16) || 'Bạn nhỏ',
       color: data.color || (isFemale ? '#ff758c' : '#2b5c8f'),
       accessory: data.accessory || 'none',
       gender: data.gender || 'female',
@@ -3070,32 +3395,28 @@ io.on('connection', (socket) => {
       fishTension: null
     };
 
-    // If registered user (verified via authToken), update last room in database
+    // If registered user (verified via authToken), update last room & space in database
     if (verifiedUsername) {
-      try {
-        updateUserProfile(verifiedUsername, {
-          displayName: players[socket.id].name,
-          color: players[socket.id].color,
-          accessory: players[socket.id].accessory,
-          gender: players[socket.id].gender,
-          lastRoom: room
-        });
-      } catch (e) {
-        // Ignore db sync failure on guest
-      }
+      updateUserProfile(verifiedUsername, {
+        color: players[socket.id].color,
+        accessory: players[socket.id].accessory,
+        gender: players[socket.id].gender,
+        lastRoom: roomConfig.roomCode,
+        lastSpace: roomConfig.space
+      }).catch(() => {});
     }
 
-    // Send existing players in this room to the new player
+    // Send existing players in this room to the new player (never expose private clientId!)
     const roomPlayers = {};
     for (const id in players) {
       if (players[id].room === room && id !== socket.id) {
-        roomPlayers[id] = players[id];
+        roomPlayers[id] = sanitizePlayerPublic(players[id]);
       }
     }
     recordRoomCreator(roomConfig.roomCode, { ...data, username: verifiedUsername }, players[socket.id]);
     const hostInfo = ensureRoomHost(roomConfig.roomCode);
     socket.emit('current-players', {
-      self: players[socket.id],
+      self: sanitizePlayerPublic(players[socket.id]),
       players: roomPlayers,
       room: room,
       roomCode: roomConfig.roomCode,
@@ -3119,7 +3440,7 @@ io.on('connection', (socket) => {
     buildLiveStudyLeaderboard().then(lb => socket.emit('study-leaderboard-sync', lb));
 
     // Notify others in room
-    socket.to(room).emit('player-joined', players[socket.id]);
+    socket.to(room).emit('player-joined', sanitizePlayerPublic(players[socket.id]));
     // Notify any active Mic speakers in this room so a listen-only joiner immediately receives their audio!
     for (const id in players) {
       if (id !== socket.id && players[id].room === room && players[id].micActive) {
@@ -3132,7 +3453,8 @@ io.on('connection', (socket) => {
   socket.on('player-update-appearance', (data) => {
     if (!players[socket.id]) return;
     const p = players[socket.id];
-    if (data.name) p.name = data.name.substring(0, 16);
+    const cleanName = safeStr(data.name, 16);
+    if (cleanName) p.name = cleanName;
     if (data.color) p.color = data.color;
     if (data.accessory) p.accessory = data.accessory;
     if (data.gender) p.gender = data.gender;
@@ -3215,14 +3537,15 @@ io.on('connection', (socket) => {
     p.fishBobberZ = null;
     p.fishState = null;
     p.fishTension = null;
+    const rawW = Number(data.weightKg);
     io.to(p.room).emit('player-fished-catch', {
       id: socket.id,
       name: p.name,
-      fishId: data.fishId || null,
-      fishName: data.fishName,
-      emoji: data.emoji,
-      weightKg: data.weightKg,
-      rarity: data.rarity
+      fishId: safeOptStr(data.fishId, 40) || null,
+      fishName: safeStr(data.fishName, 64) || 'Cá',
+      emoji: safeStr(data.emoji, 12) || '🐟',
+      weightKg: Number.isFinite(rawW) ? Math.max(0.01, Math.min(500, Number(rawW.toFixed(2)))) : 1,
+      rarity: safeStr(data.rarity, 24) || 'common'
     });
   });
 
@@ -3230,16 +3553,16 @@ io.on('connection', (socket) => {
     if (!players[socket.id]) return;
     const p = players[socket.id];
     const movingChanged = (!!data.isMoving !== !!p.isMoving) || (!!data.isSitting !== !!p.isSitting) || (!!data.isJumping !== !!p.isJumping);
-    p.x = data.x;
-    p.y = data.y;
-    p.z = data.z;
-    p.rotation = data.rotation;
+    if (Number.isFinite(Number(data.x))) p.x = Math.max(-5000, Math.min(5000, Number(data.x)));
+    if (Number.isFinite(Number(data.y))) p.y = Math.max(-500, Math.min(5000, Number(data.y)));
+    if (Number.isFinite(Number(data.z))) p.z = Math.max(-5000, Math.min(5000, Number(data.z)));
+    if (Number.isFinite(Number(data.rotation))) p.rotation = Number(data.rotation);
     p.isMoving = !!data.isMoving;
     p.isSprinting = !!data.isSprinting;
     p.isJumping = !!data.isJumping;
     p.isSitting = !!data.isSitting;
-    p.sitStyle = data.sitStyle || null;
-    p.sitSpot = data.sitSpot || null;
+    p.sitStyle = typeof data.sitStyle === 'string' ? data.sitStyle.slice(0, 32) : null;
+    p.sitSpot = (typeof data.sitSpot === 'string' || typeof data.sitSpot === 'number') ? String(data.sitSpot).slice(0, 48) : null;
     p.isAtDesk = !!data.isAtDesk;
     p.isTyping = !!data.isTyping;
 
@@ -3392,7 +3715,7 @@ io.on('connection', (socket) => {
     const roomPlayers = {};
     for (const id in players) {
       if (players[id].room === newRoom && id !== socket.id) {
-        roomPlayers[id] = players[id];
+        roomPlayers[id] = sanitizePlayerPublic(players[id]);
       }
     }
     socket.emit('room-switched', {
@@ -3400,7 +3723,7 @@ io.on('connection', (socket) => {
       roomCode: targetConfig.roomCode,
       space: targetConfig.space,
       isPrivate: targetConfig.isPrivate,
-      self: players[socket.id],
+      self: sanitizePlayerPublic(players[socket.id]),
       players: roomPlayers,
       hostSocketId: newHostInfo?.hostSocketId || socket.id,
       hostName: newHostInfo?.hostName || players[socket.id].name,
@@ -3416,7 +3739,11 @@ io.on('connection', (socket) => {
       socket.emit('library-mood-sync', { mood: roomLibraryMood[newRoom] || 'sunset' });
     }
 
-    socket.to(newRoom).emit('player-joined', players[socket.id]);
+    socket.to(newRoom).emit('player-joined', sanitizePlayerPublic(players[socket.id]));
+    if (oldRoomCode) broadcastIslandPresenceToLobbies(oldRoomCode);
+    if (targetConfig.roomCode && targetConfig.roomCode !== oldRoomCode) {
+      broadcastIslandPresenceToLobbies(targetConfig.roomCode);
+    }
     // Notify active Mic speakers in newRoom so listen-only entrants immediately receive voice audio
     for (const id in players) {
       if (id !== socket.id && players[id].room === newRoom && players[id].micActive) {
@@ -3450,16 +3777,20 @@ io.on('connection', (socket) => {
   });
 
   socket.on('webrtc-offer', (data = {}) => {
-    if (!players[socket.id] || !data.to || !data.sdp) return;
+    const me = players[socket.id];
+    const target = typeof data.to === 'string' ? players[data.to] : null;
+    if (!me || !target || target.room !== me.room || !data.sdp) return;
     io.to(data.to).emit('webrtc-offer', {
       from: socket.id,
-      name: players[socket.id].name,
+      name: me.name,
       sdp: data.sdp
     });
   });
 
   socket.on('webrtc-answer', (data = {}) => {
-    if (!players[socket.id] || !data.to || !data.sdp) return;
+    const me = players[socket.id];
+    const target = typeof data.to === 'string' ? players[data.to] : null;
+    if (!me || !target || target.room !== me.room || !data.sdp) return;
     io.to(data.to).emit('webrtc-answer', {
       from: socket.id,
       sdp: data.sdp
@@ -3467,7 +3798,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('webrtc-ice', (data = {}) => {
-    if (!players[socket.id] || !data.to || !data.candidate) return;
+    const me = players[socket.id];
+    const target = typeof data.to === 'string' ? players[data.to] : null;
+    if (!me || !target || target.room !== me.room || !data.candidate) return;
     io.to(data.to).emit('webrtc-ice', {
       from: socket.id,
       candidate: data.candidate
@@ -3586,9 +3919,11 @@ io.on('connection', (socket) => {
 
     const requesterSocketId = data.requesterSocketId;
     const approve = Boolean(data.approve);
-    if (state.pendingPermissions && requesterSocketId) {
-      delete state.pendingPermissions[requesterSocketId];
+    if (!requesterSocketId || !state.pendingPermissions || !state.pendingPermissions[requesterSocketId]) {
+      socket.emit('tv-permission-request-closed', { requesterSocketId, reason: 'no-pending-request' });
+      return;
     }
+    delete state.pendingPermissions[requesterSocketId];
 
     const requester = requesterSocketId ? players[requesterSocketId] : null;
     if (!requester || requester.room !== room) {
@@ -3651,8 +3986,9 @@ io.on('connection', (socket) => {
       return;
     }
     const prevPending = roomTVState[room]?.pendingPermissions || {};
-    const videoId = (data.videoId || '4xDzrJKXOOY').trim();
-    const title = (data.title || 'Video YouTube').trim();
+    const rawVid = safeStr(data.videoId, 24);
+    const videoId = /^[A-Za-z0-9_-]{11}$/.test(rawVid) ? rawVid : '4xDzrJKXOOY';
+    const title = safeStr(data.title, 100) || 'Video YouTube';
     roomTVState[room] = {
       videoId,
       title,
@@ -3721,21 +4057,25 @@ io.on('connection', (socket) => {
   socket.on('todo-add', (data) => {
     if (!players[socket.id]) return;
     const room = players[socket.id].room || 'study';
-    const text = (data.text || '').trim();
+    const text = safeStr(data.text, 100);
     if (!text) return;
     const colors = ['#fff3b0', '#cbf3f0', '#ffcbf2', '#e8dff5', '#fde2e4'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const safeColor = (typeof data.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(data.color.trim()))
+      ? data.color.trim()
+      : randomColor;
     const newTodo = {
       id: 'todo-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-      text: text.slice(0, 100),
+      text,
       done: false,
       author: players[socket.id].name,
       authorUsername: players[socket.id].username || null,
       authorSocketId: socket.id,
-      color: data.color || randomColor,
+      color: safeColor,
       createdAt: Date.now()
     };
     const list = getRoomTodos(room);
+    if (list.length >= 50) list.shift();
     list.push(newTodo);
     io.to(room).emit('todo-sync', list);
     io.to(room).emit('player-chatted', {
@@ -3788,17 +4128,18 @@ io.on('connection', (socket) => {
   socket.on('flashcard-add', (data) => {
     if (!players[socket.id]) return;
     const room = players[socket.id].room || 'study';
-    const question = (data.question || '').trim();
-    const answer = (data.answer || '').trim();
+    const question = safeStr(data.question, 150);
+    const answer = safeStr(data.answer, 200);
     if (!question || !answer) return;
     const cards = getRoomFlashcards(room);
     const newCard = {
-      id: 'fc-' + Date.now(),
-      question: question.slice(0, 150),
-      answer: answer.slice(0, 200),
+      id: 'fc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      question,
+      answer,
       category: 'custom',
       author: players[socket.id].name
     };
+    if (cards.length >= 100) cards.shift();
     cards.push(newCard);
     io.to(room).emit('flashcard-custom-sync', cards);
     io.to(room).emit('player-chatted', {
@@ -3861,29 +4202,6 @@ io.on('connection', (socket) => {
   });
 
   // Raft Racing Multiplayer Rooms, Invites, Ready Check, Host Priority & Mid-Match Leave Handling
-  function assignFreeRaftSlot(lobby, socketId, playerName) {
-    if (!lobby || !socketId) return;
-    if (!lobby.slots) lobby.slots = {};
-    const alreadyHas = Object.values(lobby.slots).some(s => s && s.socketId === socketId);
-    if (alreadyHas) return;
-    const teams = ['red', 'blue', 'yellow', 'green'];
-    const roles = lobby.mode === 'duo' ? ['left', 'right'] : ['solo'];
-    for (const team of teams) {
-      for (const role of roles) {
-        const slotKey = `${team}:${role}`;
-        if (!lobby.slots[slotKey]) {
-          lobby.slots[slotKey] = {
-            socketId,
-            name: playerName || 'Người chơi',
-            team,
-            role
-          };
-          return;
-        }
-      }
-    }
-  }
-
   function syncPlayerIntoRaftLobby(socketId, opts = {}) {
     const p = players[socketId];
     if (!p || (p.space !== 'raft_race' && p.space !== 'ski_race')) return null;
@@ -4087,12 +4405,19 @@ io.on('connection', (socket) => {
     emitToRaftRoom(lobby, 'raft-lobby-sync', serializeRaftLobby(lobby));
   });
 
+  const isActiveInRaftOrParty = (lobby, sid) => {
+    if (!lobby) return false;
+    if (Array.isArray(lobby.activeRaceIds)) return lobby.activeRaceIds.includes(sid);
+    if (Array.isArray(lobby.activeMatchIds)) return lobby.activeMatchIds.includes(sid);
+    return false;
+  };
+
   socket.on('raft-paddle', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const matchId = p.raftMatchId || p.raftLobbyId || p.partyMatchId;
+    const matchId = p.raftMatchId || p.partyMatchId;
     const lobby = matchId ? (roomRaftLobbies[matchId] || roomPartyLobbies[matchId]) : null;
-    if (!lobby) return;
+    if (!lobby || !isActiveInRaftOrParty(lobby, socket.id)) return;
     const side = data.side === 'right' ? 'right' : 'left';
     let team = data.team;
     if (lobby.slots) {
@@ -4115,9 +4440,9 @@ io.on('connection', (socket) => {
   socket.on('raft-steer', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const matchId = p.raftMatchId || p.raftLobbyId || p.partyMatchId;
+    const matchId = p.raftMatchId || p.partyMatchId;
     const lobby = matchId ? (roomRaftLobbies[matchId] || roomPartyLobbies[matchId]) : null;
-    if (!lobby) return;
+    if (!lobby || !isActiveInRaftOrParty(lobby, socket.id)) return;
     const side = data.side === 'right' ? 'right' : 'left';
     let team = data.team;
     if (lobby.slots) {
@@ -4141,38 +4466,39 @@ io.on('connection', (socket) => {
   socket.on('raft-boat-sync', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const matchId = p.raftMatchId || p.raftLobbyId || p.partyMatchId;
+    const matchId = p.raftMatchId || p.partyMatchId;
     if (!matchId) return;
     const lobby = roomRaftLobbies[matchId] || roomPartyLobbies[matchId];
+    if (!lobby || !isActiveInRaftOrParty(lobby, socket.id)) return;
     const isAiSync = Boolean(data.isAiSync);
-    if (lobby) {
-      if (isAiSync) {
-        // Only race/party host is authorized to broadcast AI boat positions
-        const hostId = lobby.raceHostId || (lobby.participants
-          ? resolveGameLobbyHost(lobby.roomCode, lobby.participants, lobby.joinOrder).gameHostId
-          : getPartyGameHost(lobby)?.gameHostId);
-        if (hostId && hostId !== socket.id) return;
-      } else if (lobby.slots) {
-        const mySlot = Object.values(lobby.slots).find((s) => s.socketId === socket.id);
-        if (mySlot && data.team && mySlot.team && data.team !== mySlot.team) return;
-      }
+    if (isAiSync) {
+      // Only race/party host is authorized to broadcast AI boat positions
+      const hostId = lobby.raceHostId || (lobby.participants
+        ? resolveGameLobbyHost(lobby.roomCode, lobby.participants, lobby.joinOrder).gameHostId
+        : getPartyGameHost(lobby)?.gameHostId);
+      if (hostId && hostId !== socket.id) return;
+    } else if (lobby.slots) {
+      const mySlot = Object.values(lobby.slots).find((s) => s.socketId === socket.id);
+      if (mySlot && data.team && mySlot.team && data.team !== mySlot.team) return;
     }
+    const rawU = Number(data.u);
+    const rawFinish = Number(data.finishTime);
     emitToRaftActive(matchId, socket.id, 'raft-boat-synced', {
       playerId: socket.id,
       team: data.team,
       isAiSync,
-      u: Number.isFinite(data.u) ? data.u : 0,
-      lateral: Number.isFinite(data.lateral) ? data.lateral : 0,
-      speed: Number.isFinite(data.speed) ? data.speed : 0,
-      latVel: Number.isFinite(data.latVel) ? data.latVel : 0,
-      airY: Number.isFinite(data.airY) ? data.airY : 0,
-      airVelY: Number.isFinite(data.airVelY) ? data.airVelY : 0,
+      u: Number.isFinite(rawU) ? Math.max(-0.2, Math.min(1.5, rawU)) : 0,
+      lateral: Number.isFinite(Number(data.lateral)) ? Math.max(-60, Math.min(60, Number(data.lateral))) : 0,
+      speed: Number.isFinite(Number(data.speed)) ? Math.max(-50, Math.min(200, Number(data.speed))) : 0,
+      latVel: Number.isFinite(Number(data.latVel)) ? Math.max(-100, Math.min(100, Number(data.latVel))) : 0,
+      airY: Number.isFinite(Number(data.airY)) ? Math.max(-50, Math.min(100, Number(data.airY))) : 0,
+      airVelY: Number.isFinite(Number(data.airVelY)) ? Math.max(-100, Math.min(100, Number(data.airVelY))) : 0,
       isCrouching: !!data.isCrouching,
       turboActive: !!data.turboActive,
       wipeout: !!data.wipeout,
-      stars: Number.isFinite(data.stars) ? data.stars : undefined,
+      stars: Number.isFinite(Number(data.stars)) ? Math.max(0, Math.min(999, Math.round(Number(data.stars)))) : undefined,
       finished: !!data.finished,
-      finishTime: data.finishTime
+      finishTime: (Number.isFinite(rawFinish) && rawFinish > 0 && rawFinish < 3600) ? rawFinish : undefined
     });
   });
 
@@ -4180,7 +4506,7 @@ io.on('connection', (socket) => {
     const p = players[socket.id];
     if (!p) return;
     const lobby = syncPlayerIntoRaftLobby(socket.id);
-    if (!lobby) return;
+    if (!lobby || !lobby.participants[socket.id]) return;
     if (lobby.status === 'RUNNING') {
       socket.emit('room-permission-error', {
         message: '⏳ Cuộc đua đang diễn ra! Vui lòng chờ hết trận rồi vào lượt tiếp theo.'
@@ -4230,7 +4556,7 @@ io.on('connection', (socket) => {
       Object.values(lobby.slots || {}).map(s => s && s.team).filter(Boolean)
     ));
     const startPayload = {
-      ...data,
+      fillBots: typeof data.fillBots === 'boolean' ? data.fillBots : true,
       roomId: lobby.id,
       spaceType: spType,
       mode: lobby.mode,
@@ -4262,9 +4588,24 @@ io.on('connection', (socket) => {
       lobby.activeRaceIds = (lobby.activeRaceIds || []).filter(id => Boolean(players[id]) && players[id].room === lobby.room);
       lobby.finishedRaceIds = Array.isArray(lobby.finishedRaceIds) ? lobby.finishedRaceIds : [];
       if (forceLeave) {
+        const leaverSlot = Object.values(lobby.slots || {}).find(s => s?.socketId === socket.id) || null;
         p.raftMatchId = null;
         lobby.activeRaceIds = lobby.activeRaceIds.filter(id => id !== socket.id);
         lobby.finishedRaceIds = lobby.finishedRaceIds.filter(id => id !== socket.id);
+        if (lobby.activeRaceIds.length > 0 && lobby.raceHostId === socket.id) {
+          lobby.raceHostId = lobby.activeRaceIds[0];
+        }
+        lobby.activeRaceIds.forEach((pid) => {
+          if (players[pid]) {
+            io.to(pid).emit('raft-player-left', {
+              socketId: socket.id,
+              name: p.displayName || p.name || 'Người chơi',
+              team: leaverSlot?.team || null,
+              role: leaverSlot?.role || null,
+              newRaceHostId: lobby.raceHostId || null
+            });
+          }
+        });
       } else if (!lobby.finishedRaceIds.includes(socket.id)) {
         lobby.finishedRaceIds.push(socket.id);
       }
@@ -4275,6 +4616,7 @@ io.on('connection', (socket) => {
         });
         lobby.activeRaceIds = [];
         lobby.finishedRaceIds = [];
+        lobby.raceHostId = null;
         lobby.status = 'WAITING';
         const hostInfo = resolveGameLobbyHost(lobby.roomCode, lobby.participants, lobby.joinOrder);
         resetNonHostReady(lobby.participants, hostInfo.gameHostId);
@@ -4297,12 +4639,18 @@ io.on('connection', (socket) => {
     let lobby = null;
     if (gameType === 'bomb_arena') {
       lobby = getBombLobbyById(data.roomId || p.bombLobbyId, rc);
+      if (lobby && !lobby.players?.[socket.id]) lobby = null;
     } else if (gameType === 'fishing_tournament') {
       lobby = getFTLobbyById(data.roomId || p.ftLobbyId, rc);
+      if (lobby && !lobby.players?.[socket.id]) lobby = null;
     } else if (gameType === 'party_random') {
       lobby = getPartyLobbyById(data.roomId || p.partyLobbyId, rc);
+      if (lobby && !lobby.players?.[socket.id]) lobby = null;
     } else {
-      lobby = p.raftLobbyId && roomRaftLobbies[p.raftLobbyId] ? roomRaftLobbies[p.raftLobbyId] : null;
+      const candidate = p.raftLobbyId && roomRaftLobbies[p.raftLobbyId] ? roomRaftLobbies[p.raftLobbyId] : null;
+      if (candidate && candidate.participants?.[socket.id] && (candidate.spaceType || getRaftSpaceTypeFromRoom(candidate.room)) === gameType) {
+        lobby = candidate;
+      }
     }
     if (!lobby) return;
     if (lobby.status === 'RUNNING') {
@@ -4353,7 +4701,7 @@ io.on('connection', (socket) => {
   // ==========================================
   socket.on('ft-lobby-join', (data = {}) => {
     const p = players[socket.id];
-    if (!p) return;
+    if (!p || p.space !== 'fishing_tournament') return;
     if (data?.listOnly && (!p.ftLobbyId || !roomFTLobbies[p.ftLobbyId])) {
       socket.emit('ft-lobby-sync', serializeFTHub(p.roomCode || 'default'));
       return;
@@ -4503,6 +4851,24 @@ io.on('connection', (socket) => {
     emitToFTRoom(lobby, 'ft-lobby-sync', serializeFTLobby(lobby));
   });
 
+  const sanitizeFTCatches = (arr) => {
+    if (!Array.isArray(arr)) return [];
+    const VALID_RARITIES = new Set(['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic']);
+    return arr.slice(0, 120).map((f) => {
+      const w = Number(f?.weightKg);
+      const pts = Number(f?.points);
+      return {
+        id: safeStr(f?.id || '', 40),
+        name: safeStr(f?.name || 'Cá', 64) || 'Cá',
+        emoji: safeStr(f?.emoji || '🐟', 12) || '🐟',
+        rarity: VALID_RARITIES.has(f?.rarity) ? f.rarity : 'common',
+        rarityLabel: safeStr(f?.rarityLabel || '', 32),
+        weightKg: Number.isFinite(w) ? Math.max(0.05, Math.min(200, Number(w.toFixed(2)))) : 1,
+        ...(Number.isFinite(pts) && pts > 0 ? { points: Math.min(500, Math.round(pts)) } : {})
+      };
+    });
+  };
+
   socket.on('ft-ai-catch', (data = {}) => {
     const p = players[socket.id];
     if (!p || !data.botId) return;
@@ -4513,13 +4879,13 @@ io.on('connection', (socket) => {
       if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) return;
       plobby.tourney.ftAiCatches = plobby.tourney.ftAiCatches || {};
       if (Array.isArray(data.catches)) {
-        plobby.tourney.ftAiCatches[data.botId] = data.catches.slice(0, 120);
+        plobby.tourney.ftAiCatches[data.botId] = sanitizeFTCatches(data.catches);
       }
       plobby.activeMatchIds.forEach((pid) => {
         if (pid !== socket.id && players[pid] && players[pid].partyMatchId === plobby.id) {
           io.to(pid).emit('ft-ai-catch-sync', {
             botId: data.botId,
-            botName: data.botName || 'Đối thủ AI',
+            botName: safeStr(data.botName, 40) || 'Đối thủ AI',
             catches: plobby.tourney.ftAiCatches[data.botId] || [],
             latestFish: data.latestFish || null
           });
@@ -4528,17 +4894,17 @@ io.on('connection', (socket) => {
       return;
     }
     if (p.space !== 'fishing_tournament') return;
-    const matchId = p.ftMatchId || p.ftLobbyId;
+    const matchId = p.ftMatchId;
     const lobby = matchId ? roomFTLobbies[matchId] : null;
-    if (!lobby || lobby.status !== 'RUNNING') return;
+    if (!lobby || lobby.status !== 'RUNNING' || !lobby.activeMatchIds?.includes(socket.id)) return;
     if (lobby.matchHostId && lobby.matchHostId !== socket.id) return;
     lobby.aiCatches = lobby.aiCatches || {};
     if (Array.isArray(data.catches)) {
-      lobby.aiCatches[data.botId] = data.catches.slice(0, 120);
+      lobby.aiCatches[data.botId] = sanitizeFTCatches(data.catches);
     }
     emitToFTActiveMatch(lobby.id, socket.id, 'ft-ai-catch-sync', {
       botId: data.botId,
-      botName: data.botName || 'Đối thủ AI',
+      botName: safeStr(data.botName, 40) || 'Đối thủ AI',
       catches: lobby.aiCatches[data.botId] || [],
       latestFish: data.latestFish || null
     });
@@ -4549,9 +4915,9 @@ io.on('connection', (socket) => {
     if (!p) return;
     if (p.space === 'party_random' && p.partyMatchId) {
       const plobby = roomPartyLobbies[p.partyMatchId];
-      if (!plobby || !plobby.tourney || plobby.tourney.phase !== 'PLAYING') return;
+      if (!plobby || !plobby.tourney || plobby.tourney.phase !== 'PLAYING' || !plobby.activeMatchIds?.includes(socket.id)) return;
       if (Array.isArray(data.catches)) {
-        plobby.tourney.ftCatches[socket.id] = data.catches.slice(0, 120);
+        plobby.tourney.ftCatches[socket.id] = sanitizeFTCatches(data.catches);
       }
       plobby.activeMatchIds.forEach((pid) => {
         if (pid !== socket.id && players[pid] && players[pid].partyMatchId === plobby.id) {
@@ -4566,11 +4932,11 @@ io.on('connection', (socket) => {
       return;
     }
     if (p.space !== 'fishing_tournament') return;
-    const matchId = p.ftMatchId || p.ftLobbyId;
+    const matchId = p.ftMatchId;
     const lobby = matchId ? roomFTLobbies[matchId] : null;
-    if (!lobby || lobby.status !== 'RUNNING' || !lobby.players[socket.id]) return;
+    if (!lobby || lobby.status !== 'RUNNING' || !lobby.players[socket.id] || !lobby.activeMatchIds?.includes(socket.id)) return;
     if (Array.isArray(data.catches)) {
-      lobby.players[socket.id].catches = data.catches.slice(0, 120);
+      lobby.players[socket.id].catches = sanitizeFTCatches(data.catches);
     }
     emitToFTActiveMatch(lobby.id, socket.id, 'ft-remote-catch', {
       id: socket.id,
@@ -4583,9 +4949,9 @@ io.on('connection', (socket) => {
   socket.on('ft-match-finish', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const lobbyId = p.ftMatchId || p.ftLobbyId;
+    const lobbyId = p.ftMatchId;
     const lobby = lobbyId ? roomFTLobbies[lobbyId] : null;
-    if (!lobby || lobby.status !== 'RUNNING') return;
+    if (!lobby || lobby.status !== 'RUNNING' || !lobby.activeMatchIds?.includes(socket.id)) return;
     const hostInfo = getFTGameHost(lobby);
     if (data.early) {
       if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) {
@@ -4603,7 +4969,7 @@ io.on('connection', (socket) => {
   // Bomb Arena 3D Multiplayer Rooms, Invites, Ready Check, Host Priority & Mid-Match Leave Sync
   socket.on('bomb-lobby-join', (data = {}) => {
     const p = players[socket.id];
-    if (!p) return;
+    if (!p || p.space !== 'bomb_arena') return;
     if (data?.listOnly && (!p.bombLobbyId || !roomBombLobbies[p.bombLobbyId])) {
       socket.emit('bomb-lobby-sync', serializeBombHub(p.roomCode || 'default'));
       return;
@@ -4752,6 +5118,10 @@ io.on('connection', (socket) => {
     if (!p) return;
     const lobby = getBombLobbyForPlayer(socket.id);
     if (!lobby) return;
+    if (lobby.mode !== 'team') {
+      socket.emit('bomb-lobby-sync', serializeBombLobby(lobby));
+      return;
+    }
     if (lobby.status === 'RUNNING') {
       socket.emit('bomb-lobby-error', { message: '⏳ Trận đấu đang diễn ra, vui lòng chờ hết trận!' });
       socket.emit('bomb-lobby-sync', serializeBombLobby(lobby));
@@ -4810,8 +5180,9 @@ io.on('connection', (socket) => {
     }
 
     const lobby = getBombLobbyForPlayer(socket.id);
-    if (!lobby) return;
-    if (lobby.status === 'RUNNING' && !data.isNextRound) {
+    if (!lobby || !lobby.players[socket.id]) return;
+    const isNextRound = Boolean(data.isNextRound && lobby.status === 'RUNNING');
+    if (lobby.status === 'RUNNING' && !isNextRound) {
       socket.emit('bomb-lobby-error', { message: '⏳ Trận đấu đang diễn ra! Vui lòng chờ hết trận.' });
       socket.emit('bomb-lobby-sync', serializeBombLobby(lobby));
       return;
@@ -4825,7 +5196,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (!data.isNextRound) {
+    if (!isNextRound) {
       const unready = getUnreadyMembers(lobby.players, hostInfo.gameHostId);
       if (unready.length > 0) {
         socket.emit('bomb-lobby-error', {
@@ -4840,13 +5211,25 @@ io.on('connection', (socket) => {
     if (Array.isArray(data.bo3Maps) && data.bo3Maps.length === 3) {
       lobby.bo3Maps = data.bo3Maps.map((m) => ['sakura', 'desert', 'frost', 'harbor', 'random'].includes(m) ? m : 'random');
     }
-    if (data.mode && ['solo', 'team'].includes(data.mode)) lobby.mode = data.mode;
+    if (data.mode && ['solo', 'team'].includes(data.mode) && data.mode !== lobby.mode) {
+      lobby.mode = data.mode;
+      if (lobby.mode === 'team') rebalanceBombTeams(lobby);
+      else for (const id in lobby.players) lobby.players[id].team = null;
+    }
     if (data.matchSize === 2 || data.matchSize === 4 || data.matchSize === 8) resizeBombLobbyMatchSize(lobby, data.matchSize);
     if (data.seriesRounds === 1 || data.seriesRounds === 3) lobby.seriesRounds = data.seriesRounds;
 
     lobby.status = 'RUNNING';
-    const participantIds = Object.keys(lobby.players);
-    lobby.activeMatchIds = participantIds.length > 0 ? participantIds : [socket.id];
+    if (isNextRound) {
+      // Keep only players still actively in the BO3 series (do NOT yank back players who exited Round 1)
+      const activeIds = (lobby.activeMatchIds || []).filter((pid) =>
+        Boolean(lobby.players[pid]) && Boolean(players[pid]) && players[pid].bombMatchId === lobby.id
+      );
+      lobby.activeMatchIds = activeIds.length > 0 ? activeIds : [socket.id];
+    } else {
+      const participantIds = Object.keys(lobby.players);
+      lobby.activeMatchIds = participantIds.length > 0 ? participantIds : [socket.id];
+    }
     lobby.activeMatchIds.forEach((pid) => {
       if (players[pid]) players[pid].bombMatchId = lobby.id;
     });
@@ -4863,7 +5246,7 @@ io.on('connection', (socket) => {
       ...serializeBombLobby(lobby),
       mapId: resolvedMapId,
       wasRandomMap: roundMapChoice === 'random',
-      isNextRound: !!data.isNextRound,
+      isNextRound,
       roundNumber,
       matchSeed,
       matchHostId: socket.id,
@@ -4886,11 +5269,13 @@ io.on('connection', (socket) => {
     if (lobby.status === 'RUNNING') {
       const hostInfo = getBombGameHost(lobby);
       const isHostForce = Boolean(data?.forceReset && (!hostInfo.gameHostId || hostInfo.gameHostId === socket.id));
+      const leaverTeam = lobby.players?.[socket.id]?.team || null;
       const prevParticipants = [...(lobby.activeMatchIds || [])];
       lobby.activeMatchIds = (lobby.activeMatchIds || []).filter(id => id !== socket.id && Boolean(players[id]) && players[id].roomCode === lobby.roomCode && players[id].space === 'bomb_arena');
       if (isHostForce || lobby.activeMatchIds.length === 0) {
         lobby.status = 'WAITING';
         lobby.activeMatchIds = [];
+        lobby.matchHostId = null;
         prevParticipants.forEach((pid) => {
           if (players[pid] && players[pid].bombMatchId === lobby.id) players[pid].bombMatchId = null;
           if (isHostForce && pid !== socket.id && players[pid]) {
@@ -4902,6 +5287,21 @@ io.on('connection', (socket) => {
         });
         resetNonHostReady(lobby.players, hostInfo.gameHostId);
         promoteBombWaitQueue(lobby);
+      } else {
+        // Notify remaining active players that this opponent exited early & migrate AI host if needed
+        if (lobby.matchHostId === socket.id) {
+          lobby.matchHostId = lobby.activeMatchIds[0];
+        }
+        lobby.activeMatchIds.forEach((pid) => {
+          if (players[pid]) {
+            io.to(pid).emit('bomb-player-left', {
+              id: socket.id,
+              name: p.displayName || p.name || 'Người chơi',
+              team: leaverTeam,
+              newMatchHostId: lobby.matchHostId || null
+            });
+          }
+        });
       }
       emitToBombRoom(lobby, 'bomb-lobby-sync', serializeBombLobby(lobby));
     }
@@ -4915,22 +5315,26 @@ io.on('connection', (socket) => {
   socket.on('bomb-player-state', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const matchId = p.bombMatchId || p.bombLobbyId || p.partyMatchId;
+    const matchId = p.bombMatchId || p.partyMatchId;
     if (!matchId) return;
+    const bl = roomBombLobbies[matchId];
+    const pl = roomPartyLobbies[matchId];
+    const activeLobby = bl || pl;
+    if (!activeLobby || !activeLobby.activeMatchIds?.includes(socket.id)) return;
     const entityId = (typeof data.entityId === 'string' && data.entityId.length <= 64) ? data.entityId : socket.id;
     if (entityId !== socket.id) {
-      // Only match/party host can sync AI bot states
-      const bl = roomBombLobbies[matchId];
-      const pl = roomPartyLobbies[matchId];
+      // Only active match/party host can sync AI bot states
       const hostId = bl?.matchHostId || (pl ? getPartyGameHost(pl)?.gameHostId : null);
-      if (hostId && hostId !== socket.id) return;
+      if (!hostId || hostId !== socket.id) return;
     }
+    const x = Number(data.x), z = Number(data.z), rot = Number(data.rot);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     emitToBombActiveMatch(matchId, socket.id, 'bomb-player-state-sync', {
       id: entityId,
       senderId: socket.id,
-      x: data.x,
-      z: data.z,
-      rot: data.rot,
+      x: Math.max(-200, Math.min(200, x)),
+      z: Math.max(-200, Math.min(200, z)),
+      rot: Number.isFinite(rot) ? rot : 0,
       isMoving: !!data.isMoving
     }, !data.reliable);
   });
@@ -4938,20 +5342,24 @@ io.on('connection', (socket) => {
   socket.on('bomb-place', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const matchId = p.bombMatchId || p.bombLobbyId || p.partyMatchId;
+    const matchId = p.bombMatchId || p.partyMatchId;
     if (!matchId) return;
+    const bl = roomBombLobbies[matchId];
+    const pl = roomPartyLobbies[matchId];
+    const activeLobby = bl || pl;
+    if (!activeLobby || !activeLobby.activeMatchIds?.includes(socket.id)) return;
     const entityId = (typeof data.entityId === 'string' && data.entityId.length <= 64) ? data.entityId : socket.id;
     if (entityId !== socket.id) {
-      const bl = roomBombLobbies[matchId];
-      const pl = roomPartyLobbies[matchId];
       const hostId = bl?.matchHostId || (pl ? getPartyGameHost(pl)?.gameHostId : null);
-      if (hostId && hostId !== socket.id) return;
+      if (!hostId || hostId !== socket.id) return;
     }
+    const gx = Number(data.gx), gz = Number(data.gz);
+    if (!Number.isFinite(gx) || !Number.isFinite(gz)) return;
     emitToBombActiveMatch(matchId, socket.id, 'bomb-place-sync', {
       id: entityId,
       senderId: socket.id,
-      gx: data.gx,
-      gz: data.gz,
+      gx: Math.round(Math.max(-50, Math.min(50, gx))),
+      gz: Math.round(Math.max(-50, Math.min(50, gz))),
       range: Number.isFinite(data.range) ? Math.max(1, Math.min(8, data.range)) : undefined,
       serverTs: Date.now()
     });
@@ -4960,32 +5368,34 @@ io.on('connection', (socket) => {
   socket.on('bomb-action', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const matchId = p.bombMatchId || p.bombLobbyId || p.partyMatchId;
+    const matchId = p.bombMatchId || p.partyMatchId;
     if (!matchId) return;
+    const bl = roomBombLobbies[matchId];
+    const pl = roomPartyLobbies[matchId];
+    const activeLobby = bl || pl;
+    if (!activeLobby || !activeLobby.activeMatchIds?.includes(socket.id)) return;
     const entityId = (typeof data.entityId === 'string' && data.entityId.length <= 64) ? data.entityId : socket.id;
     if (entityId !== socket.id) {
-      const bl = roomBombLobbies[matchId];
-      const pl = roomPartyLobbies[matchId];
       const hostId = bl?.matchHostId || (pl ? getPartyGameHost(pl)?.gameHostId : null);
-      if (hostId && hostId !== socket.id) return;
+      if (!hostId || hostId !== socket.id) return;
     }
     emitToBombActiveMatch(matchId, socket.id, 'bomb-action-sync', {
       id: entityId,
       senderId: socket.id,
-      type: data.type,
-      gx: data.gx,
-      gz: data.gz,
-      kdx: data.kdx,
-      kdz: data.kdz,
-      destX: data.destX,
-      destZ: data.destZ,
-      targetId: data.targetId,
-      lives: data.lives,
-      eliminated: data.eliminated,
-      killerId: data.killerId,
-      shield: data.shield,
+      type: safeStr(data.type, 32),
+      gx: Number.isFinite(Number(data.gx)) ? Number(data.gx) : undefined,
+      gz: Number.isFinite(Number(data.gz)) ? Number(data.gz) : undefined,
+      kdx: Number.isFinite(Number(data.kdx)) ? Number(data.kdx) : undefined,
+      kdz: Number.isFinite(Number(data.kdz)) ? Number(data.kdz) : undefined,
+      destX: Number.isFinite(Number(data.destX)) ? Number(data.destX) : undefined,
+      destZ: Number.isFinite(Number(data.destZ)) ? Number(data.destZ) : undefined,
+      targetId: typeof data.targetId === 'string' ? data.targetId.slice(0, 64) : undefined,
+      lives: Number.isFinite(Number(data.lives)) ? Math.max(0, Math.min(10, Math.round(Number(data.lives)))) : undefined,
+      eliminated: typeof data.eliminated === 'boolean' ? data.eliminated : undefined,
+      killerId: typeof data.killerId === 'string' ? data.killerId.slice(0, 64) : undefined,
+      shield: Number.isFinite(Number(data.shield)) ? Math.max(0, Math.min(5, Math.round(Number(data.shield)))) : undefined,
       shieldBroken: !!data.shieldBroken,
-      itemType: data.itemType
+      itemType: typeof data.itemType === 'string' ? data.itemType.slice(0, 32) : undefined
     });
   });
 
@@ -4994,7 +5404,7 @@ io.on('connection', (socket) => {
   // ==========================================
   socket.on('party-lobby-join', (data = {}) => {
     const p = players[socket.id];
-    if (!p) return;
+    if (!p || p.space !== 'party_random') return;
     if (data?.listOnly && (!p.partyLobbyId || !roomPartyLobbies[p.partyLobbyId])) {
       socket.emit('party-lobby-sync', serializePartyHub(p.roomCode || 'default'));
       return;
@@ -5082,7 +5492,7 @@ io.on('connection', (socket) => {
     const p = players[socket.id];
     if (!p) return;
     const lobby = getPartyLobbyForPlayer(socket.id);
-    if (!lobby) return;
+    if (!lobby || !lobby.players[socket.id]) return;
     if (lobby.status === 'RUNNING') {
       socket.emit('party-lobby-error', { message: '⏳ Giải 3 Game đang diễn ra!' });
       return;
@@ -5180,33 +5590,35 @@ io.on('connection', (socket) => {
   socket.on('party-stage-submit', (data = {}) => {
     const p = players[socket.id];
     if (!p) return;
-    const lobbyId = p.partyMatchId || p.partyLobbyId;
+    const lobbyId = p.partyMatchId;
     const lobby = lobbyId ? roomPartyLobbies[lobbyId] : null;
     if (!lobby || !lobby.tourney || lobby.tourney.phase !== 'PLAYING' || lobby.tourney.stageResolved) return;
+    if (!lobby.activeMatchIds?.includes(socket.id)) return;
     const t = lobby.tourney;
     if (typeof data.stageIndex === 'number' && data.stageIndex !== t.currentStage) return;
     const spec = t.queue[t.currentStage];
     if (!spec) return;
 
+    const rawFt = Number(data.finishTime);
     t.submissions[socket.id] = {
       finished: Boolean(data.finished),
       dnf: Boolean(data.dnf),
-      finishTime: Number(data.finishTime) || 0,
-      progress: Number(data.progress) || 0,
-      altitude: Number(data.altitude) || 0,
-      stars: Number(data.stars) || 0,
-      score: Number(data.score) || 0,
-      fishCount: Number(data.fishCount) || 0,
+      finishTime: (Number.isFinite(rawFt) && rawFt > 0 && rawFt < 3600) ? rawFt : 0,
+      progress: Number.isFinite(Number(data.progress)) ? Math.max(0, Math.min(1, Number(data.progress))) : 0,
+      altitude: Number.isFinite(Number(data.altitude)) ? Math.max(0, Math.min(500, Number(data.altitude))) : 0,
+      stars: Number.isFinite(Number(data.stars)) ? Math.max(0, Math.min(999, Math.round(Number(data.stars)))) : 0,
+      score: Number.isFinite(Number(data.score)) ? Math.max(0, Math.min(60000, Math.round(Number(data.score)))) : 0,
+      fishCount: Number.isFinite(Number(data.fishCount)) ? Math.max(0, Math.min(120, Math.round(Number(data.fishCount)))) : 0,
       alive: Boolean(data.alive),
-      kills: Number(data.kills) || 0,
-      survivedSec: Number(data.survivedSec) || 0,
-      placementRank: Number(data.placementRank) || 0
+      kills: Number.isFinite(Number(data.kills)) ? Math.max(0, Math.min(50, Math.round(Number(data.kills)))) : 0,
+      survivedSec: Number.isFinite(Number(data.survivedSec)) ? Math.max(0, Math.min(600, Number(data.survivedSec))) : 0,
+      placementRank: Number.isFinite(Number(data.placementRank)) ? Math.max(0, Math.min(16, Math.round(Number(data.placementRank)))) : 0
     };
 
     const hostInfo = getPartyGameHost(lobby);
     const isPartyHost = !hostInfo.gameHostId || hostInfo.gameHostId === socket.id;
-    if ((spec.gameType === 'raft_race' || spec.gameType === 'ski_race') && Array.isArray(data.standings)) {
-      if (!t.raftSnapshot || isPartyHost) {
+    if (spec.gameType === 'raft_race' || spec.gameType === 'ski_race') {
+      if (Array.isArray(data.standings) && (!t.raftSnapshot || isPartyHost)) {
         t.raftSnapshot = data.standings;
       }
       if (data.finished && !t.graceTimer && lobby.activeMatchIds.length > 1) {
@@ -5222,11 +5634,16 @@ io.on('connection', (socket) => {
         resolvePartyStage(lobby);
         return;
       }
-      if (!t.graceTimer) {
+      // Only start 3.5s grace timer if the Bomb Arena match itself concluded (winner survived or matchEnded flag)
+      const aliveCountInSnap = data.bombStandings.filter(s => s && s.alive).length;
+      if ((data.matchEnded || data.alive || aliveCountInSnap <= 1) && !t.graceTimer) {
         t.graceTimer = setTimeout(() => resolvePartyStage(lobby), 3500);
       }
     }
     if (spec.gameType === 'tower_parkour' && data.finished && lobby.activeMatchIds.length > 1) {
+      if (!t.graceTimer) {
+        t.graceTimer = setTimeout(() => resolvePartyStage(lobby), 20000);
+      }
       lobby.activeMatchIds.forEach((pid) => {
         if (pid !== socket.id && players[pid]) {
           io.to(pid).emit('party-stage-progress', {
@@ -5246,9 +5663,11 @@ io.on('connection', (socket) => {
   socket.on('party-ft-finish-early', () => {
     const p = players[socket.id];
     if (!p) return;
-    const lobbyId = p.partyMatchId || p.partyLobbyId;
+    const lobbyId = p.partyMatchId;
     const lobby = lobbyId ? roomPartyLobbies[lobbyId] : null;
     if (!lobby || !lobby.tourney || lobby.tourney.phase !== 'PLAYING') return;
+    const spec = lobby.tourney.queue?.[lobby.tourney.currentStage];
+    if (!spec || spec.gameType !== 'fishing_tournament') return;
     const hostInfo = getPartyGameHost(lobby);
     if (hostInfo.gameHostId && hostInfo.gameHostId !== socket.id) return;
     resolvePartyStage(lobby);

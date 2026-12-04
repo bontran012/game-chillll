@@ -101,14 +101,10 @@ export class CozyWorld {
         this.trees, this.islandFlowers, this.clouds, this.fountainJets,
         this.bouncers, this.waterfallPuffs, this.waterfallSideFoams,
         this._autumnLeaves, this._rainRipples, this.lakeFishPopulation,
-        this.islandSitMeshes
+        this.islandSitMeshes, this.shoreMesh, this.dockMesh, this.pierPlatformMesh
       ]);
       mergeStaticGroup(this.islandGroup, { skipSet: islandSkip });
-      if (Array.isArray(this.clouds)) {
-        for (const cl of this.clouds) {
-          if (cl?.isObject3D) mergeStaticGroup(cl, { disableShadowsOnMerged: true });
-        }
-      }
+      // Note: Do not merge this.clouds so all clouds keep sharing this.islandCloudMat for seasonal tinting.
     }
 
     if (this.studyRoomGroup) {
@@ -121,7 +117,8 @@ export class CozyWorld {
         this.studyTVRemoteMesh,
         this.librarySteamPuffs, this.studyChairs, this.studyNPCMeshes,
         this.studyCorkboardMeshes, this.studyLeaderboardMeshes,
-        this.studyBookshelves, this.studyCamOccluders
+        this.studyBookshelves, this.studyCamOccluders,
+        this.libraryCelestialMesh, this.studyFloor
       ]);
       mergeStaticGroup(this.studyRoomGroup, { skipSet: studySkip });
       if (Array.isArray(this.studyBookshelves)) {
@@ -5633,6 +5630,7 @@ export class CozyWorld {
 
   updateStudyTV(delta) {
     if (!this.studyTVCanvas || !this.studyTVTexture) return;
+    if (this.studyTVScreenMesh && !this.studyTVScreenMesh.visible) return;
     this.tvTime = (this.tvTime || 0) + delta;
     const time = this.tvTime;
 
@@ -7487,6 +7485,7 @@ export class CozyWorld {
 
   update(delta) {
     this.animTime += delta;
+    if (!this.islandGroup || this.islandGroup.visible) {
     if (this.pondWaterUniforms) {
       this.pondWaterUniforms.uTime.value = this.animTime;
     }
@@ -7686,6 +7685,7 @@ export class CozyWorld {
           this.activeSplashes.splice(i, 1);
         }
       }
+    }
     }
 
     // 10. Multi-Room & Grand Library Procedural Animations

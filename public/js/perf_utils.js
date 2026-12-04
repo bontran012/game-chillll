@@ -71,7 +71,7 @@ function prepareGeometry(mesh, rootInvMatrix, bakeColor) {
  * để giảm hàng nghìn WebGL draw calls xuống còn vài chục draw calls.
  */
 export function mergeStaticGroup(rootGroup, { skipSet = null, disableShadowsOnMerged = false } = {}) {
-  if (!rootGroup) return { beforeMeshes: 0, afterMeshes: 0 };
+  if (!rootGroup) return { beforeMeshes: 0, mergedMeshes: 0 };
   rootGroup.updateMatrixWorld(true);
   const rootInv = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
 

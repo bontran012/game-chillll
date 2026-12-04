@@ -98,10 +98,19 @@ class CozyAudio {
     this.isIslandMuted = !this.isIslandMuted;
     if (this.isIslandMuted) {
       this.stopIslandDefaultBGM();
-      this.stopMinigameBGM();
+      if (this.raftAudio) {
+        try { this.raftAudio.pause(); } catch (e) {}
+      }
+      if (this.minigameBgmTimer) {
+        clearInterval(this.minigameBgmTimer);
+        this.minigameBgmTimer = null;
+      }
+      this.isMinigameBgmPlaying = false;
     } else {
       const space = currentSpace || window.game?.currentRoom || 'island';
-      if (space === 'island') {
+      if (this._activeMinigameBgmMode) {
+        this.startMinigameBGM(this._activeMinigameBgmMode);
+      } else if (space === 'island') {
         this.startIslandDefaultBGM();
       }
     }
@@ -111,6 +120,7 @@ class CozyAudio {
   init() {
     if (this.ctx) return;
     const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
     this.ctx = new AudioContext();
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.setValueAtTime(0.90, this.ctx.currentTime);
@@ -120,14 +130,14 @@ class CozyAudio {
   ensureContext() {
     if (!this.ctx) this.init();
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
   toggleMusic() {
     this.ensureContext();
     if (this.isLofiPlaying) {
-      this.stopLofi();
+      this.stopRadio();
       return false;
     } else {
       this.startLofi();
@@ -1075,17 +1085,20 @@ class CozyAudio {
   /** Nhạc nền sôi động cho Đua Thuyền (Adventures in Adventureland — CC-BY 4.0, tách riêng khỏi nhạc Đảo). */
   startMinigameBGM(mode = 'raft_race') {
     this.stopMinigameBGM();
+    this._activeMinigameBgmMode = mode;
     if (this.isIslandMuted) return false;
     this.stopIslandDefaultBGM();
 
     if (mode === 'raft_race') {
       this.preloadMinigameBGM('raft_race');
       this.isMinigameBgmPlaying = true;
-      this.raftAudio.currentTime = 0;
+      try { this.raftAudio.currentTime = 0; } catch {}
       this.raftAudio.volume = this.raftVolume;
       const p = this.raftAudio.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
+        p.catch(() => {
+          this._attachRaftUnlockOnce();
+        });
       }
       return true;
     }
@@ -1119,7 +1132,23 @@ class CozyAudio {
     return true;
   }
 
+  _attachRaftUnlockOnce() {
+    if (this._raftUnlockBound) return;
+    this._raftUnlockBound = true;
+    const unlock = () => {
+      this._raftUnlockBound = false;
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      if (this.isMinigameBgmPlaying && !this.isIslandMuted && this._activeMinigameBgmMode === 'raft_race' && this.raftAudio) {
+        this.raftAudio.play().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+  }
+
   stopMinigameBGM() {
+    this._activeMinigameBgmMode = null;
     this.isMinigameBgmPlaying = false;
     if (this.raftAudio) {
       try {
@@ -1132,10 +1161,12 @@ class CozyAudio {
       this.minigameBgmTimer = null;
     }
     if (this.minigameBgmGain && this.ctx) {
-      try {
-        this.minigameBgmGain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.12);
-      } catch (e) {}
+      const oldGain = this.minigameBgmGain;
       this.minigameBgmGain = null;
+      try {
+        oldGain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.12);
+        setTimeout(() => { try { oldGain.disconnect(); } catch (e) {} }, 150);
+      } catch (e) {}
     }
   }
 }

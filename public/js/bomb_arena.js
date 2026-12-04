@@ -1,5 +1,5 @@
 import * as THREE from '/three/build/three.module.js';
-import { CozyCharacter } from './character.js?v=6.4';
+import { CozyCharacter } from './character.js?v=7.1';
 import { mergeStaticGroup, collectRefsIntoSet, disposeObjectTree } from './perf_utils.js';
 
 // =========================================================================
@@ -643,20 +643,21 @@ export class BombArenaGame {
       this.animatedProps.push({ type: 'spin', mesh: outerRing, phase: st.gx });
     }
 
-    // Prepare Sudden Death spiral order along outer perimeter ring (for final 45s excitement!)
+    // Prepare Sudden Death inward spiral order covering the arena down to a central 3x3 final showdown
     this.suddenDeathOrder = [];
     this.suddenDeathTimer = 0;
     this.suddenDeathAnnounced = false;
     this.suddenDeathWarning = null;
     this.fallingSuddenBlocks = [];
-    for (let gx = 0; gx < COLS; gx++) this.suddenDeathOrder.push({ gx, gz: 0 });
-    for (let gz = 1; gz < ROWS; gz++) this.suddenDeathOrder.push({ gx: COLS - 1, gz });
-    for (let gx = COLS - 2; gx >= 0; gx--) this.suddenDeathOrder.push({ gx, gz: ROWS - 1 });
-    for (let gz = ROWS - 2; gz >= 1; gz--) this.suddenDeathOrder.push({ gx: 0, gz });
-    for (let gx = 1; gx < COLS - 1; gx++) this.suddenDeathOrder.push({ gx, gz: 1 });
-    for (let gz = 2; gz < ROWS - 1; gz++) this.suddenDeathOrder.push({ gx: COLS - 2, gz });
-    for (let gx = COLS - 3; gx >= 1; gx--) this.suddenDeathOrder.push({ gx, gz: ROWS - 2 });
-    for (let gz = ROWS - 3; gz >= 2; gz--) this.suddenDeathOrder.push({ gx: 1, gz });
+    const maxRings = Math.min(Math.floor(COLS / 2) - 1, Math.floor(ROWS / 2) - 1);
+    for (let ring = 0; ring < maxRings; ring++) {
+      const minX = ring, maxX = COLS - 1 - ring;
+      const minZ = ring, maxZ = ROWS - 1 - ring;
+      for (let gx = minX; gx <= maxX; gx++) this.suddenDeathOrder.push({ gx, gz: minZ });
+      for (let gz = minZ + 1; gz <= maxZ; gz++) this.suddenDeathOrder.push({ gx: maxX, gz });
+      for (let gx = maxX - 1; gx >= minX; gx--) this.suddenDeathOrder.push({ gx, gz: maxZ });
+      for (let gz = maxZ - 1; gz >= minZ + 1; gz--) this.suddenDeathOrder.push({ gx: minX, gz });
+    }
 
     // 1E. Build Rich Lush Surrounding 3D Worlds!
     this.buildOuterScenery(cfg, arenaW, arenaH);
@@ -1524,6 +1525,7 @@ export class BombArenaGame {
     this.removeRespawnBeacon(ent);
     const parentGroup = ent.char?.group || fallbackGroup;
     if (ent.bubbleMesh && parentGroup) {
+      this._disposeObj(ent.bubbleMesh);
       parentGroup.remove(ent.bubbleMesh);
       ent.bubbleMesh = null;
     }
@@ -1536,6 +1538,9 @@ export class BombArenaGame {
       this.clearEntityVisuals(c, c === this.playerState ? localPlayer?.group : null);
     }
     this.clearEntityVisuals(this.playerState, localPlayer?.group || null);
+    if (localPlayer && localPlayer.group) {
+      localPlayer.group.visible = true;
+    }
     this.playerState = null;
     this.rivals = [];
     this.bombs = [];
@@ -1596,6 +1601,11 @@ export class BombArenaGame {
     this.applyMapAtmosphere(world);
     this.phase = 'SETUP';
     this.timeLeft = MATCH_DURATION;
+    this._lastCanTeleport = false;
+    this._lastNetX = undefined;
+    this._lastNetZ = undefined;
+    this._lastNetRot = undefined;
+    this._lastNetMoving = undefined;
     this.spawnContestants(player, options || {});
     this.snapArenaCamera();
     this.emitHUD();
@@ -1621,6 +1631,15 @@ export class BombArenaGame {
     this.applyMapAtmosphere(world);
     this.phase = 'RUNNING';
     this.timeLeft = MATCH_DURATION;
+    this._lastCanTeleport = false;
+    this._lastNetX = undefined;
+    this._lastNetZ = undefined;
+    this._lastNetRot = undefined;
+    this._lastNetMoving = undefined;
+    this._netSyncTimer = 0;
+    this._aiNetSyncTimer = 0;
+    this._detonateDepth = 0;
+    this._pendingSoftDestroy = [];
     this.spawnContestants(player, options || {});
     this.snapArenaCamera();
     this.emitHUD();
@@ -1657,6 +1676,7 @@ export class BombArenaGame {
 
   removeTeamRing(ent) {
     if (ent && ent.teamRing && ent.char && ent.char.group) {
+      this._disposeObj(ent.teamRing);
       ent.char.group.remove(ent.teamRing);
       ent.teamRing = null;
     }
@@ -1684,7 +1704,16 @@ export class BombArenaGame {
           if (ent.char.targetPos) ent.char.targetPos.set(ent.x, 0, ent.z);
         }
       }
-      if (ent.trappedTimer <= 0) this.checkPowerupPickup(ent);
+      if (ent.trappedTimer <= 0) {
+        const beforeLen = this.powerups.length;
+        const gx = this.worldToGrid(ent.x, ent.z).gx;
+        const gz = this.worldToGrid(ent.x, ent.z).gz;
+        this.checkPowerupPickup(ent);
+        if (this.powerups.length < beforeLen) {
+          ent._localPickedTiles = ent._localPickedTiles || new Set();
+          ent._localPickedTiles.add(`${gx},${gz}`);
+        }
+      }
     }
   }
 
@@ -1748,6 +1777,12 @@ export class BombArenaGame {
       return;
     }
     if (data.type === 'pickup' && ent) {
+      const tileKey = `${data.gx},${data.gz}`;
+      if (ent._localPickedTiles && ent._localPickedTiles.has(tileKey)) {
+        // Already picked up & stat-applied locally during remote interpolation — do NOT double-apply!
+        ent._localPickedTiles.delete(tileKey);
+        return;
+      }
       const idx = this.powerups.findIndex(pu => pu.gx === data.gx && pu.gz === data.gz);
       const itemType = idx >= 0 ? this.powerups[idx].type : data.itemType;
       if (idx >= 0) {
@@ -2117,6 +2152,7 @@ export class BombArenaGame {
 
   removeRespawnBeacon(ent) {
     if (ent && ent.respawnBeacon) {
+      this._disposeObj(ent.respawnBeacon.group);
       this.dynamicGroup.remove(ent.respawnBeacon.group);
       ent.respawnBeacon = null;
     }
@@ -2137,6 +2173,7 @@ export class BombArenaGame {
 
   removeInvulnHalo(ent) {
     if (ent && ent.invulnHalo && ent.char && ent.char.group) {
+      this._disposeObj(ent.invulnHalo);
       ent.char.group.remove(ent.invulnHalo);
       ent.invulnHalo = null;
     }
@@ -2242,8 +2279,8 @@ export class BombArenaGame {
             if (targetBomb.previewGroup) targetBomb.previewGroup.visible = false;
             if (ent.char) ent.char.showBubble('🥾 ĐÁ BOM!', true);
             if (typeof this.onAudio === 'function') this.onAudio('pop');
-            if (ent.isMe && typeof this.onLocalAction === 'function') {
-              this.onLocalAction({ type: 'kick', gx: targetBomb.gx, gz: targetBomb.gz, kdx, kdz });
+            if ((ent.isMe || (!ent.isHuman && this.isAiAuthority && this.hasRemoteHumans)) && typeof this.onLocalAction === 'function') {
+              this.onLocalAction({ entityId: ent.id, type: 'kick', gx: targetBomb.gx, gz: targetBomb.gz, kdx, kdz });
             }
           }
         }
@@ -2483,10 +2520,10 @@ export class BombArenaGame {
     if (this.phase !== 'RUNNING' || !ent || !ent.alive) return false;
     // If player is trapped in a water bubble and holds a Needle 📌, Space pops the bubble to escape!
     if (ent.trappedTimer > 0) {
-      if ((ent.needles || 0) > 0) return this.useNeedleEscape(ent);
+      if ((ent.needles || 0) > 0) return this.useNeedleEscape(ent, fromRemote);
       return false;
     }
-    if (ent.activeBombs >= ent.maxBombs) return false;
+    if (!fromRemote && ent.activeBombs >= ent.maxBombs) return false;
 
     const { gx, gz } = overrideTile || this.worldToGrid(ent.x, ent.z);
     if (!this.isInBounds(gx, gz) || this.grid[gz][gx] !== 0) return false;
@@ -2603,6 +2640,8 @@ export class BombArenaGame {
     const affectedTiles = [{ gx: bomb.gx, gz: bomb.gz }];
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     const chainQueue = [];
+    this._pendingSoftDestroy = this._pendingSoftDestroy || [];
+    this._detonateDepth = (this._detonateDepth || 0) + 1;
 
     for (const [dx, dz] of dirs) {
       for (let step = 1; step <= bomb.range; step++) {
@@ -2615,7 +2654,7 @@ export class BombArenaGame {
         const otherBomb = this.bombs.find(b => b.gx === tx && b.gz === tz);
         if (otherBomb) chainQueue.push(otherBomb);
         if (cell === 2) {
-          this.destroySoftBlock(tx, tz, bomb.owner);
+          this._pendingSoftDestroy.push({ tx, tz, owner: bomb.owner });
           break;
         }
       }
@@ -2651,6 +2690,17 @@ export class BombArenaGame {
     }
 
     for (const cb of chainQueue) this.detonateBomb(cb);
+    this._detonateDepth -= 1;
+    if (this._detonateDepth === 0 && this._pendingSoftDestroy.length > 0) {
+      const seen = new Set();
+      for (const item of this._pendingSoftDestroy) {
+        const key = `${item.tx},${item.tz}`;
+        if (seen.has(key) || this.grid[item.tz]?.[item.tx] !== 2) continue;
+        seen.add(key);
+        this.destroySoftBlock(item.tx, item.tz, item.owner);
+      }
+      this._pendingSoftDestroy.length = 0;
+    }
   }
 
   destroySoftBlock(gx, gz, owner) {
@@ -2860,13 +2910,15 @@ export class BombArenaGame {
     ent.trappedTimer = 0;
     ent.invulnTimer = 1.5;
     if (ent.bubbleMesh && ent.char && ent.char.group) {
+      this._disposeObj(ent.bubbleMesh);
       ent.char.group.remove(ent.bubbleMesh);
       ent.bubbleMesh = null;
     }
     this.attachInvulnHalo(ent);
     if (ent.char) ent.char.showBubble('💚 ĐƯỢC CỨU!', true);
-    if (!fromRemote && ((rescuer && rescuer.isMe) || ent.isMe) && typeof this.onLocalAction === 'function') {
-      this.onLocalAction({ type: 'rescue', targetId: ent.id });
+    const isAiAuthRescue = !ent.isHuman && this.isAiAuthority && this.hasRemoteHumans;
+    if (!fromRemote && ((rescuer && rescuer.isMe) || ent.isMe || isAiAuthRescue) && typeof this.onLocalAction === 'function') {
+      this.onLocalAction({ entityId: rescuer?.id || ent.id, type: 'rescue', targetId: ent.id });
     }
 
     const healMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
@@ -2974,6 +3026,7 @@ export class BombArenaGame {
       this.removeInvulnHalo(c);
       this.removeShieldVisual(c);
       if (c.bubbleMesh && c.char && c.char.group) {
+        this._disposeObj(c.bubbleMesh);
         c.char.group.remove(c.bubbleMesh);
         c.bubbleMesh = null;
       }
@@ -3220,6 +3273,7 @@ export class BombArenaGame {
 
   clearSuddenDeathWarning() {
     if (this.suddenDeathWarning && this.suddenDeathWarning.mesh) {
+      this._disposeObj(this.suddenDeathWarning.mesh);
       this.dynamicGroup.remove(this.suddenDeathWarning.mesh);
     }
     this.suddenDeathWarning = null;
@@ -3299,6 +3353,7 @@ export class BombArenaGame {
       const key = `${tile.gx},${tile.gz}`;
       const sm = this.softMeshes.get(key);
       if (sm) {
+        this._disposeObj(sm);
         this.dynamicGroup.remove(sm);
         this.softMeshes.delete(key);
       }
@@ -3319,7 +3374,10 @@ export class BombArenaGame {
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i];
       if (b.gx === tile.gx && b.gz === tile.gz) {
-        if (b.mesh) this.dynamicGroup.remove(b.mesh);
+        if (b.mesh) {
+          this._disposeObj(b.mesh);
+          this.dynamicGroup.remove(b.mesh);
+        }
         if (b.owner) b.owner.activeBombs = Math.max(0, b.owner.activeBombs - 1);
         this.bombs.splice(i, 1);
       }
@@ -3433,10 +3491,20 @@ export class BombArenaGame {
 
     // 3. Bombs (including kicked sliding bombs! Two-pass safe detonation prevents chain-reaction splice crash!)
     const allForSlide = this.getAllContestants();
+    const clearMarginGlobal = TILE * 0.5 + 0.42;
     const bombsToDetonate = [];
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i];
       if (!b) continue;
+      if (b.passThroughIds && b.passThroughIds.size > 0) {
+        const bw = this.gridToWorld(b.gx, b.gz);
+        for (const pid of b.passThroughIds) {
+          const ent = allForSlide.find(c => c.id === pid);
+          if (!ent || !ent.alive || Math.abs(ent.x - bw.x) > clearMarginGlobal || Math.abs(ent.z - bw.z) > clearMarginGlobal) {
+            b.passThroughIds.delete(pid);
+          }
+        }
+      }
       b.fuse -= dt;
       if (b.sliding) {
         const slideSpeed = 10.5;
@@ -3528,12 +3596,12 @@ export class BombArenaGame {
       if (c.eliminated) continue;
       const isNetworkControlled = (c.isHuman && !c.isMe) || (!c.isHuman && this.isAiAuthority === false);
 
-      if (!c.alive && c.respawnTimer > 0) {
+      if (!c.alive && (c.respawnTimer > 0 || (isNetworkControlled && c.lives > 0 && c.respawnTimer > -4.0))) {
         c.respawnTimer -= dt;
         if (c.respawnBeacon) {
           c.respawnBeacon.group.rotation.y += dt * 3.2;
         }
-        // Only locally authoritative entities trigger completeRespawn (network entities wait for 'respawn' packet with 3.5s grace)
+        // Only locally authoritative entities trigger completeRespawn immediately; network entities wait up to 3.5s grace
         if (!isNetworkControlled && c.respawnTimer <= 0) {
           this.completeRespawn(c);
         } else if (isNetworkControlled && c.respawnTimer <= -3.5) {
@@ -3551,7 +3619,7 @@ export class BombArenaGame {
         if (c.invulnTimer <= 0) this.removeInvulnHalo(c);
       }
 
-      if (c.trappedTimer > 0) {
+      if (c.trappedTimer > 0 || (isNetworkControlled && c.bubbleMesh && c.trappedTimer > -2.5)) {
         c.trappedTimer -= dt;
         if (c.bubbleMesh) c.bubbleMesh.scale.setScalar(1.0 + Math.sin(this.animTime * 10) * 0.08);
         if (!isNetworkControlled) {

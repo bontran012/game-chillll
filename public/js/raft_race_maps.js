@@ -1,6 +1,6 @@
 import * as THREE from '/three/build/three.module.js';
-import { CozyCharacter } from './character.js?v=6.4';
-import { getTrackData } from './raft/maps/index.js';
+import { CozyCharacter } from './character.js?v=7.1';
+import { getTrackData } from './raft/maps/index.js?v=2.0';
 
 // =============================================================================
 // MULTI-MAP CATALOG & BUILDERS FOR COZY CANYON / LANTERN / AURORA RACES
@@ -1638,9 +1638,9 @@ export function buildAuroraMap(game) {
     game.icePatches.push({ u: cfg.u, lat: cfg.lat, halfLenMeters: 8.0, halfWidth: 2.2 });
   });
 
-  // B. 4 Giant Rolling Snowballs (shifted cleanly away from islands & turbines!)
+  // B. 4 Giant Rolling Snowballs (shifted cleanly away from overhead barrier u=0.215, islands & turbines!)
   [
-    { u: 0.215, baseLat: 0.0, amp: 5.4, speed: 1.70, radius: 1.45, phase: 0.0 },
+    { u: 0.190, baseLat: 0.0, amp: 5.4, speed: 1.70, radius: 1.45, phase: 0.0 },
     { u: 0.525, baseLat: 0.0, amp: 5.8, speed: 1.90, radius: 1.50, phase: 1.8 },
     { u: 0.735, baseLat: 0.0, amp: 5.6, speed: 2.00, radius: 1.50, phase: 3.2 },
     { u: 0.875, baseLat: 0.0, amp: 5.4, speed: 2.10, radius: 1.45, phase: 0.9 }
@@ -1864,9 +1864,9 @@ export function buildAuroraMap(game) {
 
   [
     { u: 0.055, lat: 0.0 },
-    { u: 0.255, lat: 1.2 },
+    { u: 0.255, lat: 4.3 },
     { u: 0.435, lat: -1.0 },
-    { u: 0.705, lat: 0.0 },
+    { u: 0.698, lat: -4.4 },
     { u: 0.910, lat: 0.0 }
   ].forEach((cfg) => {
     const { pos, sample } = game.getWorldPos(cfg.u, cfg.lat, 0);
@@ -1901,10 +1901,10 @@ export function buildAuroraMap(game) {
   const haloMat = new THREE.MeshBasicMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
   [
     { u: 0.04, lat: 0.0 },  { u: 0.055, lat: 0.0 }, { u: 0.095, lat: -2.2 }, { u: 0.135, lat: 0.0 },
-    { u: 0.175, lat: 2.8 }, { u: 0.215, lat: 0.0 }, { u: 0.255, lat: 1.2 },  { u: 0.300, lat: -2.0 },
+    { u: 0.175, lat: 2.8 }, { u: 0.215, lat: 0.0 }, { u: 0.255, lat: 4.3 },  { u: 0.300, lat: -2.0 },
     { u: 0.345, lat: 0.0 }, { u: 0.390, lat: 0.0 }, { u: 0.435, lat: -1.0 }, { u: 0.480, lat: 1.8 },
     { u: 0.505, lat: 0.0 }, { u: 0.535, lat: 4.5 }, { u: 0.570, lat: 2.6 },  { u: 0.615, lat: 2.2 },
-    { u: 0.640, lat: -1.8 },{ u: 0.665, lat: 0.0 }, { u: 0.705, lat: 0.0 },  { u: 0.745, lat: 0.0 },
+    { u: 0.640, lat: -1.8 },{ u: 0.665, lat: 0.0 }, { u: 0.698, lat: -4.4 },  { u: 0.745, lat: 0.0 },
     { u: 0.770, lat: 4.2 }, { u: 0.795, lat: 0.0 }, { u: 0.815, lat: -2.0 }, { u: 0.835, lat: 0.0 },
     { u: 0.875, lat: 2.2 }, { u: 0.910, lat: 0.0 }, { u: 0.922, lat: 0.0 },  { u: 0.930, lat: 0.0 },
     { u: 0.936, lat: 0.0 }, { u: 0.942, lat: 0.0 }, { u: 0.947, lat: 0.0 },  { u: 0.951, lat: 0.0 }

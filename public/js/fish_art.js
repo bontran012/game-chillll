@@ -277,8 +277,9 @@ export function renderLiveAquariumHTML(fishCatalog, inventory) {
       const delay = (idx * 1.7) % 10;
       const reverse = idx % 2 === 1;
       const sz = fish.rarity === 'legendary' ? 56 : (fish.rarity === 'epic' ? 50 : (fish.rarity === 'rare' ? 44 : 38));
+      const safeTitle = String(fish.name || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       return `
-        <div class="aq-swimmer ${reverse ? 'aq-rev' : ''}" title="${fish.name}"
+        <div class="aq-swimmer ${reverse ? 'aq-rev' : ''}" title="${safeTitle}"
              style="top:${top}%;animation-duration:${dur}s;animation-delay:-${delay}s;">
           ${renderFishSVG(fish, { size: sz, animated: true })}
         </div>

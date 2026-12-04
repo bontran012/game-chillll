@@ -1059,7 +1059,7 @@ export class SkyParkourGame {
       });
     }
 
-    this.conveyors.push({ group: g, chevrons, flatLen, dy: dir.y, beltSpeed, pushMode });
+    this.conveyors.push({ group: g, chevrons, flatLen, width, dy: dir.y, beltSpeed, pushMode });
     return g;
   }
 
@@ -1488,7 +1488,7 @@ export class SkyParkourGame {
 
     this.createSpeedGate(0.0, 62.0, -34.5, 0, 1.85, 3.4);
     this.createConveyorBelt(0.0, 63.0, -37.2, 0.0, 65.2, -48.2, 3.2, 3.4, 'forward');
-    this.createLaserBar(0.0, 64.1, -42.6, 0.0, -42.6, 1.65, 1.6, 0);
+    this.createLaserBar(-1.3, 64.1, -42.6, 1.3, -42.6, 1.65, 1.6, 0);
     this.createSkyStar(0.0, 65.8, -42.6);
 
     this.createSanctuaryIsland(0.0, 66.2, -55.0, 4.8, { theme: 'stadium', lantern: true });
@@ -1818,11 +1818,13 @@ export class SkyParkourGame {
     if (p.isGrounded && p.activePlatform) {
       const ap = p.activePlatform;
       if (ap.type === 'moving') {
-        pos.x += ap.dx;
-        pos.y += ap.dy;
-        pos.z += ap.dz;
+        // Clamp per-frame carry delta so tab backgrounding or clock-offset jumps never teleport the player
+        pos.x += THREE.MathUtils.clamp(ap.dx || 0, -2.5, 2.5);
+        pos.y += THREE.MathUtils.clamp(ap.dy || 0, -2.5, 2.5);
+        pos.z += THREE.MathUtils.clamp(ap.dz || 0, -2.5, 2.5);
       } else if (ap.type === 'rotating' && ap.bridge) {
-        const dAng = ap.bridge.rotSpeed * dt;
+        // Use exact actual frame angle delta (dAngle) so player stays synced with rotating windmill even during FPS dips
+        const dAng = Number.isFinite(ap.bridge.dAngle) ? THREE.MathUtils.clamp(ap.bridge.dAngle, -0.45, 0.45) : (ap.bridge.rotSpeed * dt);
         const rx = pos.x - ap.bridge.cx;
         const rz = pos.z - ap.bridge.cz;
         const c = Math.cos(-dAng), s = Math.sin(-dAng);
@@ -1926,6 +1928,7 @@ export class SkyParkourGame {
         if (window.cozyAudio && window.cozyAudio.playJump) window.cozyAudio.playJump();
       } else if (p.jumpsUsed < p.maxJumps) {
         p.vy = 10.6;
+        p.fromJumpInput = true;
         p.isGrounded = false;
         p.activePlatform = null;
         p.jumpBufferTimer = 0;
@@ -2213,7 +2216,8 @@ export class SkyParkourGame {
         const frac = ((c.baseFrac + this.animTime * 0.35 * speedSign) % 1 + 1) % 1 - 0.5;
         if (isSide) {
           c.mesh.position.x = frac * (cv.width || 4.0);
-          c.mesh.position.y = 0.04;
+          const zFrac = cv.flatLen ? (c.mesh.position.z / cv.flatLen) : 0;
+          c.mesh.position.y = 0.04 + zFrac * (cv.dy || 0);
         } else {
           c.mesh.position.z = frac * cv.flatLen;
           c.mesh.position.y = 0.04 + frac * cv.dy;
@@ -2305,9 +2309,11 @@ export class SkyParkourGame {
       mp.propellers.forEach((pr) => { pr.rotation.y += dt * 16.0; });
     });
 
-    // 4. Update Rotating Windmill Bridges
+    // 4. Update Rotating Windmill Bridges (track exact dAngle for player carry)
     this.rotatingBridges.forEach((br) => {
-      br.angle += br.rotSpeed * dt;
+      const prevAngle = br.angle ?? (br.baseAngle || 0);
+      br.angle = (br.baseAngle || 0) + this.animTime * br.rotSpeed;
+      br.dAngle = br.angle - prevAngle;
       br.hub.rotation.y = br.angle;
       br.colliders.forEach((col) => { col.yaw = br.angle; });
     });
@@ -2508,6 +2514,7 @@ export class SkyParkourGame {
   }
 
   respawnAtLastCheckpoint(player) {
+    if (!player || !player.group || this.isFinished || this.isTimedOut) return;
     this.fallsCount++;
     const cp = this.checkpoints[this.currentCheckpointIndex] || this.checkpoints[0];
     player.group.position.set(cp.x, cp.y + 0.25, cp.z);
@@ -2517,10 +2524,17 @@ export class SkyParkourGame {
     this.phys.vz = 0;
     this.phys.isGrounded = true;
     this.phys.jumpsUsed = 0;
+    this.phys.jumpHeld = false;
+    this.phys.jumpBufferTimer = 0;
+    this.phys.coyoteTimer = 0;
+    this.phys.fromJumpInput = false;
+    this.phys.inLowGravity = false;
+    this.phys.inUpdraft = false;
     this.phys.spinAnimTimer = 0;
     this.phys.activePlatform = null;
     this.phys.speedBoostTimer = 0;
     this.phys.hitCooldown = 0;
+    player.externalPitchControl = false;
     if (player.modelGroup) player.modelGroup.rotation.x = 0;
     player.isJumping = false;
     player.jumpVelocity = 0;
@@ -2534,6 +2548,7 @@ export class SkyParkourGame {
   }
 
   quickReset(player) {
+    if (this.isFinished || this.isTimedOut) return;
     this.respawnAtLastCheckpoint(player);
   }
 
@@ -2734,7 +2749,9 @@ export class SkyParkourGame {
       this.particles.forEach((pt) => {
         if (pt?.mesh) {
           this.group.remove(pt.mesh);
-          pt.mesh.geometry?.dispose?.();
+          if (pt.mesh.geometry && pt.mesh.geometry !== this._puffGeo) {
+            pt.mesh.geometry.dispose?.();
+          }
           pt.mesh.material?.dispose?.();
         }
       });
@@ -2743,7 +2760,23 @@ export class SkyParkourGame {
   }
 
   setVisible(visible) {
-    if (!visible) this.clearVictoryTimers();
+    if (!visible) {
+      this.clearVictoryTimers();
+      if (window.game?.myPlayer) {
+        window.game.myPlayer.externalPitchControl = false;
+        if (window.game.myPlayer.modelGroup) window.game.myPlayer.modelGroup.rotation.x = 0;
+      }
+      if (Array.isArray(this.particles)) {
+        this.particles.forEach((pt) => {
+          if (pt?.mesh) {
+            this.group.remove(pt.mesh);
+            if (pt.mesh.geometry && pt.mesh.geometry !== this._puffGeo) pt.mesh.geometry.dispose?.();
+            pt.mesh.material?.dispose?.();
+          }
+        });
+        this.particles.length = 0;
+      }
+    }
     this.group.visible = visible;
     this.isActive = visible;
     if (this.landingMarker) this.landingMarker.visible = false;

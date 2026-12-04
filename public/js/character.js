@@ -450,7 +450,15 @@ export class CozyCharacter {
   buildMesh() {
     // Preserve active fishing rod state if rebuilding mid-session
     const wasFishing = this.isFishing;
+    if (this.caughtFishGroup && this.modelGroup) {
+      this._disposeObject3D(this.caughtFishGroup);
+      this.modelGroup.remove(this.caughtFishGroup);
+      this.caughtFishGroup = null;
+      this.caughtFishTail = null;
+      this.sparklePoints = null;
+    }
     if (this.modelGroup) {
+      this._disposeObject3D(this.modelGroup);
       this.group.remove(this.modelGroup);
     }
     this.rodGroup = null;
@@ -1756,8 +1764,11 @@ export class CozyCharacter {
   }
 
   buildAccessory() {
-    if (this.accessoryGroup && this.accessoryGroup.parent) {
-      this.accessoryGroup.parent.remove(this.accessoryGroup);
+    if (this.accessoryGroup) {
+      this._disposeObject3D(this.accessoryGroup);
+      if (this.accessoryGroup.parent) {
+        this.accessoryGroup.parent.remove(this.accessoryGroup);
+      }
     }
 
     this.accessoryGroup = new THREE.Group();
@@ -1795,7 +1806,8 @@ export class CozyCharacter {
       case 'cat': {
         if (this.species !== 'cat') {
           const earGeo = new THREE.ConeGeometry(0.13, 0.24, 4);
-          const earMat = new THREE.MeshToonMaterial({ color: new THREE.Color(this.color) });
+          const earColorHex = resolveSpeciesColor(this.species, this.color);
+          const earMat = new THREE.MeshToonMaterial({ color: new THREE.Color(earColorHex) });
           const innerMat = new THREE.MeshBasicMaterial({ color: 0xffafcc });
           [-1, 1].forEach((s) => {
             const ear = new THREE.Mesh(earGeo, earMat);
@@ -1901,6 +1913,7 @@ export class CozyCharacter {
         break;
       }
 
+      case 'gradcap':
       case 'grad_cap': {
         const capGroup = new THREE.Group();
         capGroup.position.set(0, 0.02, 0);
@@ -1941,7 +1954,13 @@ export class CozyCharacter {
 
   buildNameTag() {
     if (this.nameTagSprite) {
+      this._disposeObject3D(this.nameTagSprite);
       this.group.remove(this.nameTagSprite);
+      this.nameTagSprite = null;
+    }
+    if (this.nameTagTexture) {
+      this.nameTagTexture.dispose();
+      this.nameTagTexture = null;
     }
     const canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -1958,6 +1977,7 @@ export class CozyCharacter {
     ctx.fillText(this.name, 128, 32);
 
     const texture = new THREE.CanvasTexture(canvas);
+    this.nameTagTexture = texture;
     const spriteMat = new THREE.SpriteMaterial({ map: texture, depthTest: false, depthWrite: false });
     this.nameTagSprite = new THREE.Sprite(spriteMat);
     this.nameTagSprite.scale.set(1.15, 0.29, 1);
@@ -1967,7 +1987,13 @@ export class CozyCharacter {
 
   buildVoiceIndicator() {
     if (this.voiceSprite) {
+      this._disposeObject3D(this.voiceSprite);
       this.group.remove(this.voiceSprite);
+      this.voiceSprite = null;
+    }
+    if (this.voiceTexture) {
+      this.voiceTexture.dispose();
+      this.voiceTexture = null;
     }
     const canvas = document.createElement('canvas');
     canvas.width = 64;
@@ -1984,6 +2010,7 @@ export class CozyCharacter {
     ctx.fillText('🔊', 32, 34);
 
     const tex = new THREE.CanvasTexture(canvas);
+    this.voiceTexture = tex;
     const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false });
     this.voiceSprite = new THREE.Sprite(mat);
     this.voiceSprite.scale.set(0.28, 0.28, 1);
@@ -2001,6 +2028,11 @@ export class CozyCharacter {
   buildFocusIndicator() {
     if (this.focusSprite) {
       this.group.remove(this.focusSprite);
+      if (this.focusSprite.material) {
+        this.focusSprite.material.map?.dispose?.();
+        this.focusSprite.material.dispose?.();
+      }
+      this.focusSprite = null;
     }
     this.focusCanvas = document.createElement('canvas');
     this.focusCanvas.width = 280;
@@ -2411,6 +2443,7 @@ export class CozyCharacter {
 
   showCaughtFish3D(fishData = {}) {
     if (this.caughtFishGroup) {
+      this._disposeObject3D(this.caughtFishGroup);
       this.modelGroup.remove(this.caughtFishGroup);
       this.caughtFishGroup = null;
     }
@@ -2504,18 +2537,21 @@ export class CozyCharacter {
       }
     }
 
-    // 3. Natural Eye Blinking
-    this.blinkTimer -= delta;
-    if (this.blinkTimer <= 0 && this.leftEye && this.rightEye) {
-      this.leftEye.scale.y = 0.12;
-      this.rightEye.scale.y = 0.12;
-      setTimeout(() => {
-        if (this.leftEye && this.rightEye) {
-          this.leftEye.scale.y = 1.0;
-          this.rightEye.scale.y = 1.0;
-        }
-      }, 120);
-      this.blinkTimer = 2.4 + Math.random() * 3.8;
+    // 3. Natural Eye Blinking (frame-driven so rebuild/destroy never races with setTimeout)
+    if (this._blinkOpenTimer > 0) {
+      this._blinkOpenTimer -= delta;
+      if (this._blinkOpenTimer <= 0 && this.leftEye && this.rightEye) {
+        this.leftEye.scale.y = 1.0;
+        this.rightEye.scale.y = 1.0;
+      }
+    } else {
+      this.blinkTimer -= delta;
+      if (this.blinkTimer <= 0 && this.leftEye && this.rightEye) {
+        this.leftEye.scale.y = 0.12;
+        this.rightEye.scale.y = 0.12;
+        this._blinkOpenTimer = 0.12;
+        this.blinkTimer = 2.4 + Math.random() * 3.8;
+      }
     }
 
     // 4. Remote Player Smoothing (FPS-independent exponential interpolation + anti-stuck-leg idle guard)
@@ -2930,6 +2966,7 @@ export class CozyCharacter {
           this.caughtFishGroup.scale.setScalar(s);
         }
       } else {
+        this._disposeObject3D(this.caughtFishGroup);
         this.modelGroup.remove(this.caughtFishGroup);
         this.caughtFishGroup = null;
         this.caughtFishTail = null;

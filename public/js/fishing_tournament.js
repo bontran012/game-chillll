@@ -1,5 +1,5 @@
 import * as THREE from '/three/build/three.module.js';
-import { CozyCharacter } from './character.js?v=6.4';
+import { CozyCharacter } from './character.js?v=7.1';
 
 // =========================================================================
 // CUỘC THI CÂU CÁ 3D — VỊNH NGỌC BÍCH (EMERALD FISHING LAGOON)
@@ -1042,9 +1042,15 @@ export class FishingTournamentGame {
 
   // Spawn water splash particles inside the tournament arena
   spawnSplash(x, z, count = 16, power = 1.0) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.9 });
+    if (!this._sharedSplashMat) {
+      this._sharedSplashMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.9 });
+    }
+    if (!this._sharedSplashGeo) {
+      this._sharedSplashGeo = new THREE.SphereGeometry(0.1, 6, 6);
+    }
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.07 + Math.random() * 0.06, 6, 6), mat);
+      const m = new THREE.Mesh(this._sharedSplashGeo, this._sharedSplashMat);
+      m.scale.setScalar(0.7 + Math.random() * 0.6);
       m.position.set(x, -0.1, z);
       this.group.add(m);
       const a = Math.random() * Math.PI * 2;
@@ -1059,6 +1065,24 @@ export class FishingTournamentGame {
     }
   }
 
+  _clearSplashParticles() {
+    for (const sp of this.splashParticles) {
+      if (sp?.mesh) this.group.remove(sp.mesh);
+    }
+    this.splashParticles.length = 0;
+  }
+
+  _resetLakeFishStates() {
+    if (!Array.isArray(this.lakeFishPopulation)) return;
+    for (const f of this.lakeFishPopulation) {
+      if (!f) continue;
+      f.state = 'FREE_SWIM';
+      f.targetX = null;
+      f.targetZ = null;
+      f.fightIntensity = 0;
+    }
+  }
+
   // =========================================================================
   // 5. TOURNAMENT LIFECYCLE, RIVAL SIMULATION & LEADERBOARD
   // =========================================================================
@@ -1067,6 +1091,8 @@ export class FishingTournamentGame {
     this.isActive = visible;
     if (!visible) {
       this.phase = 'READY';
+      this._clearSplashParticles();
+      this._resetLakeFishStates();
     }
   }
 
@@ -1081,15 +1107,12 @@ export class FishingTournamentGame {
     this.timeLeft = this.durationSec || TOURNAMENT_DURATION_SEC;
     this.playerCatches = [];
     this.remoteHumanContestants = [];
+    this._clearSplashParticles();
+    this._resetLakeFishStates();
 
     for (const r of this.rivals) {
-      if (!r.isActiveBot) {
-        if (r.char && r.char.group) r.char.group.visible = false;
-        if (r.bobberGroup) r.bobberGroup.visible = false;
-        if (r.lineMesh) r.lineMesh.visible = false;
-        continue;
-      }
       r.catches = [];
+      r.mappedPeerId = null;
       r.isActiveBot = true;
       r.nextCatchTimer = 10 + Math.random() * 9;
       r.aiState = 'WAIT';
@@ -1225,16 +1248,24 @@ export class FishingTournamentGame {
       ? matchConfig.isAiAuthority
       : true;
 
+    this._clearSplashParticles();
+    this._resetLakeFishStates();
     for (const r of this.rivals) {
       r.catches = [];
       r.isActiveBot = true;
       r.mappedPeerId = null;
+      // CRITICAL: Start in 'WAIT' so update() AI catch state machine progresses (previously 'IDLE' froze all bots at 0 pts!)
+      r.aiState = 'WAIT';
+      r.aiPhaseTimer = 0;
+      r.bobberDip = 0;
       r.nextCatchTimer = 8 + Math.random() * 9;
       if (r.char) {
         r.char.group.visible = true;
         r.char.targetRot = r.rotY;
         r.char.group.rotation.y = r.rotY;
         r.char.updateAppearance(r.color, 'none', r.name);
+        r.char.setStruggling?.(false);
+        r.char.setRodTension?.(0, false);
         r.char.setFishing(true);
       }
     }
@@ -1415,7 +1446,6 @@ export class FishingTournamentGame {
       sp.mesh.position.z += sp.vz * dt;
       if (sp.life <= 0 || sp.mesh.position.y < -0.4) {
         this.group.remove(sp.mesh);
-        sp.mesh.geometry.dispose();
         this.splashParticles.splice(i, 1);
       }
     }
@@ -1438,6 +1468,7 @@ export class FishingTournamentGame {
       // non-host clients receive exact catches via syncRemoteAiCatch so every player sees identical scores & +50pt bonus!
       if (this.phase === 'RUNNING' && !r.mappedPeerId) {
         if (this.isAiAuthority !== false) {
+          if (r.aiState === 'IDLE') r.aiState = 'WAIT';
           r.nextCatchTimer -= dt;
           if (r.aiState === 'WAIT' && r.nextCatchTimer <= 4.2 && r.nextCatchTimer > 2.4) {
             r.aiState = 'NIBBLE';
