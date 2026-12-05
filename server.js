@@ -357,6 +357,8 @@ app.post('/api/admin/stats', (req, res) => {
     success: true,
     onlineCount: Object.keys(players).length,
     hasGeminiKey: Boolean(getActiveGeminiKey()),
+    aiHealthy: Boolean(getActiveGeminiKey()) && !lastGeminiError,
+    lastAiError: lastGeminiError || null,
     totalRiddles: RIDDLE_BANK.length,
     activeRooms: Object.keys(roomTVState)
   });
@@ -378,7 +380,7 @@ app.post('/api/admin/announcement', (req, res) => {
   res.json({ success: true });
 });
 
-function handleUpdateAdminAiKey(req, res) {
+async function handleUpdateAdminAiKey(req, res) {
   if (!isAuthorizedAdmin(req)) {
     return res.status(403).json({ success: false, message: 'Từ chối truy cập: Sai mật khẩu hoặc thiếu quyền admin' });
   }
@@ -386,8 +388,35 @@ function handleUpdateAdminAiKey(req, res) {
   if (typeof apiKey === 'string') {
     customGeminiKey = apiKey.trim();
     customGeminiKeyDisabled = customGeminiKey === '';
+    lastGeminiError = null;
   }
-  res.json({ success: true, hasKey: Boolean(getActiveGeminiKey()) });
+  const activeKey = getActiveGeminiKey();
+  let verified = false;
+  if (activeKey) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 6000);
+      try {
+        const probe = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
+          headers: { 'x-goog-api-key': activeKey },
+          signal: controller.signal
+        });
+        verified = probe.ok;
+        if (!probe.ok) {
+          const errJson = await probe.json().catch(() => ({}));
+          lastGeminiError = {
+            code: String(probe.status),
+            message: errJson?.error?.message || `HTTP ${probe.status}`
+          };
+        }
+      } finally {
+        clearTimeout(t);
+      }
+    } catch (e) {
+      lastGeminiError = { code: 'NETWORK', message: e.message };
+    }
+  }
+  res.json({ success: true, hasKey: Boolean(activeKey), verified, lastAiError: lastGeminiError });
 }
 
 app.post('/api/admin/ai-key', handleUpdateAdminAiKey);
@@ -405,12 +434,16 @@ function getActiveGeminiKey() {
 // Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
 const activeRiddles = new Map();
 
-let lastUsedGeminiModel = 'gemini-3-flash-preview';
+let lastUsedGeminiModel = 'gemini-3.5-flash-lite';
+let lastGeminiError = null;
 
-// Helper to call Google Gemini API with Gemini 3.x priority and multi-model fallback
+// Helper to call Google Gemini API with current working Gemini 3.5 / 3.x models and fallback
 async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
   const apiKey = getActiveGeminiKey();
-  if (!apiKey) return null;
+  if (!apiKey) {
+    lastGeminiError = { code: 'NO_KEY', message: 'Chưa cấu hình GEMINI_API_KEY' };
+    return null;
+  }
 
   let contents;
   if (typeof promptOrContents === 'string') {
@@ -421,11 +454,11 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
     return null;
   }
 
-  // Prioritize working fast Gemini models first, with verified 2.5 fallbacks
+  // Verified active Gemini models prioritized by speed (~2.5s on 3.5-flash-lite vs ~10s thinking on 3.5-flash)
   const candidateModels = [
+    'gemini-3.5-flash-lite',
     'gemini-3-flash-preview',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite'
+    'gemini-3.5-flash'
   ];
   for (const model of candidateModels) {
     try {
@@ -459,16 +492,21 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       }
 
       if (!res.ok) {
-        console.warn(`[Gemini API ${model} Status]`, res.status);
+        const errBody = await res.json().catch(() => ({}));
+        const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
+        lastGeminiError = { code: String(res.status), message: String(errMsg).slice(0, 180) };
+        console.warn(`[Gemini API ${model} Status]`, res.status, lastGeminiError.message);
         continue;
       }
       const data = await res.json();
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (text) {
+        lastGeminiError = null;
         lastUsedGeminiModel = model;
         return text;
       }
     } catch (err) {
+      lastGeminiError = { code: 'NETWORK', message: String(err.message || 'Fetch error').slice(0, 180) };
       console.warn(`[Gemini API ${model} Error]`, err.message);
     }
   }
@@ -513,8 +551,17 @@ function getCuratedAdvisorAdvice(query = '', history = []) {
   const raw = (query || '').trim();
   const q = normalizeAdvisorText(raw);
 
-  // Helper to check if any keyword matches cleanly
-  const has = (...words) => words.some(w => q.includes(w));
+  // Helper to match whole words/phrases cleanly (prevents substring false-positives like "it" inside "thịt"/"ít")
+  const rawLower = raw.toLowerCase();
+  const paddedQ = ` ${q} `;
+  const has = (...words) => words.some(w => {
+    const clean = w.trim();
+    return clean ? paddedQ.includes(` ${clean} `) : false;
+  });
+  const hasRaw = (...words) => words.some(w => {
+    const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(rawLower);
+  });
 
   // 1. Short greetings only (don't hijack substantive questions that start with "chào thầy, em muốn hỏi...")
   if (
@@ -565,8 +612,8 @@ function getCuratedAdvisorAdvice(query = '', history = []) {
     return `Khi bị **deadline dồn dập, áp lực hoặc trì hoãn**, điều dễ làm mình kiệt sức nhất là nhìn cả đống việc cùng lúc. Em hãy gỡ nút thắt ngay bằng 4 bước ngắn này:\n\n1. **Xả hết ra giấy (Brain Dump):** Viết toàn bộ việc đang nợ ra danh sách, rồi chọn **ĐÚNG 1 việc gấp & quan trọng nhất** để xử lý trước (gác phần còn lại sang một bên).\n2. **Quy tắc 5 phút phá trì hoãn:** Đừng ép mình "làm xong cả bài". Chỉ cam kết ngồi mở tài liệu làm đúng 5 phút — khi qua rào cản khởi đầu, não sẽ tự có đà làm tiếp.\n3. **Chặn xao nhãng & bật Pomodoro:** Đặt điện thoại ở chế độ máy bay hoặc để xa tầm tay, bật **Đồng hồ Pomodoro 25 phút** ngay trên thanh công cụ Thư Viện 3D, xong nghỉ 5 phút uống nước.\n4. **Ngủ đủ trước khi thi:** Thức trắng đêm làm giảm trí nhớ ngắn hạn rất mạnh; ngủ 6–7 tiếng giúp em làm bài sáng suốt hơn nhiều.\n\nHiện tại em đang có những deadline nào gấp nhất trong tuần này? Kể Thầy nghe để hai thầy trò sắp xếp thứ tự ưu tiên nhé!`;
   }
 
-  // 10. Tâm lý: mệt mỏi, buồn, chán, mất động lực, burnout, peer pressure
-  if (has('met', 'buon', 'chan', 'mat dong luc', 'nan', 'burnout', 'dong trang lua', 'peer pressure', 'ap luc gia dinh', 'khoc')) {
+  // 10. Tâm lý: mệt mỏi, buồn, chán, mất động lực, burnout, peer pressure (use accented raw checks for short ambiguous words)
+  if (hasRaw('mệt', 'mệt mỏi', 'buồn', 'chán', 'nản', 'tuyệt vọng', 'bất lực') || has('met moi', 'mat dong luc', 'burnout', 'dong trang lua', 'peer pressure', 'ap luc gia dinh', 'chan nan', 'chan doi')) {
     return `Thầy nghe và hiểu cảm giác hụt hơi của em lúc này. Ai đi học cũng có những giai đoạn chững lại, cảm thấy bản thân chậm hơn bạn bè hoặc kiệt sức — điều đó **không có nghĩa là em kém cỏi**, mà chỉ là tâm trí em đang cần được nghỉ ngơi và sắp xếp lại.\n\nEm thử làm 3 điều nhỏ ngay hôm nay nhé:\n1. **Cho phép mình nghỉ thật sự 30 phút:** Không mở bài vở, không lướt mạng so sánh với người khác — hãy uống nước ấm, đi dạo một vòng hoặc nghe nhạc nhẹ.\n2. **Thu nhỏ mục tiêu lại:** Hôm nay chỉ cần hoàn thành 1 đầu việc thật nhỏ (ví dụ: đọc xong 1 mục hoặc làm 2 bài tập) là đã rất đáng ghi nhận rồi.\n3. **Đừng ôm áp lực một mình:** Chia sẻ với bạn thân, gia đình hoặc giảng viên cố vấn khi em thấy quá sức.\n\nĐiều gì đang làm em nặng lòng nhất lúc này? Nếu muốn tâm sự rõ hơn, Thầy vẫn đang lắng nghe em đây.`;
   }
 
@@ -590,8 +637,8 @@ function getCuratedAdvisorAdvice(query = '', history = []) {
     return `Để **cân bằng tốt giữa việc học và làm thêm (hoặc hoạt động CLB)**, em nên áp dụng 3 nguyên tắc vàng sau:\n\n1. **Giới hạn giờ làm thêm:** Không nên vượt quá **15–20 giờ/tuần** trong học kỳ chính; ưu tiên công việc liên quan tới chuyên ngành (trợ giảng, gia sư tiếng Anh, thực tập bán thời gian, media...) để vừa có thu nhập vừa đẹp CV.\n2. **Khóa lịch cố định (Time Blocking):** Đầu tuần chốt trước khung giờ học trên lớp, giờ tự học cốt lõi và giờ nghỉ ngơi, sau đó mới xếp ca làm vào khoảng trống.\n3. **Giảm ca trước tuần thi 2 tuần:** Thỏa thuận trước với quản lý để dồn toàn lực giữ vững GPA, tránh vì lương part-time ngắn hạn mà phải đóng tiền học lại.\n\nHiện một tuần em đang đi học mấy buổi và dự định làm thêm công việc gì?`;
   }
 
-  // 15. Học lập trình / CNTT / Toán / Môn chuyên ngành khó
-  if (has('lap trinh', 'code', 'cntt', 'it', 'toan cao cap', 'giai tich', 'xac suat', 'mon kho', 'khong hieu bai')) {
+  // 15. Học lập trình / CNTT / Toán / Môn chuyên ngành khó (no bare "it" to avoid matching Vietnamese "ít")
+  if (has('lap trinh', 'code', 'cntt', 'cong nghe thong tin', 'ky thuat phan mem', 'toan cao cap', 'giai tich', 'xac suat', 'mon kho', 'khong hieu bai') || hasRaw('toán', 'c++', 'python', 'java', 'javascript')) {
     return `Với các **môn kỹ thuật / lập trình / toán đại học** có độ khó cao, đọc lý thuyết suông rất dễ nản. Em hãy đổi sang cách học thực hành theo 3 bước:\n\n1. **Hiểu ví dụ mẫu trước khi học định lý:** Với Toán, làm lại từng bước 2 ví dụ chuẩn trong giáo trình rồi mới tự giải bài tương tự. Với Lập trình, tự gõ lại code chạy thử, cố tình sửa vài dòng để xem chương trình thay đổi ra sao.\n2. **Học theo bài toán nhỏ:** Mỗi ngày chỉ giải 2–3 bài cơ bản nhưng hiểu bản chất 100%, tốt hơn nhiều việc chép 20 bài giải sẵn.\n3. **Hỏi đúng trọng tâm:** Khi bí hơn 20 phút, hãy ghi rõ *"Em đã thử cách A, gặp lỗi B ở bước C"* rồi hỏi giảng viên hoặc bạn học — em sẽ hiểu sâu và nhớ rất lâu.\n\nEm đang bị vướng ở môn cụ thể nào? Kể Thầy nghe để Thầy chỉ cách gỡ nhé!`;
   }
 
@@ -614,7 +661,9 @@ async function generateAIRiddle(category = 'all') {
 app.get('/api/ai-config', (req, res) => {
   res.json({
     hasKey: Boolean(getActiveGeminiKey()),
-    model: lastUsedGeminiModel || 'gemini-3-flash-preview',
+    aiHealthy: Boolean(getActiveGeminiKey()) && !lastGeminiError,
+    lastAiError: lastGeminiError || null,
+    model: lastUsedGeminiModel || 'gemini-3.5-flash-lite',
     totalRiddles: RIDDLE_BANK.length
   });
 });
@@ -660,12 +709,18 @@ app.post('/api/ai-advisor', async (req, res) => {
     });
 
     if (aiReply) {
-      return res.json({ success: true, reply: aiReply, isAI: true, model: lastUsedGeminiModel || 'gemini-3-flash-preview' });
+      return res.json({ success: true, reply: aiReply, isAI: true, model: lastUsedGeminiModel || 'gemini-3.5-flash-lite' });
     }
 
     // 2. Comprehensive Curated Academic & Student Life Advisor Engine
     const fallbackReply = getCuratedAdvisorAdvice(rawMsg, history);
-    return res.json({ success: true, reply: fallbackReply, isAI: false, fallback: true });
+    return res.json({
+      success: true,
+      reply: fallbackReply,
+      isAI: false,
+      fallback: true,
+      fallbackReason: lastGeminiError?.code || 'UNAVAILABLE'
+    });
   } catch (err) {
     console.error('[AI Advisor Error]', err);
     res.status(500).json({ success: false, message: 'Lỗi máy chủ khi kết nối AI Cố Vấn' });

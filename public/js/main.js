@@ -4206,8 +4206,8 @@ class CozyGame {
       const formattedReply = this.formatMentorMarkdown(rawReply);
 
       const aiTagHtml = data.isAI
-        ? `<span class="mentor-ai-tag" style="margin-left: auto;">${this.escapeHTML(data.model || 'Gemini 3 Flash')}</span>`
-        : `<span class="mentor-ai-tag" style="margin-left: auto; background: #2b7a78;">Cố Vấn DTU</span>`;
+        ? `<span class="mentor-ai-tag" style="margin-left: auto;">${this.escapeHTML(data.model || 'Gemini 3.5 Flash')}</span>`
+        : `<span class="mentor-ai-tag" style="margin-left: auto; background: #d97706;">Ngoại tuyến (${this.escapeHTML(data.fallbackReason || 'Offline')})</span>`;
 
       aiDiv.innerHTML = `
         <div class="mentor-msg-header">
@@ -7193,9 +7193,13 @@ class CozyGame {
           if (adminStatRiddles) adminStatRiddles.textContent = `${data.totalRiddles || 110}`;
           if (adminKeyStatus) {
             adminKeyStatus.style.display = 'block';
-            adminKeyStatus.textContent = data.hasGeminiKey
-              ? '✅ Gemini AI API Key đang được kích hoạt trên máy chủ!'
-              : '⚡ Đang chạy kho 110 câu đố dân gian & đố mẹo đã kiểm duyệt.';
+            if (data.hasGeminiKey && data.lastAiError) {
+              adminKeyStatus.textContent = `⚠️ Key hiện tại bị từ chối (${data.lastAiError.code}): ${data.lastAiError.message}`;
+            } else {
+              adminKeyStatus.textContent = data.hasGeminiKey
+                ? '✅ Gemini AI API Key đang hoạt động tốt trên máy chủ!'
+                : '⚡ Chưa có Gemini Key — đang dùng chế độ ngoại tuyến.';
+            }
           }
         } else if (adminKeyStatus) {
           adminKeyStatus.style.display = 'block';
@@ -7257,7 +7261,7 @@ class CozyGame {
           });
           const data = await res.json();
           if (data.success) {
-            this.showToast('🚀 Đã cập nhật Gemini Key trên máy chủ!');
+            this.showToast(data.verified === false ? '⚠️ Đã lưu Key nhưng Google từ chối! Xem trạng thái bên dưới.' : '🚀 Đã cập nhật & xác thực Gemini Key thành công!');
             adminApiKeyInput.value = '';
             loadAdminStats();
           } else {
