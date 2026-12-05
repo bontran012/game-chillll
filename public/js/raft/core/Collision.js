@@ -124,8 +124,9 @@ export class CollisionWorld {
 
       const h = this._rampHeight(ramp, s, lat);
 
-      // --- Vào từ cạnh bên: chạm mép ngoài khi chưa đủ cao -----------------
-      if (dSide > ramp.halfW - ramp.bevel && dSide <= ramp.halfW + 0.55) {
+      // --- Vào từ cạnh bên: chỉ đẩy khi chạm mép NGOÀI ramp (dSide >= halfW) lúc chưa đủ cao ---
+      // Không dùng lipNear ở tim cho vùng vát bên trong (dSide < halfW) vì đi thẳng từ đầu ramp vào vùng vát vẫn lên dốc bình thường!
+      if (dSide >= ramp.halfW && dSide <= ramp.halfW + 0.55) {
         const lipNear = this._rampHeight(ramp, s, ramp.lat); // chiều cao ở tim
         if (lipNear > 0.05 && airY < lipNear - COLLISION.STEP_HEIGHT) {
           const pushDir = (lat - ramp.lat) >= 0 ? 1 : -1;

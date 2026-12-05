@@ -45,7 +45,7 @@ export class ChaseCamera {
   }
 
   /** Chạm nước sau khi bay khỏi dốc/thác -> nhún nhẹ tạo cảm giác có lực! */
-  notifyLanding(impactVel = 6) {
+  notifyLanding(impactVel = 7.5) {
     if (impactVel > 6.5) {
       this.shake(Math.min(0.26, (impactVel - 5.5) * 0.028), 0.16);
     }
@@ -120,14 +120,16 @@ export class ChaseCamera {
 
     // Look target: pha hướng tiến xe + điểm phía trước 11–14m để bo cua 90° xe vẫn nằm gọn giữa màn hình
     const lookAhead = CAMERA.LOOK_AHEAD_BASE + CAMERA.LOOK_AHEAD_SPEED_GAIN * k;
-    const aheadU = clamp((ctx.u * ctx.trackLength + lookAhead) / ctx.trackLength, 0, 1);
+    const safeLen = Math.max(100, ctx.trackLength || 1200);
+    const safeAirY = ctx.airY || 0;
+    const aheadU = clamp((ctx.u * safeLen + lookAhead) / safeLen, 0, 1);
     const aheadSample = ctx.fastSampleAt ? ctx.fastSampleAt(aheadU, this._smpB) : ctx.sampleAt(aheadU);
     const tangentAheadX = ctx.pos.x + flatTan.x * lookAhead * 0.72;
     const tangentAheadZ = ctx.pos.z + flatTan.z * lookAhead * 0.72;
-    const slopeDeltaY = clamp((aheadSample.point.y - (ctx.pos.y - ctx.airY)) * 0.4, -1.1, 0.7);
+    const slopeDeltaY = clamp((aheadSample.point.y - (ctx.pos.y - safeAirY)) * 0.4, -1.1, 0.7);
     const desiredLook = this._desiredLook.set(
       tangentAheadX * 0.55 + aheadSample.point.x * 0.45,
-      ctx.pos.y + CAMERA.LOOK_Y_OFFSET + slopeDeltaY - ctx.airY * 0.25,
+      ctx.pos.y + CAMERA.LOOK_Y_OFFSET + slopeDeltaY - safeAirY * 0.25,
       tangentAheadZ * 0.55 + aheadSample.point.z * 0.45
     );
 

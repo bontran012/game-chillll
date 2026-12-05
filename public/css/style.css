@@ -1240,7 +1240,7 @@ body, html {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  z-index: 90;
 }
 
 .modal-box {
@@ -8900,10 +8900,11 @@ body, html {
 /* ============================================================================
    EMOTIONAL FISHING TUG-OF-WAR HUD, VIGNETTE & UPGRADED AQUARIUM / FISH CARDS
    ============================================================================ */
-.fishing-tension-vignette {
+.fishing-tension-vignette,
+#game-ui #fishing-tension-vignette {
   position: fixed;
   inset: 0;
-  pointer-events: none;
+  pointer-events: none !important;
   z-index: 42;
   opacity: 0;
   transition: opacity 0.14s ease;

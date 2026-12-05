@@ -204,6 +204,7 @@ export class RaftRaceGame {
     this.waterfallUniforms = null;
     this.auroraSkyUniforms = null;
     this.watermillWheel = null;
+    this.waterMesh = null;
     this.skyDome = null;
   }
 
@@ -3153,7 +3154,7 @@ export class RaftRaceGame {
     if (!this.isSlideMap) return;
     if (this.state !== 'RACING') return;
     const myRaft = this.rafts.find((r) => r.team.id === this.myTeam);
-    if (!myRaft || myRaft.finished) return;
+    if (!myRaft || myRaft.finished || this.hitState?.isFrozen?.(myRaft)) return;
     if (myRaft.turboCharge < 30 || myRaft.turboActiveTimer > 0) return;
 
     myRaft.turboCharge = 0;
@@ -3520,7 +3521,7 @@ export class RaftRaceGame {
       if (!raft.isParticipating) return;
       this.updateKayakPhysics(raft, dt);
       this.updateKayakAnimations(raft, dt);
-      if (raft.isAi && this.isAiAuthority !== false && (this.state === 'RACING' || this.state === 'FINISHED') && !raft.finished) {
+      if (raft.isAi && this.isAiAuthority !== false && !this.hitState.isFrozen(raft) && (this.state === 'RACING' || this.state === 'FINISHED') && !raft.finished) {
         this.updateKayakAI(raft, dt);
       }
     });
@@ -3587,7 +3588,8 @@ export class RaftRaceGame {
     const { pos } = this.getWorldPos(raft.u, raft.lateral, 0.25);
     this.hitState.respawn(raft, {
       isMyBoat: raft.team.id === this.myTeam,
-      worldPos: pos
+      worldPos: pos,
+      splitIslands: this.splitIslands
     }, {
       onRespawn: ({ worldPos }) => {
         this.spawnSplash(worldPos, 16, 0x7dd3fc);
@@ -3675,7 +3677,7 @@ export class RaftRaceGame {
       raft.airJumpsUsed = 0;
       raft.didSpinTrick = false;
       raft.landingSquat = 1.0;
-      this.chaseCamera?.notifyLanding();
+      if (isMyBoat) this.chaseCamera?.notifyLanding(ev.impactVel);
       const { pos } = this.getWorldPos(raft.u, raft.lateral, 0.15);
       if (landedSpin) {
         raft.speed = Math.min(28.0, raft.speed + 2.0);
@@ -3786,6 +3788,7 @@ export class RaftRaceGame {
       }
       const { pos: rPos, sample: rSample } = this.getWorldPos(raft.u, raft.lateral, 0);
       const rBob = (raft.airY || 0) > 0 ? 0 : Math.sin(this.animTime * 6.5 + raft.u * 80) * (0.045 + rSample.slope * 0.55);
+      raft.rollJolt = (raft.rollJolt || 0) * Math.pow(0.03, dt);
       raft.group.position.set(rPos.x, rPos.y + 0.08 + (raft.airY || 0) + rBob, rPos.z);
       raft.physics.applyTransform(raft, {
         sampleAt: (u) => this.sampleRiverAtU(u),
@@ -3800,6 +3803,17 @@ export class RaftRaceGame {
       raft.u = Math.min(0.985, raft.u + (raft.speed * dt) / this.riverLength);
       raft.latVel *= Math.pow(0.2, dt);
       raft.lateral += raft.latVel * dt;
+      if ((raft.airY || 0) > 0 || (raft.airVelY || 0) > 0) {
+        raft.airY = (raft.airY || 0) + (raft.airVelY || 0) * dt;
+        raft.airVelY = (raft.airVelY || 0) - 24.0 * dt;
+        if (raft.airY <= 0) {
+          raft.airY = 0;
+          raft.airVelY = 0;
+        }
+      }
+      raft.spinOffset = (raft.spinOffset || 0) * Math.pow(0.04, dt);
+      raft.spinVel = (raft.spinVel || 0) * Math.pow(0.08, dt);
+      raft.rollJolt = (raft.rollJolt || 0) * Math.pow(0.03, dt);
     } else {
       if (isMyBoat && this.state === 'RACING') {
         // Lái cơ bản đã do RacerPhysics lo (lực lái phụ thuộc tốc độ + ly tâm).
@@ -4594,9 +4608,8 @@ export class RaftRaceGame {
         ? Math.sin(THREE.MathUtils.clamp(raft.airSpinAngle / (Math.PI * 2), 0, 1) * Math.PI) * 0.22
         : 0;
       if (raft.isSnowboard) {
-        raft.spinGroup.visible = (raft.respawnBlinkTimer > 0 && raft.wipeoutTimer <= 0)
-          ? (Math.floor(this.animTime * 16) % 2 === 0)
-          : true;
+        // Blink is already handled uniformly on raft.group.visible via HitState.blinkVisibility
+        raft.spinGroup.visible = true;
       }
     }
 
@@ -5046,19 +5059,19 @@ export class RaftRaceGame {
       if (sw._initAngle === undefined) sw._initAngle = sw.angle;
       sw.angle = sw._initAngle;
     });
-    if (this.collisionWorld && Array.isArray(this.collisionWorld.ramps)) {
-      this.collisionWorld.ramps.forEach((rm) => rm._launched?.clear?.());
+    if (this.collision && Array.isArray(this.collision.ramps)) {
+      this.collision.ramps.forEach((rm) => rm._launched?.clear?.());
     }
     if (Array.isArray(this.particles) && this.particles.length > 0) {
       this.particles.forEach((pt) => {
         if (pt?.mesh) {
-          this.group.remove(pt.mesh);
-          pt.mesh.geometry?.dispose?.();
-          pt.mesh.material?.dispose?.();
+          if (pt.mesh.parent) pt.mesh.parent.remove(pt.mesh);
+          // NOTE: Do NOT dispose shared cached this._splashGeo / this._splashMats!
         }
       });
       this.particles.length = 0;
     }
+    this.cameraShake = 0;
     this.chaseCamera?.reset?.();
 
     // Reset kayaks / snowboards
@@ -5078,6 +5091,8 @@ export class RaftRaceGame {
       r.latVel = 0;
       r.speed = 0;
       r.headingOffset = 0;
+      r._headingOffset = 0;
+      if (r._stunStars) r._stunStars.visible = false;
       r.spinOffset = 0;
       r.spinVel = 0;
       r.airSpinAngle = 0;

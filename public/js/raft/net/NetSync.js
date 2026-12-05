@@ -40,11 +40,19 @@ export class NetSync {
 
     const safeAge = Math.max(0, Math.min(age, 0.45));
     const len = trackLength || 1;
-    const predictedU = raft.finished
-      ? clamp(tgt.u, 0, 0.985)
-      : clamp(tgt.u + (tgt.speed * safeAge) / len, 0, 0.99);
-    const predictedLat = clamp(tgt.lateral + tgt.latVel * Math.min(safeAge, 0.18), -maxLat, maxLat);
     const k = 1 - Math.exp(-12 * clamp(dt, 0, 0.05));
+    if (raft.finished) {
+      // Smooth coast to stop without pulling finished boat backward or leaving wake running forever
+      raft.speed = Math.max(0, raft.speed - clamp(dt, 0, 0.05) * 6.0);
+      raft.u = Math.min(0.985, Math.max(raft.u, clamp(tgt.u, 0, 0.985)) + (raft.speed * clamp(dt, 0, 0.05)) / len);
+      raft.latVel *= Math.pow(0.2, clamp(dt, 0, 0.05));
+      raft.airY = Math.max(0, (raft.airY || 0) - clamp(dt, 0, 0.05) * 8.0);
+      raft.turboActiveTimer = 0;
+      if (typeof tgt.stars === 'number') raft.starsCollected = tgt.stars;
+      return true;
+    }
+    const predictedU = clamp(tgt.u + (tgt.speed * safeAge) / len, 0, 0.99);
+    const predictedLat = clamp(tgt.lateral + tgt.latVel * Math.min(safeAge, 0.18), -maxLat, maxLat);
 
     if (Math.abs(predictedU - raft.u) * len > 20) {
       raft.u = predictedU;

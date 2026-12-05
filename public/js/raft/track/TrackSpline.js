@@ -247,7 +247,7 @@ export class TrackSpline {
     let hi = n;
     if (hintS !== null && Number.isFinite(hintS)) {
       const w = Math.ceil(windowMeters / this.segmentLength);
-      const c = Math.round((hintS / this.length) * n);
+      const c = clamp(Math.round((hintS / this.length) * n), 0, n);
       lo = Math.max(0, c - w);
       hi = Math.min(n, c + w);
     }

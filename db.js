@@ -240,9 +240,15 @@ async function fetchUserRecord(cleanUsername) {
       );
       if (res && !res.error && res.data) {
         const cached = localUsers[cleanUsername] || {};
-        user = mapSupabaseRowToUser(res.data, {
+        const fallbackRooms = cached.rooms || getUserRooms(cleanUsername) || {};
+        const cloudRooms = (res.data.rooms && typeof res.data.rooms === 'object') ? res.data.rooms : {};
+        const mergedRooms = {
+          island: cloudRooms.island || fallbackRooms.island || null,
+          study: cloudRooms.study || fallbackRooms.study || null
+        };
+        user = mapSupabaseRowToUser({ ...res.data, rooms: mergedRooms }, {
           ...cached,
-          rooms: res.data.rooms || cached.rooms || getUserRooms(cleanUsername)
+          rooms: mergedRooms
         });
       }
     } catch (e) {
@@ -921,7 +927,10 @@ export async function updateUserProfile(username, {
     }
   }
 
-  // Ensure Supabase-backed user is hydrated into local cache on cold start
+  // Ensure Supabase-backed user is hydrated into local cache on cold start (including real admin DB row)
+  if (!localUsers[cleanUsername]) {
+    await getUserByUsername(cleanUsername);
+  }
   if (!localUsers[cleanUsername]) {
     const admin = getAdminCredentials();
     if (cleanUsername === admin.username) {
@@ -944,7 +953,6 @@ export async function updateUserProfile(username, {
         authToken: issueAuthToken(admin.username)
       };
     }
-    await getUserByUsername(cleanUsername);
   }
 
   // Update local cache
@@ -1149,10 +1157,16 @@ export async function recordStudyTime(username, minutes = 1) {
     try {
       await ensureCloudSchemaProbed();
       if (supportedCloudCols.has('study_time')) {
-        await supabase
-          .from('users')
-          .update({ study_time: curTime })
-          .eq('username', cleanUsername);
+        const updRes = await withTimeout(
+          supabase
+            .from('users')
+            .update({ study_time: curTime })
+            .eq('username', cleanUsername),
+          2500
+        );
+        if (updRes && updRes.error) {
+          console.warn('[Supabase] Lỗi cập nhật study_time:', updRes.error.message);
+        }
       }
     } catch (e) {
       console.warn('[Supabase] Lỗi cập nhật study_time:', e.message);

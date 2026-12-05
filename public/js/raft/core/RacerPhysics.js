@@ -168,9 +168,10 @@ export class RacerPhysics {
     const cruise = raft.turboActiveTimer > 0 ? Math.max(target, t.turboSpeed) : target;
     if (raft.speed < cruise) {
       raft.speed += (cruise - raft.speed) * Math.min(1, dt * t.speedApproach);
+    } else if (raft.speed > target) {
+      const drag = raft.turboActiveTimer > 0 ? t.dragTurbo : t.drag;
+      raft.speed = Math.max(target, raft.speed - (raft.speed - target) * drag * dt);
     }
-    const drag = raft.turboActiveTimer > 0 ? t.dragTurbo : t.drag;
-    raft.speed = Math.max(target * t.minSpeedFactor, raft.speed - (raft.speed - target) * drag * dt);
     raft.speed = Math.min(raft.speed, raft.turboActiveTimer > 0 ? t.turboSpeedCap + 1.5 : t.turboSpeedCap);
 
     // --- Tiến dọc track + ngang -------------------------------------------
@@ -201,9 +202,10 @@ export class RacerPhysics {
       if (raft.airVelY < -WORLD.MAX_FALL_SPEED) raft.airVelY = -WORLD.MAX_FALL_SPEED;
       if (raft.airY <= deckY) {
         const wasAirborne = deckY <= 0.01;
+        const impactVel = Math.abs(raft.airVelY || 0);
         raft.airY = deckY;
         raft.airVelY = 0;
-        if (wasAirborne) events.push({ type: 'land', speed: raft.speed });
+        if (wasAirborne) events.push({ type: 'land', speed: raft.speed, impactVel });
       }
     } else {
       raft.airY = deckY;

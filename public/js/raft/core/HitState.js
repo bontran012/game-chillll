@@ -118,8 +118,22 @@ export class HitState {
     raft.wipeoutTimer = 0;
     raft.hitCooldown = 0;
     raft.respawnBlinkTimer = t.RESPAWN_BLINK_DURATION;
-    // Reset tại chỗ: giữ nguyên u, đưa về tâm làn gần nhất
-    raft.lateral = clamp(raft.lateral, -2.2, 2.2);
+    // Reset tại chỗ: giữ nguyên u, đưa về làn an toàn (tránh kẹt vào Đảo chia nhánh giữa sông!)
+    let safeLat = clamp(raft.lateral, -2.2, 2.2);
+    const islands = opts.splitIslands;
+    if (Array.isArray(islands)) {
+      for (const isl of islands) {
+        if (raft.u >= isl.uStart - 0.004 && raft.u <= isl.uEnd + 0.004) {
+          const minClear = (isl.halfWidth || 2.0) + 1.8;
+          if (Math.abs(safeLat - (isl.latCenter || 0)) < minClear) {
+            const side = (raft.lateral - (isl.latCenter || 0)) >= 0 ? 1 : -1;
+            safeLat = (isl.latCenter || 0) + side * minClear;
+          }
+          break;
+        }
+      }
+    }
+    raft.lateral = safeLat;
     raft.latVel = 0;
     raft.speed = opts.speed ?? 11.5;
     raft.airY = 0;

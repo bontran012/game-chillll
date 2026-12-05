@@ -678,7 +678,7 @@ app.post('/api/ai-advisor', async (req, res) => {
 app.post('/api/ai-flashcards', async (req, res) => {
   try {
     const { words = [], langMode = 'en-vi' } = req.body || {};
-    const ALLOWED_LANG_MODES = new Set(['en-vi', 'vi-en', 'en-en', 'jp-vi', 'kr-vi', 'cn-vi']);
+    const ALLOWED_LANG_MODES = new Set(['en-vi', 'vi-en', 'en-en', 'ja-vi', 'jp-vi', 'kr-vi', 'cn-vi']);
     const safeLangMode = ALLOWED_LANG_MODES.has(String(langMode)) ? String(langMode) : 'en-vi';
     if (!Array.isArray(words) || words.length === 0) {
       return res.status(400).json({ success: false, message: 'Danh sách từ vựng không được để trống' });
@@ -1695,7 +1695,8 @@ async function commitStudyFocusSeconds(p, rawSeconds) {
     prev.persistedMinutes = fullMinsNow;
     sessionStudyTracker.set(key, prev);
     try {
-      await recordStudyTime(p.username, deltaPersistMins);
+      const saved = await recordStudyTime(p.username, deltaPersistMins);
+      if (saved === null) prev.persistedMinutes = prevPersisted;
     } catch {
       prev.persistedMinutes = prevPersisted;
     }
@@ -2815,7 +2816,7 @@ function startPartyStage(lobby, stageIndex) {
   t.matchSeed = matchSeed;
   spec.matchSeed = matchSeed;
 
-  const humans = t.contestants.filter(c => !c.isAi && players[c.id] && players[c.id].space === 'party_random' && players[c.id].partyLobbyId === lobby.id);
+  const humans = t.contestants.filter(c => !c.isAi && c.active !== false && players[c.id] && players[c.id].space === 'party_random' && players[c.id].partyLobbyId === lobby.id);
   lobby.activeMatchIds = humans.map(h => h.id);
   lobby.activeMatchIds.forEach((pid) => {
     if (players[pid]) players[pid].partyMatchId = lobby.id;
@@ -2997,6 +2998,9 @@ function resolvePartyStage(lobby) {
       return base + kgBonus;
     };
     const scoreCatches = (arr) => (arr || []).slice(0, 120).reduce((acc, f) => acc + computeFishPts(f), 0);
+    const FT_RIVAL_IDS = ['rival_cat', 'rival_bear', 'rival_fox'];
+    const hasSyncedLiveAi = t.ftAiCatches && Object.keys(t.ftAiCatches).length > 0;
+    let aiSlotIdx = 0;
     activeContestants.forEach((c) => {
       const sub = t.submissions[c.id];
       const isDnf = Boolean(!c.isAi && sub?.dnf);
@@ -3012,12 +3016,21 @@ function resolvePartyStage(lobby) {
           fishCount = t.ftCatches[c.id].length;
           score = scoreCatches(t.ftCatches[c.id]);
         }
-      } else if (Array.isArray(t.ftAiCatches?.[c.id])) {
-        fishCount = t.ftAiCatches[c.id].length;
-        score = scoreCatches(t.ftAiCatches[c.id]);
       } else {
-        fishCount = Math.max(1, Math.round((3 + Math.random() * 5) * durMin));
-        score = Math.round(fishCount * (42 + Math.random() * 38));
+        const mappedRivalId = FT_RIVAL_IDS[aiSlotIdx++];
+        const aiArr = Array.isArray(t.ftAiCatches?.[c.id])
+          ? t.ftAiCatches[c.id]
+          : (mappedRivalId && Array.isArray(t.ftAiCatches?.[mappedRivalId]) ? t.ftAiCatches[mappedRivalId] : null);
+        if (aiArr) {
+          fishCount = aiArr.length;
+          score = scoreCatches(aiArr);
+        } else if (hasSyncedLiveAi) {
+          fishCount = 0;
+          score = 0;
+        } else {
+          fishCount = Math.max(1, Math.round((3 + Math.random() * 5) * durMin));
+          score = Math.round(fishCount * (42 + Math.random() * 38));
+        }
       }
       rows.push({
         contestant: c,
@@ -3208,8 +3221,16 @@ function removePlayerFromPartyLobbies(socketId, onlyOtherThanId = null) {
         resetNonHostReady(lobby.players, hostInfo.gameHostId);
         promotePartyWaitQueue(lobby);
       } else {
+        const nextHostInfo = getPartyGameHost(lobby);
         lobby.activeMatchIds.forEach((pid) => {
-          if (players[pid]) io.to(pid).emit('party-player-left', { id: socketId, name: leaverName });
+          if (players[pid]) {
+            io.to(pid).emit('party-player-left', {
+              id: socketId,
+              name: leaverName,
+              newGameHostId: nextHostInfo?.gameHostId || lobby.activeMatchIds[0] || null,
+              newGameHostName: nextHostInfo?.gameHostName || null
+            });
+          }
         });
         // Check if all remaining active humans already submitted so stage doesn't hang until timeout
         if (lobby.tourney && lobby.tourney.phase === 'PLAYING' && !lobby.tourney.stageResolved) {
@@ -3854,6 +3875,7 @@ io.on('connection', (socket) => {
           responderName: p.name
         }));
       }
+      socket.emit('tv-permission-request-closed', { all: true });
       io.to(room).emit('tv-video-sync', getTVSyncPayload(room));
     }
   });
@@ -4555,8 +4577,16 @@ io.on('connection', (socket) => {
     const humanTeams = Array.from(new Set(
       Object.values(lobby.slots || {}).map(s => s && s.team).filter(Boolean)
     ));
+    const ALL_RAFT_TEAMS = ['red', 'blue', 'yellow', 'green'];
+    const fillBots = typeof data.fillBots === 'boolean'
+      ? data.fillBots
+      : (Array.isArray(data.activeTeamIds) ? data.activeTeamIds.length > humanTeams.length : true);
+    const activeTeamIds = fillBots
+      ? ALL_RAFT_TEAMS
+      : (humanTeams.length > 0 ? humanTeams : ['red']);
     const startPayload = {
-      fillBots: typeof data.fillBots === 'boolean' ? data.fillBots : true,
+      fillBots,
+      activeTeamIds,
       roomId: lobby.id,
       spaceType: spType,
       mode: lobby.mode,
@@ -5288,20 +5318,23 @@ io.on('connection', (socket) => {
         resetNonHostReady(lobby.players, hostInfo.gameHostId);
         promoteBombWaitQueue(lobby);
       } else {
-        // Notify remaining active players that this opponent exited early & migrate AI host if needed
+        // Migrate AI host if needed; only broadcast bomb-player-left on genuine early exit (NOT normal match end where peers finish ~50ms apart)
         if (lobby.matchHostId === socket.id) {
           lobby.matchHostId = lobby.activeMatchIds[0];
         }
-        lobby.activeMatchIds.forEach((pid) => {
-          if (players[pid]) {
-            io.to(pid).emit('bomb-player-left', {
-              id: socket.id,
-              name: p.displayName || p.name || 'Người chơi',
-              team: leaverTeam,
-              newMatchHostId: lobby.matchHostId || null
-            });
-          }
-        });
+        const isNaturalFinish = data?.earlyExit === false;
+        if (!isNaturalFinish) {
+          lobby.activeMatchIds.forEach((pid) => {
+            if (players[pid]) {
+              io.to(pid).emit('bomb-player-left', {
+                id: socket.id,
+                name: p.displayName || p.name || 'Người chơi',
+                team: leaverTeam,
+                newMatchHostId: lobby.matchHostId || null
+              });
+            }
+          });
+        }
       }
       emitToBombRoom(lobby, 'bomb-lobby-sync', serializeBombLobby(lobby));
     }
@@ -5349,7 +5382,8 @@ io.on('connection', (socket) => {
     const activeLobby = bl || pl;
     if (!activeLobby || !activeLobby.activeMatchIds?.includes(socket.id)) return;
     const entityId = (typeof data.entityId === 'string' && data.entityId.length <= 64) ? data.entityId : socket.id;
-    if (entityId !== socket.id) {
+    const isSelfRescue = data.type === 'rescue' && data.targetId === socket.id;
+    if (entityId !== socket.id && !isSelfRescue) {
       const hostId = bl?.matchHostId || (pl ? getPartyGameHost(pl)?.gameHostId : null);
       if (!hostId || hostId !== socket.id) return;
     }
@@ -5375,7 +5409,8 @@ io.on('connection', (socket) => {
     const activeLobby = bl || pl;
     if (!activeLobby || !activeLobby.activeMatchIds?.includes(socket.id)) return;
     const entityId = (typeof data.entityId === 'string' && data.entityId.length <= 64) ? data.entityId : socket.id;
-    if (entityId !== socket.id) {
+    const isSelfRescue = data.type === 'rescue' && data.targetId === socket.id;
+    if (entityId !== socket.id && !isSelfRescue) {
       const hostId = bl?.matchHostId || (pl ? getPartyGameHost(pl)?.gameHostId : null);
       if (!hostId || hostId !== socket.id) return;
     }

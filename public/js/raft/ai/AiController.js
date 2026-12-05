@@ -144,7 +144,7 @@ export class AiController {
       if (raft.turboCharge >= 95 && raft.turboActiveTimer <= 0 && isStraight) {
         raft.turboCharge = 0;
         raft.turboActiveTimer = 2.6;
-        raft.speed = Math.min(25.0, raft.speed + 5.0);
+        raft.speed = Math.max(raft.speed, Math.min(25.0, raft.speed + 5.0));
       }
     } else {
       raft.aiStrokeTimer -= dt;
@@ -152,7 +152,7 @@ export class AiController {
         raft.aiStrokeTimer = (0.42 + Math.random() * 0.22) / (raft.aiSkill * rubberBand);
         raft.paddleDir = -raft.paddleDir;
         raft.paddlePhase = 1.0;
-        raft.speed = Math.min(21.5, raft.speed + 2.35 * raft.aiSkill * rubberBand);
+        raft.speed = Math.max(raft.speed, Math.min(21.5, raft.speed + 2.35 * raft.aiSkill * rubberBand));
       }
       raft.turboCharge = 0;
       raft.turboActiveTimer = 0;

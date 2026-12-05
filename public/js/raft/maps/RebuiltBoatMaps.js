@@ -173,7 +173,7 @@ function buildTrackWaterfallPlunge(game, wg, dropCfg, theme = 'canyon') {
     wfGroup.add(sheet);
     const baseFoam = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 8), foamMat);
     baseFoam.scale.set(1.3, 0.5, 1.0);
-    baseFoam.position.set(0, -wfHeight * 0.45, 0.8);
+    baseFoam.position.set(0, -wfHeight * 0.45, -0.8);
     wfGroup.add(baseFoam);
     wg.add(wfGroup);
   });
@@ -738,12 +738,12 @@ export function buildRebuiltLanternMap(game) {
     roof.position.y = hTall + 1.1;
     house.add(roof);
 
-    // Warm lit paper windows facing the canal
-    const winX = side > 0 ? -2.85 : 2.85;
+    // Warm lit paper windows facing the canal (+X maps to -sample.right when yaw = atan2(tan.x, tan.z))
+    const winX = side > 0 ? 2.85 : -2.85;
     [-1.6, 1.6].forEach((wz) => {
       const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.5), winGlowMat);
       win.position.set(winX, hTall * 0.58, wz);
-      win.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      win.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
       house.add(win);
     });
     wg.add(house);
