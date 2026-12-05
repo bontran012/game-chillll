@@ -7195,16 +7195,15 @@ class CozyGame {
           if (adminKeyStatus) {
             adminKeyStatus.style.display = 'block';
             const hintTag = data.keyHint ? ` [${data.keyHint}]` : '';
-            const provTag = data.provider ? ` (${data.provider.toUpperCase()})` : '';
             if (data.hasGeminiKey && data.lastAiError) {
               adminKeyStatus.style.color = '#dc2626';
-              adminKeyStatus.textContent = `⚠️ Key${hintTag}${provTag} bị từ chối (${data.lastAiError.code}): ${data.lastAiError.message}`;
+              adminKeyStatus.textContent = `⚠️ Key${hintTag} bị từ chối (${data.lastAiError.code}): ${data.lastAiError.message}`;
             } else if (data.hasGeminiKey) {
               adminKeyStatus.style.color = '#16a34a';
-              adminKeyStatus.textContent = `✅ AI API Key${hintTag}${provTag} đang hoạt động tốt trên máy chủ!`;
+              adminKeyStatus.textContent = `✅ Gemini AI API Key${hintTag} đang hoạt động tốt trên máy chủ!`;
             } else {
               adminKeyStatus.style.color = '#d97706';
-              adminKeyStatus.textContent = '⚡ Chưa có AI Key — đang dùng chế độ ngoại tuyến.';
+              adminKeyStatus.textContent = '⚡ Chưa có Gemini Key — đang dùng chế độ ngoại tuyến.';
             }
           }
         } else if (adminKeyStatus) {
@@ -7304,18 +7303,17 @@ class CozyGame {
             return;
           }
           const hintTag = data.keyHint ? ` [${data.keyHint}]` : '';
-          const provTag = data.provider ? ` [${data.provider.toUpperCase()}]` : '';
           if (adminKeyStatus) {
             if (data.verified) {
               adminKeyStatus.style.color = '#16a34a';
-              adminKeyStatus.textContent = `✅ Key${hintTag}${provTag} hoạt động TỐT! Model: ${data.model || 'AI'} (${data.latencyMs || 0}ms)`;
+              adminKeyStatus.textContent = `✅ Key${hintTag} hoạt động TỐT! Model: ${data.model || 'gemini'} (${data.latencyMs || 0}ms)`;
             } else if (!data.hasKey) {
               adminKeyStatus.style.color = '#d97706';
-              adminKeyStatus.textContent = '⚡ Chưa có Key để kiểm tra (hãy dán key Gemini / Groq / OpenRouter vào ô).';
+              adminKeyStatus.textContent = '⚡ Chưa có Key để kiểm tra (hãy dán key vào ô hoặc cấu hình GEMINI_API_KEY).';
             } else {
               adminKeyStatus.style.color = '#dc2626';
               const err = data.lastAiError || {};
-              adminKeyStatus.textContent = `❌ Key${hintTag}${provTag} lỗi (${err.code || 'ERR'}): ${err.message || 'Từ chối'}`;
+              adminKeyStatus.textContent = `❌ Key${hintTag} lỗi (${err.code || 'ERR'}): ${err.message || 'Google từ chối'}`;
             }
           }
         } catch (e) {
