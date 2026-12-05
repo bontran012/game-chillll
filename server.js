@@ -435,11 +435,11 @@ function getActiveGeminiKey() {
 // Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
 const activeRiddles = new Map();
 
-let lastUsedGeminiModel = 'gemini-3.8-flash';
+let lastUsedGeminiModel = 'gemini-3.5-flash-lite';
 let lastGeminiError = null;
 const geminiModelCooldowns = new Map();
 
-// Helper to call Google Gemini API in strict priority order: 3.8 -> 3.7 -> 3.6 -> 3.5 -> 3.5-lite -> 4-hydrogen -> 4-neon
+// Helper to call Google Gemini API prioritized by fastest latency (~1.6-3.1s first, heavier models as fallback)
 async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
   const apiKey = getActiveGeminiKey();
   if (!apiKey) {
@@ -457,13 +457,13 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
   }
 
   const candidateModels = [
-    'gemini-3.8-flash',
-    'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
     'gemini-4-hydrogen',
-    'gemini-4-neon'
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.7-flash',
+    'gemini-3.8-flash'
   ];
   const now = Date.now();
   const activeCandidates = candidateModels.filter((m) => (geminiModelCooldowns.get(m) || 0) <= now);
