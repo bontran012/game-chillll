@@ -4205,15 +4205,10 @@ class CozyGame {
       aiDiv.className = 'mentor-msg-item ai';
       const formattedReply = this.formatMentorMarkdown(rawReply);
 
-      const aiTagHtml = data.isAI
-        ? `<span class="mentor-ai-tag" style="margin-left: auto;">${this.escapeHTML(data.model || 'Gemini 3.5 Flash')}</span>`
-        : `<span class="mentor-ai-tag" style="margin-left: auto; background: #d97706;">Ngoại tuyến (${this.escapeHTML(data.fallbackReason || 'Offline')})</span>`;
-
       aiDiv.innerHTML = `
         <div class="mentor-msg-header">
           <span class="mentor-msg-avatar">🦉</span>
           <strong class="mentor-msg-author">Thầy Cú Mèo (Cố Vấn Học Đường)</strong>
-          ${aiTagHtml}
         </div>
         <div class="mentor-msg-body">${formattedReply}</div>
       `;
