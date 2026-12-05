@@ -358,6 +358,7 @@ app.post('/api/admin/stats', (req, res) => {
     success: true,
     onlineCount: Object.keys(players).length,
     hasGeminiKey: Boolean(activeKey),
+    provider: activeKey ? detectAiProvider(activeKey) : null,
     keyHint: activeKey ? `${activeKey.slice(0, 6)}...${activeKey.slice(-4)}` : null,
     aiHealthy: Boolean(activeKey) && !lastGeminiError,
     lastAiError: lastGeminiError || null,
@@ -388,8 +389,9 @@ async function handleUpdateAdminAiKey(req, res) {
   }
   const { apiKey } = req.body || {};
   if (typeof apiKey === 'string') {
-    customGeminiKey = apiKey.trim();
-    customGeminiKeyDisabled = customGeminiKey === '';
+    const trimmed = apiKey.trim();
+    customAdminAiKey = trimmed;
+    customGeminiKeyDisabled = trimmed === '';
     lastGeminiError = null;
     geminiModelCooldowns.clear();
   }
@@ -398,6 +400,7 @@ async function handleUpdateAdminAiKey(req, res) {
     success: true,
     hasKey: probe.hasKey,
     verified: probe.verified,
+    provider: probe.provider,
     keyHint: probe.keyHint,
     model: probe.model,
     latencyMs: probe.latencyMs,
@@ -421,11 +424,70 @@ app.post('/api/admin/ai-test', async (req, res) => {
 // ==========================================
 // AI STUDY MENTOR & DYNAMIC RIDDLE GENERATOR
 // ==========================================
-let customGeminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+// AI Key priority: Admin hot-swap -> GROQ_API_KEY -> OPENROUTER_API_KEY -> GEMINI_API_KEY -> GOOGLE_API_KEY
+let customAdminAiKey = null;
 let customGeminiKeyDisabled = false;
 function getActiveGeminiKey() {
   if (customGeminiKeyDisabled) return '';
-  return (customGeminiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  if (typeof customAdminAiKey === 'string' && customAdminAiKey) return customAdminAiKey;
+  return (
+    process.env.GROQ_API_KEY ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    ''
+  ).trim();
+}
+
+function detectAiProvider(apiKey = '') {
+  const k = String(apiKey || '').trim();
+  if (k.startsWith('gsk_')) return 'groq';
+  if (k.startsWith('sk-or-')) return 'openrouter';
+  return 'gemini';
+}
+
+const OPENAI_COMPAT_PROVIDERS = {
+  groq: {
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant']
+  },
+  openrouter: {
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    models: ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free']
+  }
+};
+
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-flash-lite-latest',
+  'gemini-3.6-flash',
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash'
+];
+
+function toOpenAIMessages(promptOrContents, systemInstruction = '') {
+  const messages = [];
+  if (systemInstruction) {
+    messages.push({ role: 'system', content: String(systemInstruction) });
+  }
+  if (typeof promptOrContents === 'string') {
+    messages.push({ role: 'user', content: promptOrContents });
+  } else if (Array.isArray(promptOrContents)) {
+    for (const turn of promptOrContents) {
+      if (!turn) continue;
+      const text = Array.isArray(turn.parts)
+        ? turn.parts.map((p) => p?.text || '').filter(Boolean).join('\n')
+        : '';
+      if (!text) continue;
+      messages.push({
+        role: turn.role === 'model' ? 'assistant' : 'user',
+        content: text
+      });
+    }
+  }
+  return messages;
 }
 
 // Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
@@ -441,12 +503,14 @@ async function probeGeminiKeyLive(targetKey = '', { trackGlobalState = true } = 
     return {
       hasKey: false,
       verified: false,
+      provider: null,
       keyHint: null,
       model: null,
       latencyMs: 0,
-      lastAiError: { code: 'NO_KEY', message: 'Chưa cấu hình GEMINI_API_KEY' }
+      lastAiError: { code: 'NO_KEY', message: 'Chưa cấu hình AI API Key (Gemini / Groq / OpenRouter)' }
     };
   }
+  const provider = detectAiProvider(cleanKey);
   const keyHint = `${cleanKey.slice(0, 6)}...${cleanKey.slice(-4)}`;
   const metaOut = {};
   const t0 = Date.now();
@@ -462,64 +526,99 @@ async function probeGeminiKeyLive(targetKey = '', { trackGlobalState = true } = 
   return {
     hasKey: true,
     verified: Boolean(reply),
+    provider,
     keyHint,
     model: metaOut.model || null,
     latencyMs,
-    lastAiError: reply ? null : (metaOut.error || { code: 'UNAVAILABLE', message: 'Không nhận được phản hồi từ Gemini' })
+    lastAiError: reply ? null : (metaOut.error || { code: 'UNAVAILABLE', message: 'Không nhận được phản hồi từ AI' })
   };
 }
 
-// Helper to call Google Gemini API prioritized by fastest latency (~1.6-3.1s first, heavier models as fallback)
+function buildProviderRequest(provider, apiKey, model, promptOrContents, systemInstruction, options) {
+  if (provider === 'gemini') {
+    const contents = typeof promptOrContents === 'string'
+      ? [{ parts: [{ text: promptOrContents }] }]
+      : promptOrContents;
+    const payload = {
+      contents,
+      generationConfig: {
+        temperature: options.temperature ?? 0.75,
+        maxOutputTokens: options.maxOutputTokens ?? 1200
+      }
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+    }
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      payload
+    };
+  }
+
+  const cfg = OPENAI_COMPAT_PROVIDERS[provider];
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${apiKey}`
+  };
+  if (provider === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://game-chillll-1.onrender.com';
+    headers['X-Title'] = 'Cozy Island 3D';
+  }
+  return {
+    url: cfg.url,
+    headers,
+    payload: {
+      model,
+      messages: toOpenAIMessages(promptOrContents, systemInstruction),
+      temperature: options.temperature ?? 0.75,
+      max_tokens: options.maxOutputTokens ?? 1200
+    }
+  };
+}
+
+function extractProviderText(provider, data) {
+  if (provider === 'gemini') {
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string' && p.text.trim()) || parts[0];
+    return answerPart?.text || null;
+  }
+  return data?.choices?.[0]?.message?.content || null;
+}
+
+// Unified AI caller: automatically routes gsk_ (Groq), sk-or- (OpenRouter), or Google Gemini keys
 async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
   const trackGlobal = options.trackGlobalState !== false;
   const apiKey = (options.apiKeyOverride || getActiveGeminiKey() || '').trim();
   if (!apiKey) {
-    const errObj = { code: 'NO_KEY', message: 'Chưa cấu hình GEMINI_API_KEY' };
+    const errObj = { code: 'NO_KEY', message: 'Chưa cấu hình AI API Key (Gemini / Groq / OpenRouter)' };
     if (trackGlobal) lastGeminiError = errObj;
     if (options.metaOut) options.metaOut.error = errObj;
     return null;
   }
-
-  let contents;
-  if (typeof promptOrContents === 'string') {
-    contents = [{ parts: [{ text: promptOrContents }] }];
-  } else if (Array.isArray(promptOrContents)) {
-    contents = promptOrContents;
-  } else {
+  if (typeof promptOrContents !== 'string' && !Array.isArray(promptOrContents)) {
     return null;
   }
 
-  const candidateModels = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-3.1-flash-lite-preview',
-    'gemini-flash-lite-latest',
-    'gemini-3.6-flash',
-    'gemini-4-hydrogen',
-    'gemini-3.5-flash'
-  ];
+  const provider = detectAiProvider(apiKey);
+  const candidateModels = provider === 'gemini'
+    ? GEMINI_MODELS
+    : OPENAI_COMPAT_PROVIDERS[provider].models;
   const now = Date.now();
+  const cooldownKey = (m) => `${provider}:${m}`;
   const activeCandidates = options.bypassCooldown
     ? candidateModels
-    : candidateModels.filter((m) => (geminiModelCooldowns.get(m) || 0) <= now);
+    : candidateModels.filter((m) => (geminiModelCooldowns.get(cooldownKey(m)) || 0) <= now);
   const modelsToTry = activeCandidates.length > 0 ? activeCandidates : candidateModels;
 
   for (let i = 0; i < modelsToTry.length; i++) {
     const model = modelsToTry[i];
     const hasFallbacksLeft = i < modelsToTry.length - 1;
-    const timeoutMs = hasFallbacksLeft ? 5000 : 12000;
+    const timeoutMs = hasFallbacksLeft ? 6000 : 12000;
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const payload = {
-        contents,
-        generationConfig: {
-          temperature: options.temperature ?? 0.75,
-          maxOutputTokens: options.maxOutputTokens ?? 1200
-        }
-      };
-      if (systemInstruction) {
-        payload.systemInstruction = { parts: [{ text: systemInstruction }] };
-      }
+      const { url, headers, payload } = buildProviderRequest(
+        provider, apiKey, model, promptOrContents, systemInstruction, options
+      );
 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -527,10 +626,7 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       try {
         res = await fetch(url, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
+          headers,
           body: JSON.stringify(payload),
           signal: controller.signal
         });
@@ -540,35 +636,33 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
 
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
-        const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
+        const errMsg = errBody?.error?.message || errBody?.message || `HTTP ${res.status}`;
         const errObj = { code: String(res.status), message: String(errMsg).slice(0, 180) };
         if (trackGlobal) {
           lastGeminiError = errObj;
           const cooldownMs = (res.status === 404 || res.status === 403)
             ? 60 * 60 * 1000
             : (res.status === 429 ? 45 * 1000 : 2 * 60 * 1000);
-          geminiModelCooldowns.set(model, Date.now() + cooldownMs);
+          geminiModelCooldowns.set(cooldownKey(model), Date.now() + cooldownMs);
         }
         if (options.metaOut) options.metaOut.error = errObj;
-        console.warn(`[Gemini API ${model} Status]`, res.status, errObj.message);
-        // Region / Invalid key errors apply globally across models — stop immediately instead of retrying 7 times
+        console.warn(`[AI ${provider}:${model} Status]`, res.status, errObj.message);
         if (res.status === 400 || res.status === 401 || res.status === 403) {
           return null;
         }
         continue;
       }
       const data = await res.json();
-      const parts = data.candidates?.[0]?.content?.parts || [];
-      const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string' && p.text.trim()) || parts[0];
-      const text = answerPart?.text;
+      const text = extractProviderText(provider, data);
       if (text) {
         if (trackGlobal) {
-          geminiModelCooldowns.delete(model);
+          geminiModelCooldowns.delete(cooldownKey(model));
           lastGeminiError = null;
           lastUsedGeminiModel = model;
         }
         if (options.metaOut) {
           options.metaOut.model = model;
+          options.metaOut.provider = provider;
           options.metaOut.error = null;
         }
         return text;
@@ -577,10 +671,10 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       const errObj = { code: 'TIMEOUT', message: String(err.message || 'Fetch timeout').slice(0, 180) };
       if (trackGlobal) {
         lastGeminiError = errObj;
-        geminiModelCooldowns.set(model, Date.now() + 2 * 60 * 1000);
+        geminiModelCooldowns.set(cooldownKey(model), Date.now() + 2 * 60 * 1000);
       }
       if (options.metaOut) options.metaOut.error = errObj;
-      console.warn(`[Gemini API ${model} Error]`, err.message);
+      console.warn(`[AI ${provider}:${model} Error]`, err.message);
     }
   }
   return null;
@@ -732,9 +826,11 @@ async function generateAIRiddle(category = 'all') {
 
 // API to check or set Gemini API Key dynamically
 app.get('/api/ai-config', (req, res) => {
+  const activeKey = getActiveGeminiKey();
   res.json({
-    hasKey: Boolean(getActiveGeminiKey()),
-    aiHealthy: Boolean(getActiveGeminiKey()) && !lastGeminiError,
+    hasKey: Boolean(activeKey),
+    provider: activeKey ? detectAiProvider(activeKey) : null,
+    aiHealthy: Boolean(activeKey) && !lastGeminiError,
     lastAiError: lastGeminiError || null,
     model: lastUsedGeminiModel || 'gemini-3.5-flash-lite',
     totalRiddles: RIDDLE_BANK.length
@@ -895,15 +991,28 @@ Output ONLY a JSON array with no extra markdown formatting, matching this exact 
           jsonStr = jsonStr.replace(/^```\s*/, '').replace(/```\s*$/, '').trim();
         }
         try {
-          const parsed = JSON.parse(jsonStr);
+          let parsed;
+          try {
+            parsed = JSON.parse(jsonStr);
+          } catch {
+            const firstBracket = jsonStr.indexOf('[');
+            const lastBracket = jsonStr.lastIndexOf(']');
+            if (firstBracket !== -1 && lastBracket > firstBracket) {
+              parsed = JSON.parse(jsonStr.slice(firstBracket, lastBracket + 1));
+            }
+          }
           if (Array.isArray(parsed) && parsed.length > 0) {
+            const provider = detectAiProvider(getActiveGeminiKey());
+            const badge = provider === 'gemini'
+              ? '✨ GOOGLE GEMINI AI'
+              : (provider === 'groq' ? '✨ GROQ AI SIÊU TỐC' : '✨ OPENROUTER AI');
             return {
               cards: parsed.map(item => ({
                 q: `${String(item.word || '')} (${String(item.pos || 'từ vựng')})`,
                 ipa: String(item.ipa || ''),
                 a: `${escapeHtmlServer(String(item.meaning || ''))}<br><em>Ví dụ: ${escapeHtmlServer(String(item.example || ''))}<br>${escapeHtmlServer(String(item.example_vi || ''))}</em>`,
-                badge: '✨ GOOGLE GEMINI AI',
-                author: 'Google AI'
+                badge,
+                author: 'AI Học Đường'
               })),
               usedAI: true
             };
