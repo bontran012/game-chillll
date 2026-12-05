@@ -26,7 +26,7 @@ export const DEFAULT_TUNING = {
     slopeSpeedGain: 80.0, // lao thác mạnh mẽ
     climbResist: 0.0,
     crouchBonus: 0.0,
-    speedApproach: 4.5, // độ "bám" tốc độ mục tiêu (1/s)
+    speedApproach: 2.6, // hồi tốc tự nhiên để va chạm có cảm giác mất đà rõ rệt
     drag: 0.30, // giữ trớn lâu hơn sau khi qua vòng tăng tốc / ramp
     dragTurbo: 0.55,
     minSpeedFactor: 0.78,
@@ -37,7 +37,7 @@ export const DEFAULT_TUNING = {
     gripIce: 1.05,
     centrifugal: 0.58,
     maxLatVel: 12.0,
-    bankSpeedLoss: CORNER.BANK_HIT_SPEED_LOSS,
+    bankSpeedLoss: 0.22,
     bankRestitution: CORNER.BANK_RESTITUTION
   },
   snowboard: {
@@ -46,7 +46,7 @@ export const DEFAULT_TUNING = {
     climbResist: 11.0,
     crouchBonus: 3.4,
     minBaseSpeed: 15.2,
-    speedApproach: 4.6,
+    speedApproach: 2.7,
     drag: 0.28,
     dragTurbo: 0.65,
     minSpeedFactor: 0.74,
@@ -57,7 +57,7 @@ export const DEFAULT_TUNING = {
     gripIce: 1.05,
     centrifugal: 0.70,
     maxLatVel: 12.0,
-    bankSpeedLoss: CORNER.BANK_HIT_SPEED_LOSS,
+    bankSpeedLoss: 0.22,
     bankRestitution: CORNER.BANK_RESTITUTION
   }
 };
@@ -165,12 +165,16 @@ export class RacerPhysics {
     if (ctx.speedFloor) target = Math.max(target, ctx.speedFloor);
     if (ctx.speedBonus) target += ctx.speedBonus;
 
-    const cruise = raft.turboActiveTimer > 0 ? Math.max(target, t.turboSpeed) : target;
+    // Khi đang choáng sau va chạm vật cản: giữ tốc độ bị ghìm rõ rệt trước khi hồi đà mượt mà
+    const isStunned = (raft.stunTimer || 0) > 0;
+    const effectiveTarget = isStunned ? target * 0.68 : target;
+    const cruise = raft.turboActiveTimer > 0 && !isStunned ? Math.max(effectiveTarget, t.turboSpeed) : effectiveTarget;
+    const approachRate = isStunned ? t.speedApproach * 0.52 : t.speedApproach;
     if (raft.speed < cruise) {
-      raft.speed += (cruise - raft.speed) * Math.min(1, dt * t.speedApproach);
-    } else if (raft.speed > target) {
-      const drag = raft.turboActiveTimer > 0 ? t.dragTurbo : t.drag;
-      raft.speed = Math.max(target, raft.speed - (raft.speed - target) * drag * dt);
+      raft.speed += (cruise - raft.speed) * Math.min(1, dt * approachRate);
+    } else if (raft.speed > effectiveTarget) {
+      const drag = isStunned ? 2.4 : (raft.turboActiveTimer > 0 ? t.dragTurbo : t.drag);
+      raft.speed = Math.max(effectiveTarget, raft.speed - (raft.speed - effectiveTarget) * drag * dt);
     }
     raft.speed = Math.min(raft.speed, raft.turboActiveTimer > 0 ? t.turboSpeedCap + 1.5 : t.turboSpeedCap);
 

@@ -4465,14 +4465,15 @@ io.on('connection', (socket) => {
     const matchId = p.raftMatchId || p.partyMatchId;
     const lobby = matchId ? (roomRaftLobbies[matchId] || roomPartyLobbies[matchId]) : null;
     if (!lobby || !isActiveInRaftOrParty(lobby, socket.id)) return;
-    const side = data.side === 'right' ? 'right' : 'left';
+    const ALLOWED_STEER_ACTIONS = new Set(['left', 'right', 'crouch', 'jump', 'turbo']);
+    const side = ALLOWED_STEER_ACTIONS.has(data.side) ? data.side : 'left';
     let team = data.team;
     if (lobby.slots) {
       const mySlot = Object.values(lobby.slots).find((s) => s.socketId === socket.id);
       if (mySlot) {
         if (team && mySlot.team && team !== mySlot.team) return;
         team = mySlot.team || team;
-        if ((mySlot.role === 'left' || mySlot.role === 'right') && mySlot.role !== side) {
+        if ((side === 'left' || side === 'right') && (mySlot.role === 'left' || mySlot.role === 'right') && mySlot.role !== side) {
           return;
         }
       }

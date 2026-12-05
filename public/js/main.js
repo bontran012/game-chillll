@@ -10,6 +10,7 @@ import { SkyParkourGame } from './parkour_game.js?v=2.1';
 import { FishingTournamentGame, calculateFishPoints } from './fishing_tournament.js?v=2.0';
 import { BombArenaGame, BOMB_MAPS } from './bomb_arena.js?v=3.1';
 import { renderFishSVG } from './fish_art.js?v=1.1';
+import { createDioramaEnvironment } from './diorama_fx.js?v=1.0';
 
 function getAccessoryEmoji(acc) {
   switch (acc) {
@@ -625,6 +626,9 @@ class CozyGame {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.container.appendChild(this.renderer.domElement);
+
+    // Pre-baked studio IBL used exclusively for Ski Race (Trượt Tuyết Cực Quang)
+    this._dioramaEnvMap = createDioramaEnvironment(this.renderer);
 
     // 4. Orbit Controls (Immersive Parkour-style 3rd-person follow!)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -2815,6 +2819,7 @@ class CozyGame {
     if (this.world) {
       this.world.switchRoom(roomName);
     }
+    this.applySceneDioramaMode(roomName);
 
     // 2. Clear pending interactions
     this.pendingSitSpot = null;
@@ -14380,6 +14385,19 @@ class CozyGame {
     };
   }
 
+  applySceneDioramaMode(spaceName) {
+    if (!this.scene || !this.renderer) return;
+    if (spaceName === 'ski_race') {
+      if (this._dioramaEnvMap) {
+        this.scene.environment = this._dioramaEnvMap;
+      }
+      this.renderer.toneMappingExposure = 1.11;
+    } else {
+      this.scene.environment = null;
+      this.renderer.toneMappingExposure = 1.05;
+    }
+  }
+
   enterPartyRealm() {
     this.switchRoom('party_random');
   }
@@ -14754,6 +14772,7 @@ class CozyGame {
       const isHostNow = !data.gameHostId || data.gameHostId === myId;
       this._partyActiveStageGame = spec.gameType;
       if (this.world && typeof this.world.switchRoom === 'function') this.world.switchRoom(spec.gameType);
+      this.applySceneDioramaMode(spec.gameType);
       const showRemoteHumanBodies = (spec.gameType === 'tower_parkour' || spec.gameType === 'fishing_tournament');
       this.remotePlayers.forEach((rp) => {
         if (rp.group) rp.group.visible = showRemoteHumanBodies;

@@ -1294,10 +1294,20 @@ export function buildAuroraMap(game) {
         float laneStripe = smoothstep(0.075, 0.085, bankDist) * (1.0 - smoothstep(0.095, 0.105, bankDist)) * 0.14;
         col = mix(col, vec3(0.28, 0.65, 0.92), laneStripe);
 
-        // Smooth directional alpine sunlight + gentle sky tint
-        float lightShade = clamp(dot(normalize(vNorm), normalize(vec3(0.45, 0.85, 0.25))), 0.72, 1.02);
-        vec3 rimWarm = vec3(1.0, 0.96, 0.92);
+        // Smooth directional alpine sunlight + gentle aurora turquoise crystal sheen
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 Nw = normalize(vNorm);
+        float lightShade = clamp(dot(Nw, normalize(vec3(0.45, 0.85, 0.25))), 0.74, 1.04);
+        vec3 rimWarm = vec3(1.0, 0.97, 0.93);
         col = col * lightShade * rimWarm + vec3(corduroy);
+
+        // Crystalline snow & ice diamond sparkles (diorama polish)
+        float sp1 = noise(vec2(vUv.x * 26.0, vUv.y * 9.5 + uTime * 0.25));
+        float sp2 = noise(vec2(vUv.x * 42.0 - uTime * 0.18, vUv.y * 14.0));
+        float sparkle = smoothstep(0.76, 0.94, sp1 * sp2 * 1.48);
+        float fres = pow(1.0 - max(dot(Nw, V), 0.0), 3.0);
+        col += vec3(0.32, 0.86, 0.88) * fres * 0.22;
+        col += vec3(1.0, 0.99, 0.94) * sparkle * 0.55;
 
         // Soft edge AO transition
         col = mix(vec3(0.80, 0.86, 0.94), col, smoothstep(0.0, 0.07, bankDist));

@@ -6,6 +6,7 @@ import {
   buildRollingBarrels, buildBreakableBarricade, buildWaterSpout
 } from './raft_race_maps.js?v=2.0';
 import { buildRebuiltCanyonMap, buildRebuiltLanternMap } from './raft/maps/RebuiltBoatMaps.js?v=2.1';
+import { upgradeGroupToDioramaPBR } from './diorama_fx.js?v=1.0';
 // Bước 1–2: các module trong ./raft/ giữ API/DOM/socket y như cũ.
 import { RAFT_TEAMS } from './raft/teams.js';
 import { RAFT_MAPS, getTrackData, resolveMapId, getMapMeta } from './raft/maps/index.js?v=2.0';
@@ -221,6 +222,12 @@ export class RaftRaceGame {
       buildRebuiltLanternMap(this);
     } else if (validId === 'aurora') {
       buildAuroraMap(this);
+      upgradeGroupToDioramaPBR(this.worldGroup, {
+        roughness: 0.65,
+        metalness: 0.04,
+        envMapIntensity: 0.82,
+        smoothFlatShading: true
+      });
     } else {
       buildRebuiltCanyonMap(this);
     }
@@ -236,6 +243,18 @@ export class RaftRaceGame {
       this.isSlideMap ? '#a78bfa' : (validId === 'lantern' ? '#fbbf24' : '#7dd3fc')
     );
     this.initRafts();
+    if (validId === 'aurora') {
+      for (const r of this.rafts) {
+        if (r?.group) {
+          upgradeGroupToDioramaPBR(r.group, {
+            roughness: 0.56,
+            metalness: 0.04,
+            envMapIntensity: 0.85,
+            smoothFlatShading: true
+          });
+        }
+      }
+    }
     this.applyMapAtmosphereImmediate();
   }
 
@@ -2973,6 +2992,8 @@ export class RaftRaceGame {
 
   isSideAllowed(side) {
     if (side !== 'left' && side !== 'right') return false;
+    // Trên Trượt Tuyết chế độ Đôi nhưng chỉ có 1 người thật trên ván: mở khóa cả 2 chiều lái!
+    if (this.isSlideMap && this.raceMode === 'duo' && !this.hasHumanPartner) return true;
     if (this.myRole === 'left') return side === 'left';
     if (this.myRole === 'right') return side === 'right';
     return true;
@@ -2983,7 +3004,12 @@ export class RaftRaceGame {
   // =========================================================================
   setInput(action, pressed) {
     if (action === 'crouch') {
-      this.input.crouch = Boolean(pressed && this.isSlideMap);
+      const nextCrouch = Boolean(pressed && this.isSlideMap);
+      const changed = this.input.crouch !== nextCrouch;
+      this.input.crouch = nextCrouch;
+      if (changed && this.isSlideMap && this.raceMode === 'duo' && this.hasHumanPartner && this.state === 'RACING' && this.game?.socket?.connected) {
+        this.game.socket.emit('raft-steer', { team: this.myTeam, side: 'crouch', pressed: nextCrouch });
+      }
       return;
     }
     if (action !== 'left' && action !== 'right') return;
@@ -3002,10 +3028,16 @@ export class RaftRaceGame {
     }
   }
 
-  jump() {
+  jump(options = {}) {
     if (this.state !== 'RACING') return;
     const myRaft = this.rafts.find((r) => r.team.id === this.myTeam);
     if (!myRaft || myRaft.finished || myRaft.wipeoutTimer > 0) return;
+
+    const emitDuoJump = () => {
+      if (!options.isPartnerAction && this.isSlideMap && this.raceMode === 'duo' && this.hasHumanPartner && this.game?.socket?.connected) {
+        this.game.socket.emit('raft-steer', { team: this.myTeam, side: 'jump', pressed: true });
+      }
+    };
 
     // Boats also get a crisp Wave Hop [W/↑] to clear logs, whirlpools & hit Aerial Rings!
     if (!this.isSlideMap) {
@@ -3028,6 +3060,7 @@ export class RaftRaceGame {
       myRaft.didSpinTrick = false;
       myRaft.airVelY = 7.8;
       myRaft.speed = Math.min(27.0, myRaft.speed + 1.1);
+      emitDuoJump();
       const { pos } = this.getWorldPos(myRaft.u, myRaft.lateral, 0.2);
       this.spawnSplash(pos, 8, 0xffffff);
       if (window.cozyAudio && window.cozyAudio.playJump) {
@@ -3045,6 +3078,7 @@ export class RaftRaceGame {
       myRaft.airVelY = Math.min(10.6, Math.max(myRaft.airVelY + 3.8, 7.6));
       myRaft.airSpinRemaining = Math.max(myRaft.airSpinRemaining || 0, 0) + Math.PI * 2;
       myRaft.speed = Math.min(28.0, myRaft.speed + 1.8);
+      emitDuoJump();
       this._nitroSourceLabel = '🌀 Xoay Wx2!';
       this._nitroSourceTimer = 1.25;
       const { pos } = this.getWorldPos(myRaft.u, myRaft.lateral, myRaft.airY + 0.35);
@@ -3149,7 +3183,7 @@ export class RaftRaceGame {
     }
   }
 
-  triggerTurbo() {
+  triggerTurbo(options = {}) {
     // Boat Raft Race maps (canyon / lantern) do not use Turbo — Snowboard (aurora) Nitro only!
     if (!this.isSlideMap) return;
     if (this.state !== 'RACING') return;
@@ -3160,6 +3194,9 @@ export class RaftRaceGame {
     myRaft.turboCharge = 0;
     myRaft.turboActiveTimer = 2.6;
     myRaft.speed = Math.max(myRaft.speed + 7.5, 30.0);
+    if (!options.isPartnerAction && this.raceMode === 'duo' && this.hasHumanPartner && this.game?.socket?.connected) {
+      this.game.socket.emit('raft-steer', { team: this.myTeam, side: 'turbo', pressed: true });
+    }
     this._nitroSourceLabel = '🚀 BÙNG NITRO!';
     this._nitroSourceTimer = 2.6;
 
@@ -3526,6 +3563,53 @@ export class RaftRaceGame {
       }
     });
 
+    // 3.5. Racer-vs-Racer physical bump (gentle push apart + slight speed drop, zero popup text)
+    if (this.state === 'RACING') {
+      const maxLat = this.riverWidth * 0.5 - 1.45;
+      const trackLen = this.riverLength || 1;
+      for (let i = 0; i < this.rafts.length; i++) {
+        const a = this.rafts[i];
+        if (!a.isParticipating || a.finished || a.wipeoutTimer > 0) continue;
+        for (let j = i + 1; j < this.rafts.length; j++) {
+          const b = this.rafts[j];
+          if (!b.isParticipating || b.finished || b.wipeoutTimer > 0) continue;
+          if (Math.abs((a.airY || 0) - (b.airY || 0)) > 1.2) continue;
+          const sep = CollisionWorld.separate(
+            { s: a.u * trackLen, lat: a.lateral },
+            { s: b.u * trackLen, lat: b.lateral }
+          );
+          if (!sep) continue;
+          if (!a.isRemoteHuman) {
+            a.lateral = THREE.MathUtils.clamp(a.lateral + sep.pushA, -maxLat, maxLat);
+            a.latVel += Math.sign(sep.pushA || -1) * 2.4;
+            if ((a._bumpCooldown || 0) <= 0) {
+              a.speed *= 0.90;
+              a._bumpCooldown = 0.45;
+            }
+          }
+          if (!b.isRemoteHuman) {
+            b.lateral = THREE.MathUtils.clamp(b.lateral + sep.pushB, -maxLat, maxLat);
+            b.latVel += Math.sign(sep.pushB || 1) * 2.4;
+            if ((b._bumpCooldown || 0) <= 0) {
+              b.speed *= 0.90;
+              b._bumpCooldown = 0.45;
+            }
+          }
+          if ((a.team.id === this.myTeam || b.team.id === this.myTeam) && (this._bumpFxCooldown || 0) <= 0) {
+            this._bumpFxCooldown = 0.35;
+            this.cameraShake = Math.max(this.cameraShake, 0.14);
+            const midPos = this.getWorldPos((a.u + b.u) * 0.5, (a.lateral + b.lateral) * 0.5, 0.35).pos;
+            this.spawnSplash(midPos, 7, 0xe0f2fe);
+            window.cozyAudio?.playHazardHit?.();
+          }
+        }
+      }
+      this.rafts.forEach((r) => {
+        if (r._bumpCooldown > 0) r._bumpCooldown = Math.max(0, r._bumpCooldown - dt);
+      });
+      if (this._bumpFxCooldown > 0) this._bumpFxCooldown = Math.max(0, this._bumpFxCooldown - dt);
+    }
+
     if (this._nitroSourceTimer > 0) {
       this._nitroSourceTimer = Math.max(0, this._nitroSourceTimer - dt);
       if (this._nitroSourceTimer === 0) this._nitroSourceLabel = '';
@@ -3628,7 +3712,6 @@ export class RaftRaceGame {
         if (isMyBoat) this.cameraShake = Math.max(this.cameraShake, shake);
         this.spawnSplash(wp, 14, 0xffffff);
         if (isMyBoat) window.cozyAudio?.playHazardHit?.();
-        if (isMyBoat) this.showPopup(opts.msg || '💥 VA CHẠM!', opts.color || '#ef4444', true);
       },
       onWipeout: ({ worldPos: wp }) => {
         if (isMyBoat) this.cameraShake = Math.max(this.cameraShake, 0.5);
@@ -3638,7 +3721,6 @@ export class RaftRaceGame {
           window.cozyAudio?.playHazardHit?.();
           window.cozyAudio?.playHeavySplash?.();
         }
-        if (isMyBoat) this.showPopup('💀 NGÃ! RESET TẠI CHỖ…', '#ef4444', true);
       }
     });
     if (result === 'stun') this._stunPushback(raft);
@@ -3899,7 +3981,8 @@ export class RaftRaceGame {
       }
 
       // Natural downhill & uphill momentum speed (keeps exhilarating momentum climbing hills & rockets downhill!)
-      raft.isCrouching = Boolean(this.isSlideMap && ((isMyBoat && this.input.crouch) || (raft.isAi && raft.aiCrouching)));
+      const duoPartnerCrouch = Boolean(isMyBoat && this.raceMode === 'duo' && this.hasHumanPartner && this.partnerSteer?.crouch);
+      raft.isCrouching = Boolean(this.isSlideMap && ((isMyBoat && (this.input.crouch || duoPartnerCrouch)) || (raft.isAi && raft.aiCrouching)));
       const climbRes = Math.max(0, sample.tangent.y);
       let currentSpeed = this.isSlideMap
         ? Math.max(12.2, 15.6 + sample.slope * 72.0 - climbRes * 16.0 + (raft.isCrouching && raft.airY <= 0.1 ? 2.2 : 0))
@@ -4168,11 +4251,10 @@ export class RaftRaceGame {
               window.cozyAudio?.playWoodSmash?.();
             }
           } else {
-            raft.speed *= 0.68;
+            raft.speed *= 0.62;
             if (isMyBoat) {
               this.triggerCameraShake?.(0.24);
               this.spawnSplash(db.pos, 12, 0xd97706);
-              this.showPopup(this.isSlideMap ? '🪵 RÀO CHẮN VỠ! BẬT NITRO [SPACE] ĐỂ HÚC MẠNH!' : '🪵 RÀO CHẮN VỠ! CHÈO NHANH ĐỂ HÚC XUYÊN!', '#fb923c', true);
               window.cozyAudio?.playHazardHit?.();
             }
           }
@@ -4187,9 +4269,8 @@ export class RaftRaceGame {
         if (Math.hypot(duM, dLat) < ws.radius + 0.7) {
           raft.hitCooldown = 0.85;
           raft.airVelY = Math.max(raft.airVelY, 7.0);
-          raft.speed *= 0.65;
+          raft.speed *= 0.58;
           if (isMyBoat) {
-            this.showPopup('💦 TRÚNG CỘT NƯỚC PHUN!', '#38bdf8', true);
             const wPos = this.getWorldPos(ws.u, ws.lat, 0.5).pos;
             this.spawnSplash(wPos, 14, 0xbae6fd);
             if (window.cozyAudio?.playBounce) window.cozyAudio.playBounce();
@@ -4224,12 +4305,11 @@ export class RaftRaceGame {
               const pushDir = dLat >= 0 ? 1 : -1;
               raft.lateral = isl.latCenter + pushDir * minLatDist;
               raft.latVel = pushDir * Math.max(3.5, Math.abs(raft.latVel) * 0.7);
-              raft.speed *= 0.85;
+              raft.speed *= 0.76;
+              raft.hitCooldown = 0.35;
               if (isMyBoat) {
-                const islMsg = this.currentMap === 'aurora'
-                  ? '🧊 VA BỜ ĐẢO BĂNG!'
-                  : (this.currentMap === 'lantern' ? '🏝️ VA BỜ ĐẢO CHỢ NỔI!' : '🪨 VA BỜ ĐẢO NGỌC!');
-                this.showPopup(islMsg, '#fb923c', true);
+                this.cameraShake = Math.max(this.cameraShake, 0.18);
+                window.cozyAudio?.playHazardHit?.();
               }
             }
           }
@@ -4454,12 +4534,6 @@ export class RaftRaceGame {
             }
             // Real persistent spin turbulence
             raft.spinVel += (6.5 + strength * 9.0) * turboResist * dt;
-
-            if (isMyBoat && strength > 0.25) {
-              if (raft.turboActiveTimer <= 0) {
-                this.showPopup('🌀 XOÁY NƯỚC! CHÈO MẠNH ĐỂ THOÁT!', '#38bdf8', true);
-              }
-            }
           }
         });
 
@@ -4937,9 +5011,13 @@ export class RaftRaceGame {
 
   applyRemoteSteer(data) {
     if (!data || data.team !== this.myTeam || this.raceMode !== 'duo') return;
-    if (!this.partnerSteer) this.partnerSteer = { left: false, right: false };
-    if (data.side === 'left' || data.side === 'right') {
+    if (!this.partnerSteer) this.partnerSteer = { left: false, right: false, crouch: false };
+    if (data.side === 'left' || data.side === 'right' || data.side === 'crouch') {
       this.partnerSteer[data.side] = !!data.pressed;
+    } else if (data.side === 'jump' && data.pressed) {
+      this.jump({ isPartnerAction: true });
+    } else if (data.side === 'turbo' && data.pressed) {
+      this.triggerTurbo({ isPartnerAction: true });
     }
   }
 
