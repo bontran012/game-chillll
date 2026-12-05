@@ -1124,8 +1124,9 @@
       <div style="background: white; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;">
         <label style="font-size: 12px; font-weight: 700; color: #2d3748; display: block; margin-bottom: 6px;">🤖 Cấu hình Gemini AI API Key (Dán ngầm máy chủ):</label>
         <input type="password" id="admin-api-key-input" class="text-input" placeholder="Dán Gemini API Key mới..." style="font-size: 12px; padding: 7px 10px; margin-bottom: 6px; font-family: monospace;">
-        <div style="display: flex; gap: 6px;">
-          <button id="admin-save-key-btn" class="submit-btn" style="flex: 1; padding: 7px; font-size: 12px; background: #2b7a78; margin: 0;">Lưu Key Hệ Thống</button>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <button id="admin-save-key-btn" class="submit-btn" style="flex: 1; min-width: 130px; padding: 7px; font-size: 12px; background: #2b7a78; margin: 0;">Lưu Key Hệ Thống</button>
+          <button id="admin-test-key-btn" class="secondary-btn" style="padding: 7px 12px; font-size: 12px; background: #f0fdfa; color: #0f766e; border-color: #99f6e4;">Kiểm tra Key</button>
           <button id="admin-refresh-stats-btn" class="secondary-btn" style="padding: 7px 12px; font-size: 12px;">Làm Mới</button>
         </div>
         <p id="admin-key-status" style="font-size: 11px; margin: 6px 0 0 0; color: #16a34a; font-weight: 700; display: none;"></p>

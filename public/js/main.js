@@ -7168,6 +7168,7 @@ class CozyGame {
     const adminSendAnnouncementBtn = document.getElementById('admin-send-announcement-btn');
     const adminAnnouncementInput = document.getElementById('admin-announcement-input');
     const adminSaveKeyBtn = document.getElementById('admin-save-key-btn');
+    const adminTestKeyBtn = document.getElementById('admin-test-key-btn');
     const adminRefreshStatsBtn = document.getElementById('admin-refresh-stats-btn');
     const adminApiKeyInput = document.getElementById('admin-api-key-input');
     const adminKeyStatus = document.getElementById('admin-key-status');
@@ -7195,15 +7196,19 @@ class CozyGame {
             adminKeyStatus.style.display = 'block';
             const hintTag = data.keyHint ? ` [${data.keyHint}]` : '';
             if (data.hasGeminiKey && data.lastAiError) {
+              adminKeyStatus.style.color = '#dc2626';
               adminKeyStatus.textContent = `⚠️ Key${hintTag} bị từ chối (${data.lastAiError.code}): ${data.lastAiError.message}`;
+            } else if (data.hasGeminiKey) {
+              adminKeyStatus.style.color = '#16a34a';
+              adminKeyStatus.textContent = `✅ Gemini AI API Key${hintTag} đang hoạt động tốt trên máy chủ!`;
             } else {
-              adminKeyStatus.textContent = data.hasGeminiKey
-                ? `✅ Gemini AI API Key${hintTag} đang hoạt động tốt trên máy chủ!`
-                : '⚡ Chưa có Gemini Key — đang dùng chế độ ngoại tuyến.';
+              adminKeyStatus.style.color = '#d97706';
+              adminKeyStatus.textContent = '⚡ Chưa có Gemini Key — đang dùng chế độ ngoại tuyến.';
             }
           }
         } else if (adminKeyStatus) {
           adminKeyStatus.style.display = 'block';
+          adminKeyStatus.style.color = '#dc2626';
           adminKeyStatus.textContent = `⚠️ ${data.message || 'Không có quyền truy cập quản trị.'}`;
         }
       } catch (e) {}
@@ -7270,6 +7275,54 @@ class CozyGame {
           }
         } catch (e) {
           this.showToast('Lỗi cập nhật Key');
+        }
+      });
+    }
+
+    if (adminTestKeyBtn) {
+      adminTestKeyBtn.addEventListener('click', async () => {
+        const draftKey = (adminApiKeyInput?.value || '').trim();
+        if (adminKeyStatus) {
+          adminKeyStatus.style.display = 'block';
+          adminKeyStatus.style.color = '#0369a1';
+          adminKeyStatus.textContent = '⏳ Đang gửi yêu cầu kiểm tra trực tiếp tới Google Gemini...';
+        }
+        adminTestKeyBtn.disabled = true;
+        try {
+          const res = await fetch('/api/admin/ai-test', {
+            method: 'POST',
+            headers: getAdminHeaders(),
+            body: JSON.stringify(draftKey ? { apiKey: draftKey } : {})
+          });
+          const data = await res.json();
+          if (!data.success) {
+            if (adminKeyStatus) {
+              adminKeyStatus.style.color = '#dc2626';
+              adminKeyStatus.textContent = `⚠️ ${data.message || 'Không thể kiểm tra Key.'}`;
+            }
+            return;
+          }
+          const hintTag = data.keyHint ? ` [${data.keyHint}]` : '';
+          if (adminKeyStatus) {
+            if (data.verified) {
+              adminKeyStatus.style.color = '#16a34a';
+              adminKeyStatus.textContent = `✅ Key${hintTag} hoạt động TỐT! Model: ${data.model || 'gemini'} (${data.latencyMs || 0}ms)`;
+            } else if (!data.hasKey) {
+              adminKeyStatus.style.color = '#d97706';
+              adminKeyStatus.textContent = '⚡ Chưa có Key để kiểm tra (hãy dán key vào ô hoặc cấu hình GEMINI_API_KEY).';
+            } else {
+              adminKeyStatus.style.color = '#dc2626';
+              const err = data.lastAiError || {};
+              adminKeyStatus.textContent = `❌ Key${hintTag} lỗi (${err.code || 'ERR'}): ${err.message || 'Google từ chối'}`;
+            }
+          }
+        } catch (e) {
+          if (adminKeyStatus) {
+            adminKeyStatus.style.color = '#dc2626';
+            adminKeyStatus.textContent = '⚠️ Lỗi mạng khi kiểm tra Key.';
+          }
+        } finally {
+          adminTestKeyBtn.disabled = false;
         }
       });
     }

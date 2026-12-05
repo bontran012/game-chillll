@@ -393,36 +393,30 @@ async function handleUpdateAdminAiKey(req, res) {
     lastGeminiError = null;
     geminiModelCooldowns.clear();
   }
-  const activeKey = getActiveGeminiKey();
-  let verified = false;
-  if (activeKey) {
-    try {
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 6000);
-      try {
-        const probe = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
-          headers: { 'x-goog-api-key': activeKey },
-          signal: controller.signal
-        });
-        verified = probe.ok;
-        if (!probe.ok) {
-          const errJson = await probe.json().catch(() => ({}));
-          lastGeminiError = {
-            code: String(probe.status),
-            message: errJson?.error?.message || `HTTP ${probe.status}`
-          };
-        }
-      } finally {
-        clearTimeout(t);
-      }
-    } catch (e) {
-      lastGeminiError = { code: 'NETWORK', message: e.message };
-    }
-  }
-  res.json({ success: true, hasKey: Boolean(activeKey), verified, lastAiError: lastGeminiError });
+  const probe = await probeGeminiKeyLive(getActiveGeminiKey(), { trackGlobalState: true });
+  res.json({
+    success: true,
+    hasKey: probe.hasKey,
+    verified: probe.verified,
+    keyHint: probe.keyHint,
+    model: probe.model,
+    latencyMs: probe.latencyMs,
+    lastAiError: probe.lastAiError
+  });
 }
 
 app.post('/api/admin/ai-key', handleUpdateAdminAiKey);
+
+app.post('/api/admin/ai-test', async (req, res) => {
+  if (!isAuthorizedAdmin(req)) {
+    return res.status(403).json({ success: false, message: 'Từ chối truy cập: Sai mật khẩu hoặc thiếu quyền admin' });
+  }
+  const draftKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
+  const targetKey = draftKey || getActiveGeminiKey();
+  const trackGlobalState = !draftKey || draftKey === getActiveGeminiKey();
+  const probe = await probeGeminiKeyLive(targetKey, { trackGlobalState });
+  res.json({ success: true, ...probe });
+});
 
 // ==========================================
 // AI STUDY MENTOR & DYNAMIC RIDDLE GENERATOR
@@ -441,11 +435,48 @@ let lastUsedGeminiModel = 'gemini-3.5-flash-lite';
 let lastGeminiError = null;
 const geminiModelCooldowns = new Map();
 
+async function probeGeminiKeyLive(targetKey = '', { trackGlobalState = true } = {}) {
+  const cleanKey = String(targetKey || '').trim();
+  if (!cleanKey) {
+    return {
+      hasKey: false,
+      verified: false,
+      keyHint: null,
+      model: null,
+      latencyMs: 0,
+      lastAiError: { code: 'NO_KEY', message: 'Chưa cấu hình GEMINI_API_KEY' }
+    };
+  }
+  const keyHint = `${cleanKey.slice(0, 6)}...${cleanKey.slice(-4)}`;
+  const metaOut = {};
+  const t0 = Date.now();
+  const reply = await callGeminiAPI('Reply OK in 1 word.', '', {
+    temperature: 0,
+    maxOutputTokens: 16,
+    apiKeyOverride: cleanKey,
+    bypassCooldown: true,
+    trackGlobalState,
+    metaOut
+  });
+  const latencyMs = Date.now() - t0;
+  return {
+    hasKey: true,
+    verified: Boolean(reply),
+    keyHint,
+    model: metaOut.model || null,
+    latencyMs,
+    lastAiError: reply ? null : (metaOut.error || { code: 'UNAVAILABLE', message: 'Không nhận được phản hồi từ Gemini' })
+  };
+}
+
 // Helper to call Google Gemini API prioritized by fastest latency (~1.6-3.1s first, heavier models as fallback)
 async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
-  const apiKey = getActiveGeminiKey();
+  const trackGlobal = options.trackGlobalState !== false;
+  const apiKey = (options.apiKeyOverride || getActiveGeminiKey() || '').trim();
   if (!apiKey) {
-    lastGeminiError = { code: 'NO_KEY', message: 'Chưa cấu hình GEMINI_API_KEY' };
+    const errObj = { code: 'NO_KEY', message: 'Chưa cấu hình GEMINI_API_KEY' };
+    if (trackGlobal) lastGeminiError = errObj;
+    if (options.metaOut) options.metaOut.error = errObj;
     return null;
   }
 
@@ -468,7 +499,9 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
     'gemini-3.5-flash'
   ];
   const now = Date.now();
-  const activeCandidates = candidateModels.filter((m) => (geminiModelCooldowns.get(m) || 0) <= now);
+  const activeCandidates = options.bypassCooldown
+    ? candidateModels
+    : candidateModels.filter((m) => (geminiModelCooldowns.get(m) || 0) <= now);
   const modelsToTry = activeCandidates.length > 0 ? activeCandidates : candidateModels;
 
   for (let i = 0; i < modelsToTry.length; i++) {
@@ -508,12 +541,20 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
-        lastGeminiError = { code: String(res.status), message: String(errMsg).slice(0, 180) };
-        const cooldownMs = (res.status === 404 || res.status === 403)
-          ? 60 * 60 * 1000
-          : (res.status === 429 ? 45 * 1000 : 2 * 60 * 1000);
-        geminiModelCooldowns.set(model, Date.now() + cooldownMs);
-        console.warn(`[Gemini API ${model} Status]`, res.status, lastGeminiError.message);
+        const errObj = { code: String(res.status), message: String(errMsg).slice(0, 180) };
+        if (trackGlobal) {
+          lastGeminiError = errObj;
+          const cooldownMs = (res.status === 404 || res.status === 403)
+            ? 60 * 60 * 1000
+            : (res.status === 429 ? 45 * 1000 : 2 * 60 * 1000);
+          geminiModelCooldowns.set(model, Date.now() + cooldownMs);
+        }
+        if (options.metaOut) options.metaOut.error = errObj;
+        console.warn(`[Gemini API ${model} Status]`, res.status, errObj.message);
+        // Region / Invalid key errors apply globally across models — stop immediately instead of retrying 7 times
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          return null;
+        }
         continue;
       }
       const data = await res.json();
@@ -521,14 +562,24 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string' && p.text.trim()) || parts[0];
       const text = answerPart?.text;
       if (text) {
-        geminiModelCooldowns.delete(model);
-        lastGeminiError = null;
-        lastUsedGeminiModel = model;
+        if (trackGlobal) {
+          geminiModelCooldowns.delete(model);
+          lastGeminiError = null;
+          lastUsedGeminiModel = model;
+        }
+        if (options.metaOut) {
+          options.metaOut.model = model;
+          options.metaOut.error = null;
+        }
         return text;
       }
     } catch (err) {
-      lastGeminiError = { code: 'TIMEOUT', message: String(err.message || 'Fetch timeout').slice(0, 180) };
-      geminiModelCooldowns.set(model, Date.now() + 2 * 60 * 1000);
+      const errObj = { code: 'TIMEOUT', message: String(err.message || 'Fetch timeout').slice(0, 180) };
+      if (trackGlobal) {
+        lastGeminiError = errObj;
+        geminiModelCooldowns.set(model, Date.now() + 2 * 60 * 1000);
+      }
+      if (options.metaOut) options.metaOut.error = errObj;
       console.warn(`[Gemini API ${model} Error]`, err.message);
     }
   }
