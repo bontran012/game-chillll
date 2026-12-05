@@ -7334,12 +7334,13 @@ export class CozyWorld {
     }
   }
 
-  cycleIslandSeason(manual = true) {
-    if (!this.islandSeasonOrder) return;
-    if (manual) this.islandSeasonAuto = false;
-    const idx = this.islandSeasonOrder.indexOf(this.islandSeason);
-    const nextKey = this.islandSeasonOrder[(idx + 1) % this.islandSeasonOrder.length];
-    this.setIslandSeason(nextKey, false, true);
+  cycleIslandSeason() {
+    if (!this.islandSeasonOrder) return this.getIslandSeasonInfo();
+    this.islandSeasonAuto = true;
+    const syncedKey = this.getSyncedIslandSeasonKey();
+    if (syncedKey !== this.islandSeason) {
+      this.setIslandSeason(syncedKey, false, true);
+    }
     return this.getIslandSeasonInfo();
   }
 

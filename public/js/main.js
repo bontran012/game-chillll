@@ -3140,7 +3140,7 @@ class CozyGame {
       if (roomName === 'island' && this.world?.getIslandSeasonInfo) {
         const info = this.world.getIslandSeasonInfo();
         islandWeatherBtn.textContent = (info.label || '🌸').split(' ')[0];
-        islandWeatherBtn.title = `Thời tiết: ${info.label} (bấm để đổi)`;
+        islandWeatherBtn.title = `Thời tiết Đảo: ${info.label} (tự động đổi mỗi 5 phút)`;
       }
     }
     const islandQuickNav = document.getElementById('island-quick-nav');
@@ -7487,12 +7487,12 @@ class CozyGame {
       });
     }
 
-    // Eco Island Season/Weather Toggle + Quick-Nav Compass
+    // Eco Island Season/Weather Indicator (locked to global 5-minute sync; read-only) + Quick-Nav Compass
     const islandWeatherBtn = document.getElementById('island-weather-btn');
     const syncIslandWeatherPill = (info) => {
       if (!islandWeatherBtn || !info) return;
       islandWeatherBtn.textContent = (info.label || '🌸').split(' ')[0];
-      islandWeatherBtn.title = `Thời tiết: ${info.label} (bấm để đổi)`;
+      islandWeatherBtn.title = `Thời tiết Đảo: ${info.label} (tự động đổi mỗi 5 phút)`;
     };
     if (this.world) {
       this.world.onIslandSeasonChange = syncIslandWeatherPill;
@@ -7500,10 +7500,11 @@ class CozyGame {
     }
     if (islandWeatherBtn) {
       islandWeatherBtn.addEventListener('click', () => {
-        if (!this.world?.cycleIslandSeason) return;
-        const info = this.world.cycleIslandSeason(true);
-        syncIslandWeatherPill(info);
-        if (info?.toast) this.showToast(info.toast);
+        if (!this.world?.getIslandSeasonInfo) return;
+        const info = this.world.getIslandSeasonInfo();
+        const mins = Math.floor((info.remainingSec || 0) / 60);
+        const secs = (info.remainingSec || 0) % 60;
+        this.showToast(`🌤️ ${info.label} • Tự động chuyển mùa sau ${mins}p ${secs}s`, 2400);
       });
     }
 
