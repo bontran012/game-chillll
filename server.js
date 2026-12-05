@@ -389,6 +389,7 @@ async function handleUpdateAdminAiKey(req, res) {
     customGeminiKey = apiKey.trim();
     customGeminiKeyDisabled = customGeminiKey === '';
     lastGeminiError = null;
+    geminiModelCooldowns.clear();
   }
   const activeKey = getActiveGeminiKey();
   let verified = false;
@@ -434,10 +435,11 @@ function getActiveGeminiKey() {
 // Track active riddle sessions in chat: username -> { riddle, attempts, startTime }
 const activeRiddles = new Map();
 
-let lastUsedGeminiModel = 'gemini-3.5-flash-lite';
+let lastUsedGeminiModel = 'gemini-3.8-flash';
 let lastGeminiError = null;
+const geminiModelCooldowns = new Map();
 
-// Helper to call Google Gemini API with current working Gemini 3.5 / 3.x models and fallback
+// Helper to call Google Gemini API in strict priority order: 3.8 -> 3.7 -> 3.6 -> 3.5 -> 3.5-lite -> 4-hydrogen -> 4-neon
 async function callGeminiAPI(promptOrContents, systemInstruction = '', options = {}) {
   const apiKey = getActiveGeminiKey();
   if (!apiKey) {
@@ -454,13 +456,23 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
     return null;
   }
 
-  // Verified active Gemini models prioritized by speed (~2.5s on 3.5-flash-lite vs ~10s thinking on 3.5-flash)
   const candidateModels = [
+    'gemini-3.8-flash',
+    'gemini-3.7-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
-    'gemini-3-flash-preview',
-    'gemini-3.5-flash'
+    'gemini-4-hydrogen',
+    'gemini-4-neon'
   ];
-  for (const model of candidateModels) {
+  const now = Date.now();
+  const activeCandidates = candidateModels.filter((m) => (geminiModelCooldowns.get(m) || 0) <= now);
+  const modelsToTry = activeCandidates.length > 0 ? activeCandidates : candidateModels;
+
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const model = modelsToTry[i];
+    const hasFallbacksLeft = i < modelsToTry.length - 1;
+    const timeoutMs = hasFallbacksLeft ? 5000 : 12000;
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const payload = {
@@ -475,7 +487,7 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       }
 
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
       let res;
       try {
         res = await fetch(url, {
@@ -495,18 +507,24 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
         const errBody = await res.json().catch(() => ({}));
         const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
         lastGeminiError = { code: String(res.status), message: String(errMsg).slice(0, 180) };
+        const cooldownMs = (res.status === 404 || res.status === 403) ? 60 * 60 * 1000 : 10 * 60 * 1000;
+        geminiModelCooldowns.set(model, Date.now() + cooldownMs);
         console.warn(`[Gemini API ${model} Status]`, res.status, lastGeminiError.message);
         continue;
       }
       const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const answerPart = parts.find((p) => !p.thought && typeof p.text === 'string' && p.text.trim()) || parts[0];
+      const text = answerPart?.text;
       if (text) {
+        geminiModelCooldowns.delete(model);
         lastGeminiError = null;
         lastUsedGeminiModel = model;
         return text;
       }
     } catch (err) {
-      lastGeminiError = { code: 'NETWORK', message: String(err.message || 'Fetch error').slice(0, 180) };
+      lastGeminiError = { code: 'TIMEOUT', message: String(err.message || 'Fetch timeout').slice(0, 180) };
+      geminiModelCooldowns.set(model, Date.now() + 10 * 60 * 1000);
       console.warn(`[Gemini API ${model} Error]`, err.message);
     }
   }
