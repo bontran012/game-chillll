@@ -353,11 +353,13 @@ app.post('/api/admin/stats', (req, res) => {
   if (!isAuthorizedAdmin(req)) {
     return res.status(403).json({ success: false, message: 'Từ chối truy cập: Sai mật khẩu hoặc thiếu quyền admin' });
   }
+  const activeKey = getActiveGeminiKey();
   res.json({
     success: true,
     onlineCount: Object.keys(players).length,
-    hasGeminiKey: Boolean(getActiveGeminiKey()),
-    aiHealthy: Boolean(getActiveGeminiKey()) && !lastGeminiError,
+    hasGeminiKey: Boolean(activeKey),
+    keyHint: activeKey ? `${activeKey.slice(0, 6)}...${activeKey.slice(-4)}` : null,
+    aiHealthy: Boolean(activeKey) && !lastGeminiError,
     lastAiError: lastGeminiError || null,
     totalRiddles: RIDDLE_BANK.length,
     activeRooms: Object.keys(roomTVState)
@@ -458,12 +460,12 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
 
   const candidateModels = [
     'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-flash-lite-latest',
     'gemini-3.6-flash',
     'gemini-4-hydrogen',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3.7-flash',
-    'gemini-3.8-flash'
+    'gemini-3.5-flash'
   ];
   const now = Date.now();
   const activeCandidates = candidateModels.filter((m) => (geminiModelCooldowns.get(m) || 0) <= now);
@@ -507,7 +509,9 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
         const errBody = await res.json().catch(() => ({}));
         const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
         lastGeminiError = { code: String(res.status), message: String(errMsg).slice(0, 180) };
-        const cooldownMs = (res.status === 404 || res.status === 403) ? 60 * 60 * 1000 : 10 * 60 * 1000;
+        const cooldownMs = (res.status === 404 || res.status === 403)
+          ? 60 * 60 * 1000
+          : (res.status === 429 ? 45 * 1000 : 2 * 60 * 1000);
         geminiModelCooldowns.set(model, Date.now() + cooldownMs);
         console.warn(`[Gemini API ${model} Status]`, res.status, lastGeminiError.message);
         continue;
@@ -524,7 +528,7 @@ async function callGeminiAPI(promptOrContents, systemInstruction = '', options =
       }
     } catch (err) {
       lastGeminiError = { code: 'TIMEOUT', message: String(err.message || 'Fetch timeout').slice(0, 180) };
-      geminiModelCooldowns.set(model, Date.now() + 10 * 60 * 1000);
+      geminiModelCooldowns.set(model, Date.now() + 2 * 60 * 1000);
       console.warn(`[Gemini API ${model} Error]`, err.message);
     }
   }

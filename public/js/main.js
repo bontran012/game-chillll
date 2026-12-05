@@ -7193,11 +7193,12 @@ class CozyGame {
           if (adminStatRiddles) adminStatRiddles.textContent = `${data.totalRiddles || 110}`;
           if (adminKeyStatus) {
             adminKeyStatus.style.display = 'block';
+            const hintTag = data.keyHint ? ` [${data.keyHint}]` : '';
             if (data.hasGeminiKey && data.lastAiError) {
-              adminKeyStatus.textContent = `⚠️ Key hiện tại bị từ chối (${data.lastAiError.code}): ${data.lastAiError.message}`;
+              adminKeyStatus.textContent = `⚠️ Key${hintTag} bị từ chối (${data.lastAiError.code}): ${data.lastAiError.message}`;
             } else {
               adminKeyStatus.textContent = data.hasGeminiKey
-                ? '✅ Gemini AI API Key đang hoạt động tốt trên máy chủ!'
+                ? `✅ Gemini AI API Key${hintTag} đang hoạt động tốt trên máy chủ!`
                 : '⚡ Chưa có Gemini Key — đang dùng chế độ ngoại tuyến.';
             }
           }
